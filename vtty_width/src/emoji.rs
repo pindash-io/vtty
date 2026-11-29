@@ -195,7 +195,7 @@ pub fn is_zwj_target(c: char) -> bool {
 /// U+FF9E/U+FF9F: `Grapheme_Extend`, but terminals render them as 1 halfwidth
 /// cell, so the DFA must not treat them as continuations.
 #[inline]
-pub const fn is_halfwidth_sound_mark(c: char) -> bool {
+const fn is_halfwidth_sound_mark(c: char) -> bool {
     matches!(c, '\u{FF9E}' | '\u{FF9F}')
 }
 

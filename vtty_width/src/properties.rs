@@ -151,8 +151,8 @@ impl Properties {
 /// symbol for GB11.
 ///
 /// The emoji-specific GCB values (`E_Base`, `E_Base_GAZ`, `E_Modifier`,
-/// `Glue_After_Zwj`) are folded into [`Gcb::Other`], since emoji sequences are
-/// handled by [`crate::emoji`]'s DFA.
+/// `Glue_After_Zwj`) are folded into [`Gcb::Other`]: emoji sequences are the
+/// DFA's job, not the classic GB rules'.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Gcb {

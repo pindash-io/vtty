@@ -1,0 +1,413 @@
+// Copyright © Fangdun Tsai <fundon@pindash.io>
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! Per-char and per-string cell widths: selectors, CJK, Hangul, marks, controls.
+
+use super::cjk_guard;
+use crate::*;
+
+#[test]
+fn vs_width_forces_emoji_or_text_presentation() {
+    // VS16 forces emoji (2 cells), VS15 forces text (1 cell).
+    assert_eq!(vs_width('\u{FE0F}'), 2);
+    assert_eq!(vs_width('\u{FE0E}'), 1);
+    assert_eq!(vs_width('x'), 0);
+    assert_eq!(vs_width('\u{200D}'), 0);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn cjk_width_makes_ambiguous_wide() {
+    let _guard = cjk_guard();
+    // Enclosed Alphanumerics are EAW "Ambiguous": 1 cell by default.
+    assert!(!cjk_width());
+    assert_eq!(cell_width('\u{2469}'), Some(1)); // ⑩
+    assert_eq!(cell_width('\u{2460}'), Some(1)); // ①
+
+    // CJK mode promotes every width-1 Ambiguous char to 2 cells.
+    set_cjk_width(true);
+    assert_eq!(cell_width('\u{2469}'), Some(2));
+    assert_eq!(cell_width('\u{2460}'), Some(2));
+    // Unambiguous chars are unaffected.
+    assert_eq!(cell_width('a'), Some(1));
+    assert_eq!(cell_width('中'), Some(2));
+
+    set_cjk_width(false);
+    assert_eq!(cell_width('\u{2469}'), Some(1));
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn is_zero_width_covers_continuations_and_controls() {
+    // Combining, VS15/VS16, ZWJ, skin tone, tags: grapheme continuations.
+    assert!(is_zero_width('\u{301}'));
+    assert!(is_zero_width('\u{FE0F}'));
+    assert!(is_zero_width('\u{FE0E}'));
+    assert!(is_zero_width('\u{200D}'));
+    assert!(is_zero_width('\u{1F3FB}'));
+    assert!(is_zero_width('\u{E0020}'));
+    // Controls are zero-width too.
+    assert!(is_zero_width('\n'));
+    assert!(is_zero_width('\x1b'));
+    // Narrow and wide glyphs are not zero-width.
+    assert!(!is_zero_width('a'));
+    assert!(!is_zero_width('中'));
+    assert!(!is_zero_width('👍'));
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn combining_vs_spacing_acute() {
+    // U+0301 attaches (0); U+00B4 and U+0060 are spacing modifiers (1 each).
+    assert_eq!(cell_width('\u{301}'), Some(0));
+    assert_eq!(cell_width('\u{00B4}'), Some(1));
+    assert_eq!(cell_width('\u{60}'), Some(1));
+    assert_eq!(cell_widths("e\u{301}"), vec![1, 0]);
+    assert_eq!(cell_widths("e\u{00B4}"), vec![1, 1]);
+    assert_eq!(cell_widths("e\u{60}"), vec![1, 1]);
+    assert_eq!(cell_widths(" \u{301}"), vec![1, 0]);
+    assert_eq!(cell_widths(" \u{00B4}"), vec![1, 1]);
+    assert_eq!(cell_widths(" \u{60}"), vec![1, 1]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn cell_widths_from_codepoints_matches_str() {
+    // The codepoint path must agree with the `&str` path on every shape below.
+    let samples = [
+        "plain ascii",
+        "中ab👍🏽x",
+        "⚠\u{FE0F}x",
+        "👨\u{200D}👩\u{200D}👧x",
+        "1\u{FE0F}\u{20E3}",
+        "e\u{301} \u{301}",
+        "🇮🇳🇺",
+        "🐻\u{200D}❄\u{FE0F}",
+        "瘀ｶﾞ",
+        "\u{1100}\u{1161}\u{11A8}",
+    ];
+    for text in samples {
+        let cps: Vec<u32> = text.chars().map(u32::from).collect();
+        assert_eq!(
+            cell_widths_from_codepoints(&cps),
+            cell_widths(text),
+            "mismatch for {text:?}"
+        );
+    }
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn text_default_emoji_stay_one_cell() {
+    // ❤ U+2764 is Emoji=Yes but Emoji_Presentation=No: one cell until VS16 or
+    // a ZWJ family widens it.
+    assert_eq!(cell_width('❤'), Some(1));
+    assert_eq!(cell_width('↕'), Some(1));
+    assert_eq!(cell_widths("❤"), vec![1]);
+    assert_eq!(cell_widths("❤\u{FE0F}"), vec![2, 0]);
+    assert_eq!(cell_widths("↕\u{FE0F}"), vec![2, 0]);
+    // A combining mark attaches to the text-default base without widening
+    // it: only VS16/VS15 or a ZWJ-family membership changes the width.
+    assert_eq!(cell_widths("❤\u{301}"), vec![1, 0]);
+    assert_eq!(cell_widths("↕\u{301}"), vec![1, 0]);
+    // An Emoji_Presentation base stays 2 cells with a combining mark.
+    assert_eq!(cell_widths("👍\u{301}"), vec![2, 0]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn cell_widths_merges_vs16_and_zwj_emoji() {
+    // VS16 widens a width-1 text-default base to 2 and stays zero-width.
+    assert_eq!(cell_widths("⚠\u{FE0F}x"), vec![2, 0, 1]);
+    assert_eq!(cell_widths("❤\u{FE0F}x"), vec![2, 0, 1]);
+    // VS16 after a plain LETTER is a defective sequence: the DFA rejects
+    // the selector (W is not an emoji base), so it stays zero-width.
+    assert_eq!(cell_widths("W\u{FE0F}"), vec![1, 0]);
+    assert_eq!(cell_widths("W\u{FE0F}x"), vec![1, 0, 1]);
+    // VS15 narrows a width-2 emoji to 1; the first selector locks the width
+    // (kitty: `▶+VS16+VS15` stays 2, `😐+VS15+VS16` stays 1).
+    assert_eq!(cell_widths("😐\u{FE0E}x"), vec![1, 0, 1]);
+    assert_eq!(cell_widths("▶\u{FE0F}\u{FE0E}"), vec![2, 0, 0]);
+    assert_eq!(cell_widths("😐\u{FE0E}\u{FE0F}"), vec![1, 0, 0]);
+    // A ZWJ family emoji is one 2-cell unit; the components contribute 0.
+    assert_eq!(
+        cell_widths("👨\u{200D}👩\u{200D}👧\u{200D}👦x"),
+        vec![2, 0, 0, 0, 0, 0, 0, 1]
+    );
+    // Plain CJK is still per-char 2, ASCII per-char 1.
+    assert_eq!(cell_widths("中ab"), vec![2, 1, 1]);
+    // A skin-tone modifier stays zero-width, the base emoji stays 2.
+    assert_eq!(cell_widths("👍🏽x"), vec![2, 0, 1]);
+    // A stray ZWJ outside an emoji sequence must not widen the base.
+    assert_eq!(cell_widths("a\u{200D}b"), vec![1, 0, 1]);
+    // Regional-indicator pairs form one 2-cell flag; odd trailing RIs stay
+    // lone (kitty: "🇮🇳" is one cell, "a🇮b" advances 4 cells).
+    assert_eq!(cell_widths("🇮🇳"), vec![2, 0]);
+    assert_eq!(cell_widths("🇮🇳🇺"), vec![2, 0, 2]);
+    assert_eq!(cell_widths("a🇮b"), vec![1, 2, 1]);
+    // ZWJ sequences with VS16 on one or both sides stay one 2-cell unit
+    // (ratatui: "🐻❄️" and "👁️🗨️" are single 2-wide emoji).
+    assert_eq!(cell_widths("🐻\u{200D}❄\u{FE0F}x"), vec![2, 0, 0, 0, 1]);
+    assert_eq!(
+        cell_widths("👁\u{FE0F}\u{200D}🗨\u{FE0F}x"),
+        vec![2, 0, 0, 0, 0, 1]
+    );
+    // ASCII prefix + non-ASCII tail (exercises the SIMD ASCII split).
+    assert_eq!(cell_widths("ab中😀c"), vec![1, 1, 2, 2, 1]);
+    // `1` + VS16 + U+20E3 is one 2-cell keycap; without the U+20E3 the
+    // VS16 is a stray, so both partial forms stay text-default 1.
+    assert_eq!(cell_widths("1\u{FE0F}\u{20E3}"), vec![2, 0, 0]);
+    assert_eq!(cell_widths("x1\u{FE0F}\u{20E3}y"), vec![1, 2, 0, 0, 1]);
+    assert_eq!(cell_widths("1\u{20E3}"), vec![1, 0]);
+    assert_eq!(cell_widths("1\u{FE0F}"), vec![1, 0]);
+    // Tag characters and cancel tag contribute no cells.
+    assert_eq!(
+        cell_widths("🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}x"),
+        vec![2, 0, 0, 0, 0, 0, 0, 1]
+    );
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn vs15_breaks_a_zwj_family() {
+    // UTS #51 §2.7.1: a VS15 on the last family member splits the family
+    // into the couple (2 cells) + a text-presentation member (1 cell).
+    assert_eq!(
+        cell_widths("\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}\u{FE0E}"),
+        vec![2, 0, 0, 0, 1, 0]
+    );
+    // A trailing ASCII keeps its own cell after the broken family.
+    assert_eq!(
+        cell_widths("\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}\u{FE0E}x"),
+        vec![2, 0, 0, 0, 1, 0, 1]
+    );
+    // VS15 on the SECOND member breaks the couple the same way.
+    assert_eq!(
+        cell_widths("\u{1F469}\u{200D}\u{1F468}\u{FE0E}"),
+        vec![2, 0, 1, 0]
+    );
+    // A four-person family with VS15 on the last member: the first three
+    // stay a family (2 cells) + a text-presentation 👦 (1 cell).
+    assert_eq!(
+        cell_widths("\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}\u{200D}\u{1F466}\u{FE0E}"),
+        vec![2, 0, 0, 0, 0, 0, 1, 0]
+    );
+    // VS16 (emoji presentation) on the last member does NOT break the
+    // family: it is a valid emoji presentation sequence element.
+    assert_eq!(
+        cell_widths("\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}\u{FE0F}"),
+        vec![2, 0, 0, 0, 0, 0]
+    );
+    // The unbroken family still collapses to one 2-cell glyph.
+    assert_eq!(
+        cell_widths("\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}"),
+        vec![2, 0, 0, 0, 0]
+    );
+}
+
+/// The fuzz-minimized fixture prefix: halfwidth space, CJK, an emoji, a ZWJ
+/// family, a mahjong tile and `👍`, nine cells in all.
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn zwj_family_plus_mahjong_and_halfwidth_space_widths() {
+    let prefix = "\u{FFA0}界😞👨\u{200D}👩🀍👍";
+    assert_eq!(cell_widths(prefix), vec![0, 2, 2, 2, 0, 0, 1, 2]);
+    assert_eq!(cell_width_sum(prefix), 9);
+}
+
+/// Hangul: L jamo is wide, V/T jamo are zero-width continuations, precomposed
+/// syllables are 2 cells, and a lone V/T jamo keeps 1 cell.
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn hangul_jamo_and_syllable_widths() {
+    // Single-char base widths.
+    assert_eq!(cell_width('\u{1100}'), Some(2)); // L (choseong)
+    assert_eq!(cell_width('\u{1161}'), Some(0)); // V (jungseong)
+    assert_eq!(cell_width('\u{11A8}'), Some(0)); // T (jongseong)
+    assert_eq!(cell_width('가'), Some(2)); // LV syllable
+    assert_eq!(cell_width('각'), Some(2)); // LVT syllable
+
+    // V/T jamo attach to a preceding L/LV at 0 cells (algorithmic
+    // composition happens in the shaper, not the width DFA).
+    assert_eq!(cell_widths("\u{1100}\u{1161}"), vec![2, 0]); // L + V
+    assert_eq!(cell_widths("\u{1100}\u{1161}\u{11A8}"), vec![2, 0, 0]); // L + V + T
+    assert_eq!(cell_widths("가\u{11A8}"), vec![2, 0]); // LV + T
+
+    // A lone V/T jamo has no base: the lone-mark fix gives it 1 cell.
+    assert_eq!(cell_widths("\u{1161}"), vec![1]);
+    assert_eq!(cell_widths("\u{11A8}"), vec![1]);
+
+    // Precomposed syllables are ordinary 2-cell chars.
+    assert_eq!(cell_widths("가각"), vec![2, 2]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn control_and_format_chars_are_zero_width() {
+    // A lone control or format char is invisible (0), not a lone mark (1).
+    assert_eq!(cell_widths("\0"), vec![0]);
+    assert_eq!(cell_width_sum("\0"), 0);
+    assert_eq!(cell_widths("\u{200B}"), vec![0]); // zero-width space
+    // Controls don't count even in otherwise-printable text.
+    assert_eq!(cell_widths("a\0b"), vec![1, 0, 1]);
+    assert_eq!(cell_width_sum("a\0b"), 2);
+    // A control breaks the chain: a following mark is lone.
+    assert_eq!(cell_widths("¡\0\u{0301}"), vec![1, 0, 1]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn hangul_v_jamo_does_not_attach_to_non_hangul_base() {
+    // V jamo attaches only to L/LV (GB6/GB7); after any other base it is
+    // a lone mark.
+    assert_eq!(cell_widths("\u{1100}\u{1161}"), vec![2, 0]); // L + V
+    assert_eq!(cell_widths("가\u{1161}"), vec![2, 0]); // LV + V
+    assert_eq!(cell_widths("®\u{1160}"), vec![1, 1]); // non-Hangul + V
+    assert_eq!(cell_widths("\u{1160}\u{11A8}"), vec![1, 0]); // lone V + T
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn lone_zwj_is_ignored() {
+    // A standalone ZWJ is a degenerate joiner: zero cells (the cell grid
+    // drops it), unlike a lone combining mark which occupies its own cell.
+    assert_eq!(cell_widths("\u{200D}"), vec![0]);
+    assert_eq!(cell_widths("\u{200D}\u{200D}"), vec![0, 0]);
+    assert_eq!(cell_widths(" \u{200D}"), vec![1, 0]);
+    // A lone VS15/VS16 is a presentation selector with no base: invisible
+    // (zero cells), just like a lone ZWJ.
+    assert_eq!(cell_widths("\u{FE0F}"), vec![0]);
+    assert_eq!(cell_widths("\u{FE0E}"), vec![0]);
+    assert_eq!(cell_widths("x\u{FE0F}"), vec![1, 0]);
+    assert_eq!(cell_widths("x\u{FE0E}"), vec![1, 0]);
+    // A lone combining mark still occupies its own cell.
+    assert_eq!(cell_widths("\u{0301}"), vec![1]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn mark_after_space_followed_by_mark_is_standalone() {
+    // A mark after a space attaches to it, unless another mark follows: the
+    // first mark then needs its own cell to give the second a base.
+    assert_eq!(
+        cell_widths("佞\u{1FE0F} \u{0320}\u{0320}\u{FF76}"),
+        vec![2, 1, 1, 1, 0, 1]
+    );
+    // Single mark after a space attaches (existing behavior).
+    assert_eq!(cell_widths("❤ \u{0301}"), vec![1, 1, 0]);
+    // Two marks after a visible base attach to it (the base is visible).
+    assert_eq!(cell_widths("1\u{0323}\u{0323}0"), vec![1, 0, 0, 1]);
+    // Two marks after a space at the start: the first is lone, the
+    // second attaches to it.
+    assert_eq!(cell_widths("\u{0320}\u{0320}\u{FF76}"), vec![1, 0, 1]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn halfwidth_katakana_sound_marks_are_one_cell() {
+    // U+FF9E/U+FF9F are Grapheme_Extend but render as 1 halfwidth cell; the
+    // combining U+3099/U+309A stay 0.
+    assert_eq!(cell_width('\u{FF9E}'), Some(1));
+    assert_eq!(cell_width('\u{FF9F}'), Some(1));
+    assert_eq!(cell_width('\u{3099}'), Some(0));
+    assert_eq!(cell_width('\u{309A}'), Some(0));
+    // Halfwidth katakana + dakuten is two cells; fullwidth ka + combining
+    // dakuten is one.
+    assert_eq!(cell_widths("ｶﾞ"), vec![1, 1]);
+    assert_eq!(cell_widths("か\u{3099}"), vec![2, 0]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn halfwidth_sound_mark_does_not_attach_to_emoji_base() {
+    // U+FF9E/U+FF9F are Grapheme_Extend but stay independent halfwidth
+    // cells, even after an emoji base.
+    assert_eq!(cell_widths("❤ﾞ"), vec![1, 1]);
+    assert_eq!(cell_widths("❤\u{fe0f}ﾞ"), vec![2, 0, 1]);
+    // The whole-text DFA still ZWJ-joins `❤` into the `👨` family
+    // (`[0, 0]`), but the halfwidth `ﾞ` stays 1 cell.
+    assert_eq!(
+        cell_widths("瘀ｶﾞ👨\u{200d}❤\u{fe0f}ﾞ"),
+        vec![2, 1, 1, 2, 0, 0, 0, 1]
+    );
+}
+
+#[test]
+fn tui_symbols_are_single_cell() {
+    // The box-drawing / braille / half-block / shade / arrow / bullet
+    // symbols ratatui and every TUI app draws are all width 1.
+    for c in [
+        '─', '│', '┌', '┐', '└', '┘', '╭', '╮', '╰', '╯', '▀', '▄', '█', '▌', '▐', '░', '▒', '▓',
+        '⠿', '⣿', '•', '●', '○', '←', '→', '↑', '↓',
+    ] {
+        assert_eq!(
+            cell_width(c),
+            Some(1),
+            "U+{:04X} should be 1 cell",
+            c as u32
+        );
+    }
+    // Keycap / key symbols gitui uses for its keybinding hints.
+    for c in ['⌥', '⌦', '⌫', '⎋', '⏎', '⇥', '⇧', '⇞', '▸', '▾', '✓', '…'] {
+        assert_eq!(
+            cell_width(c),
+            Some(1),
+            "U+{:04X} should be 1 cell",
+            c as u32
+        );
+    }
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn starship_glyph_widths() {
+    // The starship default-prompt glyph vocabulary: width-2 emoji and
+    // width-1 symbols/text must measure correctly (drives prompt width).
+    for (c, w) in [
+        ('~', 1),
+        ('❯', 1),
+        ('❌', 2),
+        ('🔒', 2),
+        ('🔍', 2),
+        ('🚫', 2),
+        ('🧱', 2),
+        ('⚡', 2),
+        ('⇡', 1),
+        ('⇣', 1),
+        ('⇕', 1),
+        ('✘', 1),
+        ('»', 1),
+        ('!', 1),
+        ('+', 1),
+        ('?', 1),
+        ('=', 1),
+        ('$', 1),
+        ('…', 1),
+        ('↕', 1),
+        ('✦', 1),
+        ('🐧', 2),
+        ('🍎', 2),
+        ('🐱', 2),
+        ('λ', 1),
+        ('∙', 1),
+    ] {
+        assert_eq!(cell_width(c), Some(w), "U+{:04X} {c:?}", c as u32);
+    }
+    // `↕` + VS16 (emoji presentation) widens to 2; alone it is ALREADY 2
+    // (Emoji=Yes, so parley renders it as a color emoji).
+    assert_eq!(cell_widths("\u{2195}\u{FE0F}"), vec![2, 0]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn stray_zwj_after_non_emoji_does_not_swallow_next() {
+    // A ZWJ after a CJK char is a stray joiner (DFA Start rejects it): the
+    // emoji after it is a fresh 2-cell glyph, not a 0-width continuation.
+    assert_eq!(cell_widths("侞\u{200D}\u{200D}👍"), vec![2, 0, 0, 2]);
+    assert_eq!(
+        cell_widths("👍侞\u{200D}\u{200D}👍侞"),
+        vec![2, 2, 0, 0, 2, 2]
+    );
+    // A stray ZWJ after a plain ASCII letter behaves the same.
+    assert_eq!(cell_widths("a\u{200D}👍"), vec![1, 0, 2]);
+}
