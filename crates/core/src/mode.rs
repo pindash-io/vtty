@@ -34,17 +34,6 @@ macro_rules! private_modes {
     };
 }
 
-/// Mouse-tracking + protocol modes; reset on alt-screen entry so pagers
-/// start clean.
-pub const MOUSE_MASK: TermFlags = TermFlags::MOUSE_X10
-    .union(TermFlags::MOUSE_NORMAL)
-    .union(TermFlags::MOUSE_BUTTON)
-    .union(TermFlags::MOUSE_ANY)
-    .union(TermFlags::MOUSE_SGR)
-    .union(TermFlags::MOUSE_PIXEL)
-    .union(TermFlags::MOUSE_URXVT)
-    .union(TermFlags::UTF8_MOUSE);
-
 bitflags::bitflags! {
     /// Settable terminal modes tracked by a screen, as a single flag set.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -165,6 +154,17 @@ impl TermFlags {
         COLOR_SCHEME_UPDATES => 2031,        // XTCOLORMOD
         IN_BAND_RESIZE => 2048,              // DEC 2048
     }
+
+    /// Mouse-tracking + protocol modes; reset on alt-screen entry so pagers
+    /// start clean.
+    pub const MOUSE_MASK: Self = Self::MOUSE_X10
+        .union(Self::MOUSE_NORMAL)
+        .union(Self::MOUSE_BUTTON)
+        .union(Self::MOUSE_ANY)
+        .union(Self::MOUSE_SGR)
+        .union(Self::MOUSE_PIXEL)
+        .union(Self::MOUSE_URXVT)
+        .union(Self::UTF8_MOUSE);
 
     /// Map an ANSI or DEC private mode number to its flag; `private` selects
     /// the table (ANSI covers IRM 4 and LNM 20).

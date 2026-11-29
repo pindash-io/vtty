@@ -140,8 +140,8 @@ named_bytes!(
 );
 
 /// What a `blocked` program is waiting for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StatusKind {
     /// Approval needed.

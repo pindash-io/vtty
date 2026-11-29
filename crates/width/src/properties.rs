@@ -492,7 +492,7 @@ mod simd {
     static LEVEL: OnceLock<Level> = OnceLock::new();
 
     /// Dispatch a kernel to the architecture baseline: on x86 these kernels use
-    /// `u8x16` only, so one SSE2 copy covers every level; other targets keep
+    /// `u8x16` only, so one SSE2 copy covers every level; other targets use
     /// `fearless_simd::dispatch!`.
     macro_rules! dispatch {
         ($level:expr, $simd:pat => $op:expr) => {{

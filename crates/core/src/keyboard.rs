@@ -288,11 +288,10 @@ fn kitty_fallback(
     flags: u8,
     encoded_mods: u32,
 ) -> CompactString {
-    if has_mods || event.is_some() || flags & 8 != 0 {
-        kitty_csi(code, 'u', encoded_mods, event)
-    } else {
-        bytes.into()
+    if !has_mods && event.is_none() && flags & 8 == 0 {
+        return bytes.into();
     }
+    kitty_csi(code, 'u', encoded_mods, event)
 }
 
 /// Kitty keyboard protocol encoding (`CSI code:mods u`).
@@ -457,14 +456,13 @@ fn encode_keypad(
     modes: KeyModes,
 ) -> Option<CompactString> {
     let xmod = mods.encoded();
-    if modes.keypad_application() {
-        if xmod == 1 {
-            Some(format_compact!("\x1bO{sym}"))
-        } else {
-            Some(format_compact!("\x1bO{xmod}{sym}"))
-        }
+    if !modes.keypad_application() {
+        return Some(format_compact!("{plain}"));
+    }
+    if xmod == 1 {
+        Some(format_compact!("\x1bO{sym}"))
     } else {
-        Some(format_compact!("{plain}"))
+        Some(format_compact!("\x1bO{xmod}{sym}"))
     }
 }
 
