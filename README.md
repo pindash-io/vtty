@@ -4,8 +4,7 @@
 
 # vtty
 
-**Zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding and
-`no_std` support**
+**Zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding and `no_std` support**
 
 [![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/crates/vtty)
 [![docs.rs](https://docs.rs/vtty/badge.svg)](https://docs.rs/vtty)
@@ -17,17 +16,17 @@
 
 ## Crates
 
-| crate | purpose |
-| --- | --- |
-| [`vtty`](crates/vtty) | the parser (re-exports `vtty_core`) |
-| [`vtty_core`](crates/core) | terminal model types + `Perform` |
-| [`vtty_codec`](crates/codec) | `no_std` binary `Encode`/`Decode` codec for `vtty_core` |
-| [`vtty_width`](crates/width) | display cell width + emoji sequences |
-| [`vtty_grapheme`](crates/grapheme) | UAX #29 grapheme cluster segmentation |
-| [`vtty_status`](crates/status) | `OSC 7501` Program Status Protocol |
-| [`vtty_screen`](crates/screen) | cell-grid terminal screen |
-| [`vtty_ffi`](crates/ffi) | raw C ABI |
-| [`vtty_bench`](crates/bench) | throughput benchmarks |
+| crate                              | purpose                                                 |
+| ---                                | ---                                                     |
+| [`vtty`](crates/vtty)              | the parser (re-exports `vtty_core`)                     |
+| [`vtty_core`](crates/core)         | terminal model types + `Perform`                        |
+| [`vtty_codec`](crates/codec)       | `no_std` binary `Encode`/`Decode` codec for `vtty_core` |
+| [`vtty_width`](crates/width)       | display cell width + emoji sequences                    |
+| [`vtty_grapheme`](crates/grapheme) | UAX #29 grapheme cluster segmentation                   |
+| [`vtty_status`](crates/status)     | `OSC 7501` Program Status Protocol                      |
+| [`vtty_screen`](crates/screen)     | cell-grid terminal screen                               |
+| [`vtty_ffi`](crates/ffi)           | raw C ABI                                               |
+| [`vtty_bench`](crates/bench)       | throughput benchmarks                                   |
 
 ## Features
 
@@ -35,8 +34,7 @@
 - **Zero-allocation**: bulk `print_bytes` / `print_codepoints`.
 - **`no_std`**: optional `simd` / `simd-transcode` features.
 - **UTF-8**: maximal-subpart substitution; 8-bit C1 controls.
-- **Serialization**: compact, `no_std`, zero-allocation `Encode`/`Decode` codec
-  (`vtty_codec`) for events, replies, and terminal state.
+- **Serialization**: compact, `no_std`, zero-allocation `Encode`/`Decode` codec (`vtty_codec`) for events, replies, and terminal state.
 
 ## Install
 
@@ -68,8 +66,7 @@ parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 
 ## Serialization
 
-Owned events, replies and terminal state round-trip through a compact,
-`no_std` binary codec:
+Owned events, replies and terminal state round-trip through a compact, `no_std` binary codec:
 
 ```rust
 use vtty_codec::{decode_from_slice, encode_to_vec};
@@ -84,8 +81,7 @@ assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
 
 ## Benchmarks
 
-Throughput vs `vte`/`vt100`/`vtparse`/`rio-vt`; see
-[`crates/bench`](crates/bench) for the full table.
+Throughput vs `vte`/`vt100`/`vtparse`/`rio-vt`; see [`crates/bench`](crates/bench) for the full table.
 
 ## Documentation
 
@@ -105,8 +101,7 @@ cargo test -p vtty --test vt_differential_rio -- --nocapture  # parity vs rio-vt
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
-  <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.

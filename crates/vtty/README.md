@@ -2,16 +2,11 @@
 
 <!-- cargo-rdme start -->
 
-A zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding
-and `no_std` support.
+A zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding and `no_std` support.
 
-`vtty` turns bytes into typed events via the `Perform` callback trait and
-re-exports the terminal model types (`ColorId`, `SgrFlags`, `Charset`, …)
-from `vtty_core`. The companion `vtty_codec` crate provides the compact
-binary `Encode`/`Decode` implementations for the owned types.
+`vtty` turns bytes into typed events via the `Perform` callback trait and re-exports the terminal model types (`ColorId`, `SgrFlags`, `Charset`, …) from `vtty_core`. The companion `vtty_codec` crate provides the compact binary `Encode`/`Decode` implementations for the owned types.
 
-The parser implements the DEC VT500 state machine from Paul Flo Williams'
-[A parser for DEC's ANSI-compatible video terminals][dec-parser].
+The parser implements the DEC VT500 state machine from Paul Flo Williams' [A parser for DEC's ANSI-compatible video terminals][dec-parser].
 
 ## Usage
 
@@ -35,8 +30,7 @@ let mut parser = Parser::new();
 parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 ```
 
-With the `simd` feature enabled, `Parser::with_simd` opts into SIMD
-scanning and UTF-8 validation.
+With the `simd` feature enabled, `Parser::with_simd` opts into SIMD scanning and UTF-8 validation.
 
 ## Serialization
 
@@ -55,16 +49,11 @@ assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
 ## Features
 
 - Safety: `#![forbid(unsafe_code)]`; malformed PTY input never crashes.
-- Zero-allocation: one `print_bytes` per ASCII run, one `print_codepoints`
-  per non-ASCII run; CSI/OSC/DCS state is inline.
-- `no_std`: optional `simd` (scanning and validation) and `simd-transcode`
-  (UTF-8 to UTF-32) features, enabled per parser.
+- Zero-allocation: one `print_bytes` per ASCII run, one `print_codepoints` per non-ASCII run; CSI/OSC/DCS state is inline.
+- `no_std`: optional `simd` (scanning and validation) and `simd-transcode` (UTF-8 to UTF-32) features, enabled per parser.
 - UTF-8: maximal-subpart substitution; 8-bit C1 controls (DEC "anywhere").
-- Wire protocols (on by default, opt out with `default-features = false`):
-  `reply` (DECRQSS/DECRQM/XTGETTCAP), `termcap` (`Cap`/`CapValue`, implies
-  `reply`), `status` (`OSC 7501` `ProgramStatus`).
-- `perf-inline` (on by default): `#[inline(always)]` on the parser hot path;
-  opt out for smaller code at some throughput cost.
+- Wire protocols (on by default, opt out with `default-features = false`): `reply` (DECRQSS/DECRQM/XTGETTCAP), `termcap` (`Cap`/`CapValue`, implies `reply`), `status` (`OSC 7501` `ProgramStatus`).
+- `perf-inline` (on by default): `#[inline(always)]` on the parser hot path; opt out for smaller code at some throughput cost.
 
 ## Test
 
@@ -82,8 +71,7 @@ cargo test -p vtty --test vt_differential_rio -- --nocapture # parity vs rio-vt
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](../../LICENSE-APACHE) or
-  <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](../../LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](../../LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](../../LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
