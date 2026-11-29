@@ -44,8 +44,7 @@ const UNITS: &[(&str, &[u8])] = &[
     ("cup_5A", b"\x1b[5A"),
 ];
 
-/// Counting sink: every `Perform` callback is a no-op default except the ones
-/// that consume parsed input, so the numbers are parser cost.
+/// Counting sink: only the consuming callbacks overridden.
 #[derive(Default)]
 struct Sink {
     units: u64,
@@ -73,9 +72,7 @@ fn corpus(unit: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A deterministic shuffle of every shape. Repeating one sequence lets the
-/// branch predictor learn it perfectly, which flatters whichever path that
-/// shape takes; a real stream interleaves them.
+/// A deterministic shuffle of every shape.
 fn mixed() -> Vec<u8> {
     let mut state = 0x243f_6a88_85a3_08d3_u64;
     let mut out = Vec::with_capacity(REPS * 8);

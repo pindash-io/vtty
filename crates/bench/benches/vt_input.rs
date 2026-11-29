@@ -26,9 +26,7 @@ use criterion::{BatchSize, BenchmarkId, Criterion, Throughput, criterion_group, 
 const COLS: u16 = 80;
 const ROWS: u16 = 24;
 
-/// Counting sink for vtty: every `Perform` callback has a no-op default, so
-/// only the hot paths (printable runs, code-point batches and CSI dispatch)
-/// are overridden.
+/// Counting sink for vtty (only the hot paths overridden).
 #[derive(Debug, Default)]
 struct VttySink {
     printed: u64,
@@ -76,8 +74,7 @@ impl vte::Perform for VteSink {
     }
 }
 
-/// Counting actor for vtparse: `VTActor` has no defaulted methods, so the
-/// full surface is implemented.
+/// Counting actor for vtparse (full surface, no defaults).
 #[derive(Debug, Default)]
 struct VtparseSink {
     printed: u64,
@@ -150,9 +147,7 @@ impl rio_vt::performer::parser::Perform for RioSink {
     }
 }
 
-/// Register one parser benchmark for one case. Expands to inline closures so
-/// `iter_batched` owns them (a helper function would move captured closures
-/// out of `bench_function`'s `FnMut`).
+/// Register one parser benchmark for one case.
 macro_rules! bench_parser {
     ($group:expr, $parser:expr, $case:expr, $bytes:expr, $setup:expr, |$($arg:pat_param),*| $body:block) => {
         $group.bench_function(BenchmarkId::new($parser, $case), |b| {
@@ -172,8 +167,7 @@ fn plain(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// ASCII plus multibyte UTF-8 (CJK + emoji + combining marks) mixed into the
-/// printable stream; exercises each parser's UTF-8 decode path.
+/// ASCII plus multibyte UTF-8 (CJK + emoji + combining marks).
 fn utf8_mixed(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0..40 {
@@ -186,8 +180,7 @@ fn utf8_mixed(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// 256-color pairs, truecolor bold, italic/underline toggles, resets between
-/// every word.
+/// 256-color pairs, truecolor bold, italic/underline toggles.
 fn ansi_mixed(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0..10 {
@@ -212,8 +205,7 @@ fn ansi_mixed(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// Same word rhythm, only two styles alternating: isolates SGR parse and
-/// dispatch cost.
+/// Two alternating styles; isolates SGR parse and dispatch cost.
 fn ansi_two_styles(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0_u32..30 {
@@ -227,8 +219,7 @@ fn ansi_two_styles(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// Escape density without SGR payloads: bare reset sequences between words,
-/// measuring the state-machine and dispatch floor.
+/// Bare reset sequences between words; the state-machine floor.
 fn ansi_bare_csi(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for _ in 0..30 {
@@ -238,8 +229,7 @@ fn ansi_bare_csi(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// Full-screen repaint with a distinct truecolor fg+bg pair on every cell:
-/// SGR-dense, param-heavy, style-churn worst case.
+/// Distinct truecolor fg+bg pair per cell.
 fn truecolor_unique(total: usize) -> Vec<u8> {
     let mut out = String::new();
     let mut frame = 0_usize;
@@ -257,10 +247,7 @@ fn truecolor_unique(total: usize) -> Vec<u8> {
     out.into_bytes()
 }
 
-/// nvim-shaped SGR traffic, modeled on `nvim`'s TUI (`src/nvim/tui/tui.c`):
-/// truecolor fg/bg per token, attribute flags, `0` resets, and colon-syntax
-/// undercurl plus underline color. Attribute and color sequences are separate,
-/// matching `update_attrs`.
+/// nvim-shaped SGR traffic (truecolor, attribute flags, colon undercurl).
 fn sgr_nvim(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0..30 {
@@ -282,9 +269,7 @@ fn sgr_nvim(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// Bracketed paste (`ESC[200~` … `ESC[201~`) wrapping content that includes
-/// embedded SGR and control bytes, exercising paste-marker CSI dispatch plus
-/// ground-state re-entry over mixed printable/control content.
+/// Bracketed paste wrapping content with embedded SGR and control bytes.
 fn bracketed_paste(total: usize) -> Vec<u8> {
     let mut line = String::new();
     line += "\x1b[200~";
@@ -299,9 +284,7 @@ fn bracketed_paste(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// OSC-dense stream: window-title (`BEL`-terminated), clipboard base64
-/// (`ST`-terminated), and iTerm2 file payloads, exercising OSC param/payload
-/// accumulation across both terminator styles.
+/// OSC title/clipboard/file payloads, BEL and ST terminated.
 fn osc_heavy(total: usize) -> Vec<u8> {
     const B64: &str =
         "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAxMjM0NTY3ODk";
@@ -316,8 +299,7 @@ fn osc_heavy(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// DCS/Sixel (`ESC P q` … `ESC \`) payloads exercising hook/put/unhook over
-/// palette and raster data.
+/// DCS/Sixel payloads (hook/put/unhook over palette and raster data).
 fn dcs_sixel(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0..10 {
@@ -333,8 +315,7 @@ fn dcs_sixel(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// Short lines and many newlines: mostly C0 line-feed traffic with tiny
-/// printable runs, the shape a scrolling log or `tail -f` produces.
+/// Short lines and many newlines (C0 line-feed traffic).
 fn scroll_storm(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0..100 {
@@ -343,8 +324,7 @@ fn scroll_storm(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// A foreground color change before nearly every character: heavy SGR and
-/// style traffic rather than raw glyph volume.
+/// A foreground color change before nearly every character.
 fn sgr_churn(total: usize) -> Vec<u8> {
     let text = "the quick brown fox jumps";
     let mut line = String::new();
@@ -360,8 +340,7 @@ fn sgr_churn(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// CSI cursor positioning before every write (`\x1b[{line};{col}H` + char),
-/// sweeping the grid. Exercises the CSI fast path with positional params.
+/// CSI cursor positioning before every write.
 fn cursor_motion(total: usize) -> Vec<u8> {
     let text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let mut line = String::new();
@@ -375,12 +354,7 @@ fn cursor_motion(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// A full-screen TUI repaint frame, weighted by what real programs emit
-/// (measured over `tmux`, `vim`, `nvim`, `htop`, `btop`, `gitui`, `yazi`):
-/// cursor addressing dominates, then scroll margins and DEC private modes.
-///
-/// Per frame: `CSI ?2026h` … `CSI ?2026l`, with `CSI r;1H` + SGR + text + `CSI K`
-/// per changed row, `CSI 1;<rows> r` scroll margins, and a `?1049`/`?25` pair.
+/// A full-screen TUI repaint frame (weighted by real TUI programs).
 fn tui_redraw(total: usize) -> Vec<u8> {
     let mut frame = String::new();
     frame += "\x1b[?2026h";
@@ -403,8 +377,7 @@ fn tui_redraw(total: usize) -> Vec<u8> {
     frame.repeat(total / frame.len() + 1).into_bytes()
 }
 
-/// Colored CLI output, the shape of `git`/`ls`/`rg`/`grep`: two thirds of the
-/// escapes are SGR with zero or one parameter, and the newline rate is high.
+/// Colored CLI output (mostly one-parameter SGR, high newline rate).
 fn cli_color(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0_u32..12 {
@@ -420,8 +393,7 @@ fn cli_color(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// DEC 2026 Synchronized Output: escape-heavy repaint frames wrapped in
-/// `\x1b[?2026h` / `\x1b[?2026l` (begin/end sync).
+/// DEC 2026 synchronized output (begin/end sync).
 fn sync_churn(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for _ in 0..5 {
@@ -576,9 +548,7 @@ fn bench_vt_input(c: &mut Criterion) {
     group.finish();
 }
 
-/// Full pipeline for the nvim-shaped SGR cases: parser + `vtty_screen` cell
-/// grid, measuring parse plus SGR-apply and cell-write cost, not the
-/// counting-sink parser floor.
+/// Full pipeline: parser + `vtty_screen` cell grid.
 fn bench_vt_screen(c: &mut Criterion) {
     const BYTES: usize = 2 * 1024 * 1024;
     let cases = [
@@ -619,9 +589,7 @@ fn bench_vt_screen(c: &mut Criterion) {
     group.finish();
 }
 
-/// Total bytes for the bandwidth/parallel groups. Override with
-/// `VTTY_BENCH_BYTES` (a plain integer byte count). Defaults to 512 MiB so
-/// the working set exceeds L2/SLC and actually touches memory bandwidth.
+/// Total bytes for the bandwidth/parallel groups (`VTTY_BENCH_BYTES`).
 fn bench_bytes() -> usize {
     std::env::var("VTTY_BENCH_BYTES")
         .ok()
@@ -629,8 +597,7 @@ fn bench_bytes() -> usize {
         .unwrap_or(512 * 1024 * 1024)
 }
 
-/// Thread count for the parallel group. Override with `VTTY_BENCH_THREADS`;
-/// defaults to `available_parallelism()`.
+/// Thread count for the parallel group (`VTTY_BENCH_THREADS`).
 fn bench_threads() -> usize {
     std::env::var("VTTY_BENCH_THREADS")
         .ok()
@@ -643,10 +610,7 @@ fn bench_threads() -> usize {
         .max(1)
 }
 
-/// Same parser-only measurement as `bench_vt_input`, but with a working set
-/// large enough to exceed the last-level cache. Single-threaded: isolates the
-/// memory-bandwidth ceiling (where a wider bus shows) from the core-scaling
-/// ceiling (measured by `bench_vt_parallel`).
+/// Parser-only measurement with a working set past the last-level cache.
 fn bench_vt_bandwidth(c: &mut Criterion) {
     let total = bench_bytes();
     let cases = [
@@ -715,9 +679,7 @@ fn bench_vt_bandwidth(c: &mut Criterion) {
     group.finish();
 }
 
-/// Shards one large corpus across `bench_threads()` threads, each parsing its
-/// slice with its own parser + sink. Aggregate throughput = total bytes / wall
-/// time; this is where extra P-cores should win.
+/// Shards one large corpus across `bench_threads()` threads.
 fn bench_vt_parallel(c: &mut Criterion) {
     let total = bench_bytes();
     let threads = bench_threads();
@@ -763,9 +725,121 @@ fn bench_vt_parallel(c: &mut Criterion) {
     group.finish();
 }
 
+/// Real terminal input streams: alacritty's test recordings plus an
+/// asciinema cast. The `vt_test_*` entries are vttest recordings.
+/// Load the real terminal corpus from the `BENCH_CORPUS` directory; empty
+/// when unset.
+fn recordings() -> Vec<(String, Vec<u8>)> {
+    let Some(dir) = std::env::var_os("BENCH_CORPUS") else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut cases: Vec<(String, Vec<u8>)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        cases.push((name.to_owned(), bytes));
+    }
+    cases.sort_by(|a, b| a.0.cmp(&b.0));
+    cases
+}
+
+/// Real terminal input streams through the parsers and the cell grid.
+fn bench_vt_recordings(c: &mut Criterion) {
+    let cases = recordings();
+    if cases.is_empty() {
+        eprintln!("BENCH_CORPUS is unset or empty; skipping `vt_recordings`");
+        return;
+    }
+    let mut group = c.benchmark_group("vt_recordings");
+    group.sample_size(20);
+
+    for (case, bytes) in &cases {
+        let case: &str = case;
+        let bytes: &[u8] = bytes.as_slice();
+        group.throughput(Throughput::Bytes(bytes.len() as u64));
+
+        bench_parser!(
+            group,
+            "vtty",
+            case,
+            bytes,
+            (vtty::Parser::new(), VttySink::default()),
+            |(mut parser, mut sink)| {
+                parser.advance(&mut sink, bytes);
+                sink
+            }
+        );
+
+        bench_parser!(
+            group,
+            "vtty-simd",
+            case,
+            bytes,
+            (vtty::Parser::with_simd(), VttySink::default()),
+            |(mut parser, mut sink)| {
+                parser.advance(&mut sink, bytes);
+                sink
+            }
+        );
+
+        bench_parser!(
+            group,
+            "vte",
+            case,
+            bytes,
+            (vte::Parser::new(), VteSink::default()),
+            |(mut parser, mut sink)| {
+                parser.advance(&mut sink, bytes);
+                sink
+            }
+        );
+
+        bench_parser!(
+            group,
+            "rio-vt",
+            case,
+            bytes,
+            (rio_vt::performer::parser::Parser::new(), RioSink::default()),
+            |(mut parser, mut sink)| {
+                parser.advance(&mut sink, bytes);
+                sink
+            }
+        );
+
+        bench_parser!(
+            group,
+            "vtty-screen",
+            case,
+            bytes,
+            (
+                vtty::Parser::new(),
+                vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),
+            ),
+            |(mut parser, mut screen)| {
+                parser.advance(&mut screen, bytes);
+                screen
+            }
+        );
+    }
+
+    group.finish();
+}
+
 criterion_group!(
     benches,
     bench_vt_input,
+    bench_vt_recordings,
     bench_vt_screen,
     bench_vt_bandwidth,
     bench_vt_parallel,
