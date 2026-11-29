@@ -6,7 +6,7 @@
 
 **Zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding and `no_std` support**
 
-[![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/crates/vtty)
+[![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/vtty)
 [![docs.rs](https://docs.rs/vtty/badge.svg)](https://docs.rs/vtty)
 [![dependency status](https://deps.rs/repo/github/pindash-io/vtty/status.svg)](https://deps.rs/repo/github/pindash-io/vtty)
 [![Apache 2.0 or MIT license.](https://img.shields.io/badge/license-Apache--2.0_OR_MIT-blue.svg)](#license)
@@ -18,15 +18,15 @@
 
 | crate                              | purpose                                                 |
 | ---                                | ---                                                     |
-| [`vtty`](crates/vtty)              | the parser (re-exports `vtty_core`)                     |
-| [`vtty_core`](crates/core)         | terminal model types + `Perform`                        |
-| [`vtty_codec`](crates/codec)       | `no_std` binary `Encode`/`Decode` codec for `vtty_core` |
-| [`vtty_width`](crates/width)       | display cell width + emoji sequences                    |
-| [`vtty_grapheme`](crates/grapheme) | UAX #29 grapheme cluster segmentation                   |
-| [`vtty_status`](crates/status)     | `OSC 7501` Program Status Protocol                      |
-| [`vtty_screen`](crates/screen)     | cell-grid terminal screen                               |
-| [`vtty_ffi`](crates/ffi)           | raw C ABI                                               |
-| [`vtty_bench`](crates/bench)       | throughput benchmarks                                   |
+| [`vtty`](vtty)              | the parser (re-exports `vtty_core`)                     |
+| [`vtty_core`](vtty_core)         | terminal model types + `Perform`                        |
+| [`vtty_codec`](vtty_codec)       | `no_std` binary `Encode`/`Decode` codec for `vtty_core` |
+| [`vtty_width`](vtty_width)       | display cell width + emoji sequences                    |
+| [`vtty_grapheme`](vtty_grapheme) | UAX #29 grapheme cluster segmentation                   |
+| [`vtty_status`](vtty_status)     | `OSC 7501` Program Status Protocol                      |
+| [`vtty_screen`](vtty_screen)     | cell-grid terminal screen                               |
+| [`vtty_ffi`](vtty_ffi)           | raw C ABI                                               |
+| [`vtty_bench`](vtty_bench)       | throughput benchmarks                                   |
 
 ## Features
 
@@ -81,7 +81,7 @@ assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
 
 ## Benchmarks
 
-Throughput vs `vte`/`vt100`/`vtparse`/`rio-vt`; see [`crates/bench`](crates/bench) for the full table.
+Throughput vs `vte`/`vt100`/`vtparse`/`rio-vt`; see [`vtty_bench`](vtty_bench) for the full table.
 
 ## Documentation
 

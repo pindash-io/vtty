@@ -2,7 +2,7 @@
 
 How `vtty` lines up against DEC's VT500-series behaviour, as specified by Paul Flo Williams' canonical references on <https://vt100.net/>:
 
-- **[A parser for DEC's ANSI-compatible video terminals](https://vt100.net/emu/dec_ansi_parser)**: the state machine `vtty` encodes (`crates/vtty/src/table.rs`, `parser.rs`).
+- **[A parser for DEC's ANSI-compatible video terminals](https://vt100.net/emu/dec_ansi_parser)**: the state machine `vtty` encodes (`vtty/src/table.rs`, `parser.rs`).
 - **[DECronomicon: private control sequences](https://vt100.net/emu/ctrlseq_dec.html)**: the DEC private CSI catalog (by intermediate byte).
 - **[DECronomicon: private modes](https://vt100.net/emu/dec_private_modes.html)**: DEC private modes 1–117.
 - **[DECronomicon: device control strings](https://vt100.net/emu/dcsseq_dec.html)**: the DEC DCS catalog.
@@ -64,7 +64,7 @@ Both deviations are pinned by `vtty_deviation()` in the table test, so a new div
 
 ## Query / Reply protocols
 
-`Reply` (`crates/core/src/reply.rs`) formats the answers a screen emits.
+`Reply` (`vtty_core/src/reply.rs`) formats the answers a screen emits.
 
 | Query                 | Request                 | Response                 | Status                                                  |
 | ---                   | ---                     | ---                      | ---                                                     |
