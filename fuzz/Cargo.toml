@@ -1,22 +1,23 @@
 [package]
-name = "vtty-fuzz"
+name = "vtty_fuzz"
 version = "0.0.0"
-publish = false
 edition = "2024"
+publish = false
 
 [package.metadata]
 cargo-fuzz = true
 
 [dependencies]
+vtty = { workspace = true, features = ["simd"] }
+vtty_codec.workspace = true
+vtty_screen.workspace = true
+
 libfuzzer-sys = "0.4"
 smallvec.workspace = true
 vt100.workspace = true
 vte.workspace = true
 vtparse.workspace = true
 rio-vt.workspace = true
-vtty = { workspace = true, features = ["simd"] }
-vtty_codec.workspace = true
-vtty_screen.workspace = true
 
 [[bin]]
 name = "differential"

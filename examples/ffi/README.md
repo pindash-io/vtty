@@ -8,7 +8,7 @@ examples/ffi/
 └── term_demo.c   # the C demo
 ```
 
-The ABI header `vtty_ffi.h` lives in `crates/ffi/`.
+The ABI header `vtty_ffi.h` lives in `vtty_ffi/`.
 
 ## Build & run
 

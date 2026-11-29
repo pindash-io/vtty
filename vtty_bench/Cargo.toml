@@ -5,13 +5,11 @@ edition.workspace = true
 description.workspace = true
 keywords.workspace = true
 categories.workspace = true
-# The benchmark crate is dev-only tooling; fux-vt pins its real MSRV above
-# the library's 1.89, so it does not inherit the workspace rust-version.
-rust-version = "1.95"
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "README.md"
 publish = false
+readme = "README.md"
 
 [dependencies]
 # vtty is compiled with `perf-inline` (a default feature, disabled by the
