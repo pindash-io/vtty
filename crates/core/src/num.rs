@@ -3,8 +3,7 @@
 
 //! Decimal formatting for the on-wire encoders.
 
-/// Write `v` as decimal into the tail of `buf`, returning those digits. At most
-/// `buf.len()` low-order digits are written.
+/// Write `v` as decimal into the tail of `buf`.
 #[inline]
 pub const fn write_decimal(v: u32, buf: &mut [u8]) -> &[u8] {
     if buf.is_empty() {

@@ -65,7 +65,7 @@ pub use keyboard::{
     Key, KeyEncoding, KeyEventKind, KeyLocation, KeyModes, KeySpec, KittyFlags, Modifiers,
 };
 pub use keyboard::{encode_key, legacy_ctrl};
-pub use mode::{MOUSE_MASK, TermFlags};
+pub use mode::TermFlags;
 pub use mouse::{MouseButton, MouseTracking};
 pub use num::write_decimal;
 pub use perform::Perform;
@@ -81,8 +81,7 @@ pub use style::{parse_effects, parse_extended, single_code, single_effect, two_s
 #[cfg_attr(docsrs, doc(cfg(feature = "termcap")))]
 pub use termcap::{Cap, CapValue};
 
-/// Compile-time guarantee: the owned event types and the byte-cursor sink are
-/// `Send` + `Sync`, so they can be shared or moved across threads.
+/// Compile-time `Send` + `Sync` check for the owned event types and sink.
 const _: () = {
     const fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<Event>();

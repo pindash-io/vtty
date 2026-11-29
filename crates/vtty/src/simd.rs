@@ -37,10 +37,9 @@ enum ScanKind {
 
 /// Dispatch a kernel to the architecture baseline.
 ///
-/// `fearless_simd::dispatch!` compiles a kernel for every level it detects,
-/// but these kernels use `u8x16`/`u32x4`/`u16x8` only: on x86 the wider AVX2/
-/// AVX-512 copies re-encode the same xmm-width work, so one SSE2 copy covers
-/// every x86 level. Other targets keep the library's dispatch.
+/// On x86 these kernels use `u8x16`/`u32x4`/`u16x8` only, so one SSE2 copy
+/// covers every level; `fearless_simd::dispatch!` would compile redundant
+/// AVX2/AVX-512 copies. Other targets fall back to the library's dispatch.
 macro_rules! dispatch {
     ($level:expr, $simd:pat => $op:expr) => {{
         cfg_select! {
