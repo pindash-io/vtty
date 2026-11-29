@@ -1,5 +1,16 @@
 [workspace]
-members = ["vtty", "vtty_core", "vtty_codec", "vtty_width", "vtty_grapheme", "vtty_status", "vtty_screen", "vtty_ffi", "vtty_bench", "fuzz"]
+members = [
+    "vtty",
+    "vtty_core",
+    "vtty_codec",
+    "vtty_width",
+    "vtty_grapheme",
+    "vtty_status",
+    "vtty_screen",
+    "vtty_ffi",
+    "vtty_bench",
+    "fuzz",
+]
 resolver = "3"
 
 [workspace.package]
