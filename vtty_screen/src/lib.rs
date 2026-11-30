@@ -392,7 +392,7 @@ impl Screen {
             self.active.saved.row
         );
         assert!(
-            self.active.saved.col < self.cols,
+            self.active.saved.col <= self.cols,
             "saved.col {} out of bounds",
             self.active.saved.col
         );

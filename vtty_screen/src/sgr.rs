@@ -23,8 +23,10 @@ impl Screen {
 
     pub(crate) const fn save_cursor(&mut self) {
         self.active.saved.row = self.active.cursor.row;
-        let col = self.active.cursor.col;
-        self.active.saved.col = if col >= self.cols { self.cols - 1 } else { col };
+        // `col == cols` is the pending-wrap state, not an out-of-range value:
+        // clamping it here would make DECRC write over the last cell instead
+        // of wrapping onto the next line.
+        self.active.saved.col = self.active.cursor.col;
         self.active.saved_origin = self.active.flags.contains(BufferFlags::ORIGIN);
         self.active.saved_sgr = self.active.sgr;
         self.active.saved_fg = self.active.fg;

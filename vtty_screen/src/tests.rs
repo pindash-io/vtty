@@ -268,6 +268,25 @@ fn decsc_saves_the_pen_and_protection() {
 }
 
 #[test]
+fn decsc_saves_a_pending_wrap() {
+    let mut s = Screen::new(4, 3);
+    run(&mut s, b"abcd"); // fills the row: the cursor now holds a pending wrap
+    run(&mut s, b"\x1b7"); // DECSC
+    run(&mut s, b"\x1b[1;1H"); // move away, which drops the pending wrap
+    run(&mut s, b"\x1b8X"); // restore, then write
+    assert_eq!(
+        s.render_line(0).as_deref(),
+        Some("abcd"),
+        "the wrap is still pending after the restore, so the last cell is untouched"
+    );
+    assert_eq!(
+        s.render_line(1).as_deref(),
+        Some("X"),
+        "X wrapped onto the next line"
+    );
+}
+
+#[test]
 fn decaln_fills_e() {
     let mut s = Screen::new(3, 2);
     run(&mut s, b"abc\x1b#8");
