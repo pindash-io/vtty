@@ -280,47 +280,27 @@ impl ProgramStatus {
             push_field(out, b"progress", write_decimal(progress, &mut buf));
         }
         push_opt_field(out, b"app", self.app.as_ref().map(CompactString::as_bytes));
-        if let Some(title) = &self.title {
-            push_field(out, b"title", Base64::encode(title.as_bytes()).as_bytes());
-        }
-        if let Some(msg) = &self.msg {
-            push_field(out, b"msg", Base64::encode(msg.as_bytes()).as_bytes());
-        }
+        push_base64_field(out, b"title", self.title.as_ref());
+        push_base64_field(out, b"msg", self.msg.as_ref());
         out.extend_from_slice(SEQ_ST);
     }
 }
 
-/// A control-character class.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Control {
-    /// C0 controls, `U+0000..=U+001F`.
-    C0,
-    /// `DEL`, `U+007F`.
-    Del,
-    /// C1 controls, `U+0080..=U+009F`.
-    C1,
-}
-
-impl Control {
-    /// Classifies `c` as a control character, or `None`.
-    fn of(c: char) -> Option<Self> {
-        Some(match u32::from(c) {
-            0x00..=0x1f => Self::C0,
-            0x7f => Self::Del,
-            0x80..=0x9f => Self::C1,
-            _ => return None,
-        })
-    }
-}
-
-/// A byte allowed in a `value` (`[A-Za-z0-9_.,+/=-]`).
-const fn is_value_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b',' | b'+' | b'/' | b'=' | b'-')
+/// Whether `c` is a control character: C0 (`U+0000..=U+001F`), DEL (`U+007F`),
+/// or C1 (`U+0080..=U+009F`).
+const fn is_control_char(c: char) -> bool {
+    matches!(c as u32, 0x00..=0x1f | 0x7f..=0x9f)
 }
 
 /// A byte allowed in an `app` or `id` segment (`[A-Za-z0-9_.+-]`).
 const fn is_ident_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-')
+}
+
+/// A byte allowed in a `value` (`[A-Za-z0-9_.,+/=-]`): the ident set plus
+/// `,`/`/`/`=`.
+const fn is_value_byte(b: u8) -> bool {
+    is_ident_byte(b) || matches!(b, b',' | b'/' | b'=')
 }
 
 /// Split a `key=value` pair at the first `=`; `None` for a malformed pair.
@@ -389,7 +369,7 @@ fn parse_text(value: &[u8], max_encoded: usize, max_decoded: usize) -> Option<Co
     }
     let text = CompactString::from_utf8(&decoded).ok()?;
     // Refuse control characters (C0, DEL, C1).
-    if text.chars().any(|c| Control::of(c).is_some()) {
+    if text.chars().any(is_control_char) {
         return None;
     }
     Some(text)
@@ -415,6 +395,14 @@ fn push_opt_field(out: &mut Vec<u8>, key: &[u8], value: Option<&[u8]>) {
         return;
     };
     push_field(out, key, value);
+}
+
+/// Append `:key=<base64>` when `value` is `Some`.
+fn push_base64_field(out: &mut Vec<u8>, key: &[u8], value: Option<&CompactString>) {
+    let Some(value) = value else {
+        return;
+    };
+    push_field(out, key, Base64::encode(value.as_bytes()).as_bytes());
 }
 
 #[cfg(test)]
@@ -579,13 +567,13 @@ mod tests {
 
     #[test]
     fn control_classification() {
-        assert_eq!(Control::of('\0'), Some(Control::C0));
-        assert_eq!(Control::of('\u{1f}'), Some(Control::C0));
-        assert_eq!(Control::of('\u{7f}'), Some(Control::Del));
-        assert_eq!(Control::of('\u{80}'), Some(Control::C1));
-        assert_eq!(Control::of('\u{9f}'), Some(Control::C1));
-        assert_eq!(Control::of('a'), None);
-        assert_eq!(Control::of('\u{a0}'), None);
+        assert!(is_control_char('\0'));
+        assert!(is_control_char('\u{1f}'));
+        assert!(is_control_char('\u{7f}'));
+        assert!(is_control_char('\u{80}'));
+        assert!(is_control_char('\u{9f}'));
+        assert!(!is_control_char('a'));
+        assert!(!is_control_char('\u{a0}'));
     }
 
     #[test]
