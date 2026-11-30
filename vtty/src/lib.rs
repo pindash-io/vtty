@@ -37,6 +37,12 @@
 //! With the `simd` feature enabled, `Parser::with_simd` opts into SIMD
 //! scanning and UTF-8 validation.
 //!
+//! Fused callbacks — [`print_line`](Perform::print_line),
+//! [`print_crlf_line`](Perform::print_crlf_line), and
+//! [`print_cup`](Perform::print_cup) — collapse a printable run with its
+//! trailing `\n`/`\r\n`/CUP into one callback; override them when the fused
+//! form renders differently from the split one.
+//!
 //! ## Serialization
 //!
 //! Every owned type round-trips through the compact, `no_std` binary codec:

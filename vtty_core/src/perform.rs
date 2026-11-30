@@ -17,8 +17,10 @@
 ///
 /// [`print_line`](Perform::print_line) and
 /// [`print_crlf_line`](Perform::print_crlf_line) fuse a printable ASCII run with
-/// the `\n` or `\r\n` after it. The defaults delegate to
-/// [`print_bytes`](Perform::print_bytes) and [`execute`](Perform::execute);
+/// the `\n` or `\r\n` after it; [`print_cup`](Perform::print_cup) fuses a
+/// CUP/HVP cursor position with the printable run after it. The defaults
+/// delegate to [`print_bytes`](Perform::print_bytes),
+/// [`execute`](Perform::execute), and [`csi_dispatch`](Perform::csi_dispatch);
 /// override them to render the fused form.
 ///
 /// # Example
@@ -31,13 +33,21 @@
 /// impl Perform for Screen {
 ///     fn print_bytes(&mut self, _s: &[u8]) {}
 ///     fn execute(&mut self, _byte: u8) {}
+///     fn csi_dispatch(
+///         &mut self,
+///         _params: &[i32],
+///         _sep: u16,
+///         _intermediates: &[u8],
+///         _final_byte: u8,
+///     ) {}
 /// }
 ///
 /// let mut screen = Screen;
 /// screen.print_bytes(b"hello");
 /// screen.execute(b'\n');
-/// // The fused default delegates to the two callbacks above:
+/// // The fused defaults delegate to the callbacks above:
 /// screen.print_line(b"world");
+/// screen.print_cup(&[3, 7], b'H', b"x");
 /// ```
 pub trait Perform {
     /// A single printable non-ASCII code point (UTF-8 decoded).
@@ -71,6 +81,14 @@ pub trait Perform {
         self.print_bytes(s);
         self.execute(b'\r');
         self.execute(b'\n');
+    }
+
+    /// A CUP/HVP cursor position (`CSI r;c H`/`f`) immediately followed by a
+    /// printable ASCII run. Defaults to `csi_dispatch` then `print_bytes`;
+    /// screens override it to move-and-print in one pass.
+    fn print_cup(&mut self, params: &[i32], final_byte: u8, bytes: &[u8]) {
+        self.csi_dispatch(params, 0, &[], final_byte);
+        self.print_bytes(bytes);
     }
 
     /// A CSI sequence's final byte, with parameters and intermediates

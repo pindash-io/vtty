@@ -180,6 +180,44 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     v
 }
 
+/// Exclusive end of the printable-ASCII run at `i`, or `None` when `i` is
+/// past the end or the byte there is not printable (`0x20..=0x7e`).
+#[cfg_attr(feature = "perf-inline", inline(always))]
+const fn printable_ascii_run(seq: &[u8], mut i: usize) -> Option<usize> {
+    let start = i;
+    while i < seq.len() && matches!(seq[i], 0x20..=0x7e) {
+        i += 1;
+    }
+    if i > start {
+        return Some(i);
+    }
+    None
+}
+
+/// Exclusive end of the printable run a CUP/HVP (`H`/`f`) final byte fuses,
+/// or `None` when the final byte does not fuse a following printable run.
+#[cfg_attr(feature = "perf-inline", inline(always))]
+const fn cup_fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
+    if matches!(seq[final_pos], b'H' | b'f') {
+        printable_ascii_run(seq, final_pos + 1)
+    } else {
+        None
+    }
+}
+
+/// Dispatch a parsed CSI ending at `final_pos`, fusing a following printable
+/// run into [`Perform::print_cup`] for CUP/HVP; returns the bytes consumed.
+#[cfg_attr(feature = "perf-inline", inline(always))]
+fn dispatch_final<P: Perform>(p: &mut P, params: &[i32], seq: &[u8], final_pos: usize) -> usize {
+    let final_byte = seq[final_pos];
+    if let Some(end) = cup_fusion_end(seq, final_pos) {
+        p.print_cup(params, final_byte, &seq[final_pos + 1..end]);
+        return end;
+    }
+    p.csi_dispatch(params, 0, &[], final_byte);
+    final_pos + 1
+}
+
 impl Parser {
     /// An empty parser in the ground state, usable in a `const` context.
     pub const DEFAULT: Self = Self {
@@ -672,9 +710,8 @@ impl Parser {
         let first = param_at(seq, &mut i);
 
         if let Some(&next) = seq.get(i) {
-            if (0x40..=0x7e).contains(&next) {
-                p.csi_dispatch(&[first], 0, &[], next);
-                return Some(i + 1);
+            if matches!(next, 0x40..=0x7e) {
+                return Some(dispatch_final(p, &[first], seq, i));
             }
             if next == b';' {
                 let mut j = i + 1;
@@ -682,8 +719,7 @@ impl Parser {
                 // A second param needs at least one digit; `CSI r;H` reports
                 // the `-1` sentinel the loop would push for it.
                 if j > i + 1 && matches!(seq.get(j), Some(0x40..=0x7e)) {
-                    p.csi_dispatch(&[first, second], 0, &[], seq[j]);
-                    return Some(j + 1);
+                    return Some(dispatch_final(p, &[first, second], seq, j));
                 }
                 if seq.get(j) == Some(&b';')
                     && let Some(consumed) = self.dispatch_param_list(p, seq, j, first, second)
@@ -1615,5 +1651,54 @@ mod tests {
         let events = Parser::new().parse_events(&input);
         // An over-limit OSC is dropped wholesale, so it yields no events.
         assert!(events.is_empty());
+    }
+
+    /// A sink recording fused `print_cup` calls and the split
+    /// `csi_dispatch`/`print_bytes` fallbacks.
+    #[derive(Default)]
+    struct CupSink {
+        cups: Vec<(Vec<i32>, u8, Vec<u8>)>,
+        csi: usize,
+        printed: usize,
+    }
+
+    impl crate::Perform for CupSink {
+        fn print_cup(&mut self, params: &[i32], final_byte: u8, bytes: &[u8]) {
+            self.cups
+                .push((params.to_vec(), final_byte, bytes.to_vec()));
+        }
+
+        fn csi_dispatch(
+            &mut self,
+            _params: &[i32],
+            _sep: u16,
+            _intermediates: &[u8],
+            _final_byte: u8,
+        ) {
+            self.csi += 1;
+        }
+
+        fn print_bytes(&mut self, _s: &[u8]) {
+            self.printed += 1;
+        }
+    }
+
+    #[test]
+    fn cup_fuses_following_printable_run() {
+        let mut p = Parser::new();
+        let mut sink = CupSink::default();
+        p.advance(&mut sink, b"\x1b[1;2Hhello");
+        assert_eq!(sink.cups, vec![(vec![1, 2], b'H', b"hello".to_vec())]);
+        assert_eq!(sink.csi, 0);
+        assert_eq!(sink.printed, 0);
+    }
+
+    #[test]
+    fn cup_without_following_printable_stays_split() {
+        let mut p = Parser::new();
+        let mut sink = CupSink::default();
+        p.advance(&mut sink, b"\x1b[1;2H");
+        assert!(sink.cups.is_empty());
+        assert_eq!(sink.csi, 1);
     }
 }

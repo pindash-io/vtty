@@ -38,6 +38,12 @@ parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 With the `simd` feature enabled, `Parser::with_simd` opts into SIMD
 scanning and UTF-8 validation.
 
+Fused callbacks — [`print_line`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_line),
+[`print_crlf_line`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_crlf_line), and
+[`print_cup`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_cup) — collapse a printable run with its
+trailing `\n`/`\r\n`/CUP into one callback; override them when the fused
+form renders differently from the split one.
+
 ## Serialization
 
 Every owned type round-trips through the compact, `no_std` binary codec:
