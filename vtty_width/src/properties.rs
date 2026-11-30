@@ -28,18 +28,13 @@ impl Properties {
     /// degenerate width 1 with no backend.
     #[inline]
     pub fn get(ch: char) -> Self {
-        #[cfg(feature = "baked")]
-        {
-            Self(crate::baked::composite_get(ch as u32))
-        }
-        #[cfg(all(not(feature = "baked"), feature = "icu"))]
-        {
-            Self::from_icu(ch)
-        }
-        #[cfg(not(any(feature = "baked", feature = "icu")))]
-        {
-            let _ = ch;
-            Self(1 << Self::WIDTH_SHIFT)
+        cfg_select! {
+            feature = "baked" => Self(crate::baked::composite_get(ch as u32)),
+            feature = "icu" => Self::from_icu(ch),
+            _ => {
+                let _ = ch;
+                Self(1 << Self::WIDTH_SHIFT)
+            }
         }
     }
 
@@ -192,18 +187,13 @@ impl Gcb {
     /// The grapheme cluster break property of `c`.
     #[inline]
     pub fn get(c: char) -> Self {
-        #[cfg(feature = "baked")]
-        {
-            Properties::get(c).gcb()
-        }
-        #[cfg(all(not(feature = "baked"), feature = "icu"))]
-        {
-            crate::icu::gcb_icu(c)
-        }
-        #[cfg(not(any(feature = "baked", feature = "icu")))]
-        {
-            let _ = c;
-            Self::Other
+        cfg_select! {
+            feature = "baked" => Properties::get(c).gcb(),
+            feature = "icu" => crate::icu::gcb_icu(c),
+            _ => {
+                let _ = c;
+                Self::Other
+            }
         }
     }
 
@@ -260,13 +250,9 @@ pub(crate) const fn category_from(p: Properties, c: char) -> EmojiSegmentationCa
 /// with `simd`, a scalar fallback otherwise.
 #[cfg_attr(feature = "perf-inline", inline(always))]
 pub fn first_non_ascii(bytes: &[u8]) -> usize {
-    #[cfg(feature = "simd")]
-    {
-        simd::first_non_ascii(bytes)
-    }
-    #[cfg(not(feature = "simd"))]
-    {
-        bytes.iter().position(|&b| b >= 0x80).unwrap_or(bytes.len())
+    cfg_select! {
+        feature = "simd" => simd::first_non_ascii(bytes),
+        _ => bytes.iter().position(|&b| b >= 0x80).unwrap_or(bytes.len()),
     }
 }
 
@@ -274,16 +260,12 @@ pub fn first_non_ascii(bytes: &[u8]) -> usize {
 /// `bytes.len()` when the whole slice is printable ASCII.
 #[cfg_attr(feature = "perf-inline", inline(always))]
 pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
-    #[cfg(feature = "simd")]
-    {
-        simd::first_non_printable_ascii(bytes)
-    }
-    #[cfg(not(feature = "simd"))]
-    {
-        bytes
+    cfg_select! {
+        feature = "simd" => simd::first_non_printable_ascii(bytes),
+        _ => bytes
             .iter()
             .position(|&b| !matches!(b, 0x20..=0x7e))
-            .unwrap_or(bytes.len())
+            .unwrap_or(bytes.len()),
     }
 }
 
@@ -310,7 +292,7 @@ pub fn is_zero_width(c: char) -> bool {
 /// other shaping features (VS/ZWJ/algorithmic Hangul), not `ccmp`.
 #[inline]
 pub fn composes_precomposed(base: char, mark: char) -> bool {
-    ('\u{0300}'..='\u{036F}').contains(&mark)
+    matches!(mark, '\u{0300}'..='\u{036F}')
         && icu_normalizer::properties::CanonicalComposition::new()
             .compose(base, mark)
             .is_some()
@@ -411,20 +393,20 @@ pub fn emoji_fast_width(c: char) -> Option<usize> {
     if matches!(c, '\u{1F3FB}'..='\u{1F3FF}') {
         return None;
     }
-    #[cfg(feature = "baked")]
-    {
-        if crate::baked::ep_get(c as u32) != 0 {
-            Some(2)
-        } else {
-            None
+    cfg_select! {
+        feature = "baked" => {
+            if crate::baked::ep_get(c as u32) != 0 {
+                Some(2)
+            } else {
+                None
+            }
         }
-    }
-    #[cfg(not(feature = "baked"))]
-    {
-        if Properties::get(c).is_emoji_presentation() {
-            Some(2)
-        } else {
-            None
+        _ => {
+            if Properties::get(c).is_emoji_presentation() {
+                Some(2)
+            } else {
+                None
+            }
         }
     }
 }
