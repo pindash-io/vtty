@@ -233,6 +233,41 @@ fn decrc_lands_on_the_saved_cell_after_a_margin_change() {
 }
 
 #[test]
+fn decsc_saves_the_pen_and_protection() {
+    let mut s = Screen::new(4, 3);
+    run(&mut s, b"\x1b[1;31;44mA\x1b[1\"q"); // bold red on blue, then DECSCA 1
+    run(&mut s, b"\x1b7"); // DECSC (cursor is at column 1)
+    run(&mut s, b"\x1b[0m\x1b[0\"qB"); // reset the pen and protection, write B
+    run(&mut s, b"\x1b8C"); // DECRC puts the cursor back on B's column
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.ch),
+        Some('C'),
+        "DECRC restored the column C was written at"
+    );
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.sgr),
+        s.cell(0, 0).map(|c| c.sgr),
+        "DECRC restores the saved SGR"
+    );
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.fg),
+        s.cell(0, 0).map(|c| c.fg),
+        "DECRC restores the saved foreground"
+    );
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.bg),
+        s.cell(0, 0).map(|c| c.bg),
+        "DECRC restores the saved background"
+    );
+    assert_eq!(s.cell(0, 0).map(|c| c.protected), Some(false));
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.protected),
+        Some(true),
+        "DECRC restores the saved DECSCA"
+    );
+}
+
+#[test]
 fn decaln_fills_e() {
     let mut s = Screen::new(3, 2);
     run(&mut s, b"abc\x1b#8");
