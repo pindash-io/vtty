@@ -291,30 +291,22 @@ impl Parser {
 
     /// Whether the SIMD fast paths are enabled for this parser. Always `false`
     /// when the `simd` feature is not compiled in.
-    #[cfg(feature = "simd")]
     #[inline]
     const fn simd_enabled(&self) -> bool {
-        self.simd
-    }
-
-    #[cfg(not(feature = "simd"))]
-    #[inline]
-    const fn simd_enabled(&self) -> bool {
-        false
+        cfg_select! {
+            feature = "simd" => self.simd,
+            _ => false,
+        }
     }
 
     /// Whether the inline hot-path handlers are disabled (test-only cold
     /// mode). Always `false` outside `cfg(test)`.
-    #[cfg(test)]
     #[inline]
     const fn force_cold(&self) -> bool {
-        self.cold
-    }
-
-    #[cfg(not(test))]
-    #[inline]
-    const fn force_cold(&self) -> bool {
-        false
+        cfg_select! {
+            test => self.cold,
+            _ => false,
+        }
     }
 
     /// Parse bytes, collecting every dispatch into a `Vec<Event>`.
@@ -1250,15 +1242,24 @@ impl Parser {
         }
     }
 
-    /// Dispatch a CSI with the collected params/intermediates.
+    /// The collected CSI/DCS parameters.
     #[inline]
+    fn params(&self) -> &[i32] {
+        &self.params.values[..self.params.len]
+    }
+
+    /// The collected CSI/DCS/ESC intermediates.
+    #[inline]
+    fn intermediates(&self) -> &[u8] {
+        &self.intermediates.bytes[..self.intermediates.len]
+    }
+
     fn dispatch_csi<P: Perform>(&mut self, p: &mut P, final_byte: u8) {
         self.push_trailing_param(true);
-        let ints = &self.intermediates.bytes[..self.intermediates.len];
         p.csi_dispatch(
-            &self.params.values[..self.params.len],
+            self.params(),
             self.params.sep,
-            ints,
+            self.intermediates(),
             final_byte,
         );
         self.clear_seq_state();
@@ -1268,8 +1269,7 @@ impl Parser {
     #[inline]
     fn dispatch_hook<P: Perform>(&mut self, p: &mut P, final_byte: u8) {
         self.push_trailing_param(false);
-        let ints = &self.intermediates.bytes[..self.intermediates.len];
-        p.hook(&self.params.values[..self.params.len], ints, final_byte);
+        p.hook(self.params(), self.intermediates(), final_byte);
         self.clear_seq_state();
     }
 
@@ -1277,8 +1277,7 @@ impl Parser {
     /// plain Escape state, where no intermediate byte has been seen yet).
     #[inline]
     fn dispatch_esc<P: Perform>(&mut self, p: &mut P, final_byte: u8) {
-        let ints = &self.intermediates.bytes[..self.intermediates.len];
-        p.esc_dispatch(ints, final_byte);
+        p.esc_dispatch(self.intermediates(), final_byte);
         self.clear_seq_state();
     }
 }
