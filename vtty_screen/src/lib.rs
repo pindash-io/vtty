@@ -94,6 +94,9 @@ struct Buffer {
     scroll_top: u32,
     cursor: Position,
     saved: Position,
+    /// DECOM as it stood at DECSC time; DECRC puts it back, so a restored
+    /// position keeps meaning what it meant when it was saved.
+    saved_origin: bool,
     sgr: SgrFlags,
     fg: ColorId,
     bg: ColorId,
@@ -115,6 +118,7 @@ impl Buffer {
             scroll_top: 0,
             cursor: Position { row: 0, col: 0 },
             saved: Position { row: 0, col: 0 },
+            saved_origin: false,
             sgr: SgrFlags::DEFAULT,
             fg: DEFAULT_FG_ID,
             bg: DEFAULT_BG_ID,
@@ -200,6 +204,7 @@ impl Screen {
         self.reset_cursor_style_margins();
         self.active.saved.row = 0;
         self.active.saved.col = 0;
+        self.active.saved_origin = false;
         self.modes = ScreenFlags::DEFAULT;
         self.active.protect = false;
         self.active.flags.remove(BufferFlags::ORIGIN);
@@ -213,6 +218,7 @@ impl Screen {
         self.inactive.cursor.col = 0;
         self.inactive.saved.row = 0;
         self.inactive.saved.col = 0;
+        self.inactive.saved_origin = false;
         self.inactive.sgr = SgrFlags::DEFAULT;
         self.inactive.fg = DEFAULT_FG_ID;
         self.inactive.bg = DEFAULT_BG_ID;

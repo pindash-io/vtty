@@ -25,11 +25,15 @@ impl Screen {
         self.active.saved.row = self.active.cursor.row;
         let col = self.active.cursor.col;
         self.active.saved.col = if col >= self.cols { self.cols - 1 } else { col };
+        self.active.saved_origin = self.active.flags.contains(BufferFlags::ORIGIN);
     }
 
     pub(crate) fn restore_cursor(&mut self) {
         self.active.cursor.row = self.active.saved.row;
         self.active.cursor.col = self.active.saved.col;
+        self.active
+            .flags
+            .set(BufferFlags::ORIGIN, self.active.saved_origin);
     }
 
     pub(crate) fn decaln(&mut self) {

@@ -207,6 +207,32 @@ fn save_restore_cursor() {
 }
 
 #[test]
+fn decrc_restores_origin_mode() {
+    let mut s = Screen::new(3, 6);
+    run(&mut s, b"\x1b[2;4r\x1b[?6h\x1b[1;1H\x1b7"); // DECOM on, at the margin top
+    assert_eq!(s.cursor(), (1, 0), "CUP 1;1 is margin-relative");
+    run(&mut s, b"\x1b[?6l"); // leave origin mode
+    run(&mut s, b"\x1b8"); // DECRC
+    run(&mut s, b"\x1b[1;1H"); // margin-relative again only if DECOM is back
+    assert_eq!(s.cursor(), (1, 0), "DECRC restored the saved DECOM");
+}
+
+#[test]
+fn decrc_lands_on_the_saved_cell_after_a_margin_change() {
+    let mut s = Screen::new(4, 8);
+    run(&mut s, b"\x1b[2;6r\x1b[?6h\x1b[3;4H");
+    assert_eq!(s.cursor(), (3, 3));
+    run(&mut s, b"\x1b7");
+    run(&mut s, b"\x1b[3;7r\x1b[?6l\x1b[1;1H"); // other margins, origin off
+    run(&mut s, b"\x1b8");
+    assert_eq!(
+        s.cursor(),
+        (3, 3),
+        "the restore is a screen cell, not a row of the new region"
+    );
+}
+
+#[test]
 fn decaln_fills_e() {
     let mut s = Screen::new(3, 2);
     run(&mut s, b"abc\x1b#8");
