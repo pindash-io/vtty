@@ -91,6 +91,14 @@ pub trait Perform {
         self.print_bytes(bytes);
     }
 
+    /// An SGR (`CSI … m`) immediately followed by a printable ASCII run.
+    /// Defaults to `csi_dispatch` then `print_bytes`; screens override it to
+    /// set-the-pen-and-print in one pass.
+    fn print_sgr(&mut self, params: &[i32], bytes: &[u8]) {
+        self.csi_dispatch(params, 0, &[], b'm');
+        self.print_bytes(bytes);
+    }
+
     /// A CSI sequence's final byte, with parameters and intermediates
     /// (private markers `?` `>` `=` `<` + `0x20..0x2f`). Params are `i32`
     /// (clamped to `0..=65535`); an empty colon param is the `-1` sentinel.

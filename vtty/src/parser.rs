@@ -194,11 +194,11 @@ const fn printable_ascii_run(seq: &[u8], mut i: usize) -> Option<usize> {
     None
 }
 
-/// Exclusive end of the printable run a CUP/HVP (`H`/`f`) final byte fuses,
-/// or `None` when the final byte does not fuse a following printable run.
+/// Exclusive end of the printable run a CUP/HVP (`H`/`f`) or SGR (`m`) final
+/// byte fuses, or `None` when the final byte does not fuse a following run.
 #[cfg_attr(feature = "perf-inline", inline(always))]
-const fn cup_fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
-    if matches!(seq[final_pos], b'H' | b'f') {
+const fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
+    if matches!(seq[final_pos], b'H' | b'f' | b'm') {
         printable_ascii_run(seq, final_pos + 1)
     } else {
         None
@@ -206,12 +206,16 @@ const fn cup_fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
 }
 
 /// Dispatch a parsed CSI ending at `final_pos`, fusing a following printable
-/// run into [`Perform::print_cup`] for CUP/HVP; returns the bytes consumed.
+/// run into [`Perform::print_cup`] (CUP/HVP) or [`Perform::print_sgr`] (SGR);
+/// returns the bytes consumed.
 #[cfg_attr(feature = "perf-inline", inline(always))]
 fn dispatch_final<P: Perform>(p: &mut P, params: &[i32], seq: &[u8], final_pos: usize) -> usize {
     let final_byte = seq[final_pos];
-    if let Some(end) = cup_fusion_end(seq, final_pos) {
-        p.print_cup(params, final_byte, &seq[final_pos + 1..end]);
+    if let Some(end) = fusion_end(seq, final_pos) {
+        match final_byte {
+            b'H' | b'f' => p.print_cup(params, final_byte, &seq[final_pos + 1..end]),
+            _ => p.print_sgr(params, &seq[final_pos + 1..end]),
+        }
         return end;
     }
     p.csi_dispatch(params, 0, &[], final_byte);
@@ -566,10 +570,17 @@ impl Parser {
             // Bulk CSI: scan the final byte and the params (plus a private
             // marker) in one pass; anything else bails to the state machine.
             if !self.force_cold() && b == 0x1b && matches!(run.get(pos + 1), Some(&b'[')) {
-                // Keep scanning on success: a re-entry costs a fresh scan per sequence on
-                // CSI-dense input.
-                if let Some(consumed) = self.try_dispatch_csi(p, &run[pos + 2..valid]) {
+                // CSI storm: dispatch consecutive `ESC [ …` sequences without a
+                // fresh scan + re-entry per sequence (the scan returns 0 for
+                // `ESC`). Stop at the first shape the fast paths don't cover;
+                // the general `match` below drives its state machine.
+                while pos + 1 < valid && run[pos] == 0x1b && run[pos + 1] == b'[' {
+                    let Some(consumed) = self.try_dispatch_csi(p, &run[pos + 2..valid]) else {
+                        break;
+                    };
                     pos += 2 + consumed;
+                }
+                if pos + 1 >= valid || run[pos] != 0x1b || run[pos + 1] != b'[' {
                     continue;
                 }
             }
@@ -641,6 +652,13 @@ impl Parser {
         }
         if seq.get(k) != Some(&b'm') {
             return None;
+        }
+        // Fuse a following printable run into `print_sgr` (the SGR churn hot
+        // path), matching `dispatch_final`'s 1/2-param fusion.
+        if let Some(end) = printable_ascii_run(seq, k + 1) {
+            p.print_sgr(&self.params.values[..n], &seq[k + 1..end]);
+            self.params.len = 0;
+            return Some(end);
         }
         p.csi_dispatch(&self.params.values[..n], 0, &[], b'm');
         // Dispatch is the last thing this path does, so resetting the length
@@ -1652,11 +1670,12 @@ mod tests {
         assert!(events.is_empty());
     }
 
-    /// A sink recording fused `print_cup` calls and the split
+    /// A sink recording fused `print_cup`/`print_sgr` calls and the split
     /// `csi_dispatch`/`print_bytes` fallbacks.
     #[derive(Default)]
     struct CupSink {
         cups: Vec<(Vec<i32>, u8, Vec<u8>)>,
+        sgrs: Vec<(Vec<i32>, Vec<u8>)>,
         csi: usize,
         printed: usize,
     }
@@ -1665,6 +1684,10 @@ mod tests {
         fn print_cup(&mut self, params: &[i32], final_byte: u8, bytes: &[u8]) {
             self.cups
                 .push((params.to_vec(), final_byte, bytes.to_vec()));
+        }
+
+        fn print_sgr(&mut self, params: &[i32], bytes: &[u8]) {
+            self.sgrs.push((params.to_vec(), bytes.to_vec()));
         }
 
         fn csi_dispatch(
@@ -1698,6 +1721,34 @@ mod tests {
         let mut sink = CupSink::default();
         p.advance(&mut sink, b"\x1b[1;2H");
         assert!(sink.cups.is_empty());
+        assert_eq!(sink.csi, 1);
+    }
+
+    #[test]
+    fn sgr_fuses_following_printable_run() {
+        let mut p = Parser::new();
+        let mut sink = CupSink::default();
+        p.advance(&mut sink, b"\x1b[31mred");
+        assert_eq!(sink.sgrs, vec![(vec![31], b"red".to_vec())]);
+        assert_eq!(sink.csi, 0);
+        assert_eq!(sink.printed, 0);
+    }
+
+    #[test]
+    fn sgr_three_params_fuses_following_printable_run() {
+        let mut p = Parser::new();
+        let mut sink = CupSink::default();
+        p.advance(&mut sink, b"\x1b[38;5;220mX");
+        assert_eq!(sink.sgrs, vec![(vec![38, 5, 220], b"X".to_vec())]);
+        assert_eq!(sink.csi, 0);
+    }
+
+    #[test]
+    fn sgr_without_following_printable_stays_split() {
+        let mut p = Parser::new();
+        let mut sink = CupSink::default();
+        p.advance(&mut sink, b"\x1b[31m");
+        assert!(sink.sgrs.is_empty());
         assert_eq!(sink.csi, 1);
     }
 }
