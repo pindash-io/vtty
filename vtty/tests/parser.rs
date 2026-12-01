@@ -675,3 +675,20 @@ fn osc_standalone_0x9c_still_terminates() {
     assert_eq!(c.osc.len(), 1);
     assert_eq!(c.osc[0], vec![b"2".to_vec(), b"x".to_vec()]);
 }
+
+#[test]
+fn text_after_an_osc_terminator_prints() {
+    // The byte after the terminator is text, not part of the string: a sink
+    // that loses it truncates the next prompt line. All three terminators end
+    // the string and hand the parser back to ground.
+    for (terminator, bytes) in [
+        ("BEL", &b"\x1b]2;x\x07y"[..]),
+        ("ST", b"\x1b]2;x\x1b\\y"),
+        ("8-bit ST", b"\x1b]2;x\x9cy"),
+    ] {
+        let c = parse(bytes);
+        assert_eq!(c.osc.len(), 1, "{terminator}: one dispatch");
+        assert_eq!(c.osc[0], vec![b"2".to_vec(), b"x".to_vec()], "{terminator}");
+        assert_eq!(c.printed, "y", "{terminator}: the text after it prints");
+    }
+}
