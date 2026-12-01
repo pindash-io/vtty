@@ -132,10 +132,8 @@ pub struct Parser {
     /// A UTF-8 code point split across `advance` calls (lead + already-arrived
     /// continuation bytes held until the rest arrive).
     partial: PartialUtf8,
-    /// Continuation bytes still owed to a sequence inside an OSC payload.
-    /// `0x9c` is `ST` in an 8-bit stream, but it is also a continuation byte
-    /// of every code point in U+2700..=U+27BF, so a title, URI or clipboard
-    /// payload may legitimately carry one.
+    /// Continuation bytes owed to a sequence inside an OSC payload: `0x9c` is
+    /// `ST`, but it is also the second byte of U+2700..=U+27BF.
     osc_utf8: u8,
     /// Runtime SIMD toggle for the printable-run scan and UTF-8 validation,
     /// present only with the `simd` feature.
@@ -527,10 +525,8 @@ impl Parser {
             // Bulk CSI: scan the final byte and the params (plus a private
             // marker) in one pass; anything else bails to the state machine.
             if !self.force_cold() && b == 0x1b && matches!(run.get(pos + 1), Some(&b'[')) {
-                // CSI storm: dispatch consecutive `ESC [ …` sequences without a
-                // fresh scan + re-entry per sequence (the scan returns 0 for
-                // `ESC`). Stop at the first shape the fast paths don't cover;
-                // the general `match` below drives its state machine.
+                // CSI storm: dispatch consecutive `ESC [ …` without a rescan per
+                // sequence; the general `match` below takes the rest.
                 while pos + 1 < valid && run[pos] == 0x1b && run[pos + 1] == b'[' {
                     let Some(consumed) = self.try_dispatch_csi(p, &run[pos + 2..valid]) else {
                         break;
@@ -624,12 +620,9 @@ impl Parser {
         Some(k + 1)
     }
 
-    /// Parse an `ESC [` sequence from `seq`, dispatching inline. `seq` can
-    /// extend past the final byte; returns the bytes consumed or `None`.
-    /// Dispatch a complete CSI from the printable run that follows `ESC [`,
-    /// returning the bytes consumed. `None` hands the shape to the state
-    /// machine: an intermediate, a marker after params, C0/DEL, a high byte, or
-    /// a sequence that ends past this run.
+    /// Dispatch a complete CSI from the printable run after `ESC [`, returning
+    /// the bytes consumed. `None` hands the shape to the state machine: an
+    /// intermediate, a marker, C0/DEL, a high byte, or an end past this run.
     #[inline(always)]
     fn try_dispatch_csi<P: Perform>(&mut self, p: &mut P, seq: &[u8]) -> Option<usize> {
         let &first = seq.first()?;
@@ -1153,11 +1146,9 @@ impl Parser {
         self.params.len += 1;
     }
 
-    /// Accumulate a decimal digit into the current parameter (16-bit clamp).
-    ///
-    /// `param` is always ≤ `MAX_PARAM_VALUE` (65535) on entry: every writer
-    /// either zeroes it or caps it via `min`, so `param * 10 + digit` can
-    /// never overflow i32, and plain arithmetic replaces the saturating ops.
+    /// Accumulate a digit (clamped to 16 bits). `param` is always
+    /// ≤ `MAX_PARAM_VALUE` on entry, so `param * 10 + digit` cannot overflow
+    /// and plain arithmetic replaces the saturating ops.
     #[inline(always)]
     const fn param_digit(&mut self, b: u8) {
         let param = self.params.param * 10 + (b - b'0') as i32;
@@ -1183,11 +1174,9 @@ impl Parser {
         self.params.empty = true;
     }
 
-    /// End a parameter on a `;` separator. An empty one becomes the `-2`
-    /// sentinel, distinct from the `-1` trailing/colon empty, so `CSI ; Pr
-    /// s` (DECSLRM set-right margin) stays distinguishable from `CSI 0;Pr s`,
-    /// and SGR can tell a leading empty (`;1m` = reset) from a trailing empty
-    /// (`48;2;r;g;b;m` = ignore).
+    /// End a parameter on `;`: an empty one becomes `-2`, distinct from the
+    /// `-1` colon/trailing empty, so `CSI ; Pr s` (DECSLRM) differs from
+    /// `CSI 0;Pr s` and SGR can tell `;1m` (reset) from `48;2;r;g;b;m` (ignore).
     #[inline(always)]
     const fn param_semicolon(&mut self) {
         self.push_param(if self.params.empty {
@@ -1294,10 +1283,9 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     v
 }
 
-/// The UTF-8 lead that owns position `i`: continuation bytes already walked
-/// (`back`) and the length the lead requires (`need`, `0` when the byte before
-/// the walk is not a lead). A caller detects a lead outside the slice by
-/// `back as usize == i`.
+/// The lead owning position `i`: continuations walked (`back`) and the length
+/// it needs (`need`, `0` when the byte before the walk is no lead). A lead
+/// outside the slice reads as `back as usize == i`.
 const fn utf8_lead_back(bytes: &[u8], i: usize) -> (u8, u8) {
     let mut back = 0_u8;
     let mut j = i;
@@ -1317,9 +1305,8 @@ const fn utf8_lead_back(bytes: &[u8], i: usize) -> (u8, u8) {
     (back, need)
 }
 
-/// Whether the C1 byte at `i` continues a UTF-8 sequence rather than acting
-/// as a control: the lead is looked for in the same slice, and only a sequence
-/// carried in from an earlier chunk falls back to `owed`.
+/// Whether the C1 byte at `i` continues a sequence: the lead is looked for in
+/// this slice, and only an earlier chunk's lead falls back to `owed`.
 const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
     let (back, need) = utf8_lead_back(bytes, i);
     if back as usize == i {
@@ -1329,9 +1316,8 @@ const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
     need > 0 && back < need
 }
 
-/// Continuation bytes still owed by the tail of a run just stored as OSC
-/// payload. Only the last three bytes matter: a continuation counts only when
-/// its lead byte is in the same run.
+/// Continuations still owed by the tail of a run just stored as OSC payload; a
+/// lead from an earlier run is already counted.
 const fn pending_continuations(run: &[u8]) -> u8 {
     let (back, need) = utf8_lead_back(run, run.len());
     if back as usize == run.len() {
