@@ -1294,10 +1294,11 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     v
 }
 
-/// Whether the C1 byte at `i` continues a UTF-8 sequence rather than acting
-/// as a control: the lead is looked for in the same slice, and only a sequence
-/// carried in from an earlier chunk falls back to `owed`.
-const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
+/// The UTF-8 lead that owns position `i`: continuation bytes already walked
+/// (`back`) and the length the lead requires (`need`, `0` when the byte before
+/// the walk is not a lead). A caller detects a lead outside the slice by
+/// `back as usize == i`.
+const fn utf8_lead_back(bytes: &[u8], i: usize) -> (u8, u8) {
     let mut back = 0_u8;
     let mut j = i;
     while j > 0 && back < 3 && matches!(bytes[j - 1], 0x80..=0xbf) {
@@ -1305,39 +1306,38 @@ const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
         back += 1;
     }
     if j == 0 {
-        // The lead came in an earlier chunk.
-        return owed > 0;
+        return (back, 0);
     }
     let need = match bytes[j - 1] {
         0xc2..=0xdf => 1,
         0xe0..=0xef => 2,
         0xf0..=0xf4 => 3,
-        _ => return false,
+        _ => 0,
     };
-    back < need
+    (back, need)
+}
+
+/// Whether the C1 byte at `i` continues a UTF-8 sequence rather than acting
+/// as a control: the lead is looked for in the same slice, and only a sequence
+/// carried in from an earlier chunk falls back to `owed`.
+const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
+    let (back, need) = utf8_lead_back(bytes, i);
+    if back as usize == i {
+        // The lead came in an earlier chunk.
+        return owed > 0;
+    }
+    need > 0 && back < need
 }
 
 /// Continuation bytes still owed by the tail of a run just stored as OSC
 /// payload. Only the last three bytes matter: a continuation counts only when
 /// its lead byte is in the same run.
-#[inline(always)]
 const fn pending_continuations(run: &[u8]) -> u8 {
-    let mut back = 0_u8;
-    let mut i = run.len();
-    while i > 0 && back < 3 && matches!(run[i - 1], 0x80..=0xbf) {
-        i -= 1;
-        back += 1;
-    }
-    if i == 0 {
+    let (back, need) = utf8_lead_back(run, run.len());
+    if back as usize == run.len() {
         // The lead is in an earlier run; the counter already covers it.
         return 0;
     }
-    let need: u8 = match run[i - 1] {
-        0xc2..=0xdf => 1,
-        0xe0..=0xef => 2,
-        0xf0..=0xf4 => 3,
-        _ => return 0,
-    };
     need.saturating_sub(back)
 }
 
