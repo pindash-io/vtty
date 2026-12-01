@@ -37,8 +37,6 @@ assert_eq!(cell_advance(16.0, 10.0), 20.0); // 1.6 cells snaps to 2 cells
   used by the differential test).
 - `simd` (default): vectorized first-non-ASCII scan in the width fast
   paths.
-- `perf-inline` (default): `#[inline(always)]` on the width hot paths;
-  opt out for smaller code at some throughput cost.
 - `trie`: experimental `CodePointTrie` two-level lookup (built alongside
   the packtab tables; not the default).
 

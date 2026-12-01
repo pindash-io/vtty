@@ -12,10 +12,9 @@ publish = false
 readme = "README.md"
 
 [dependencies]
-# vtty is compiled with `perf-inline` (a default feature, disabled by the
-# workspace entry) so the hot path matches what users build, and with
-# `simd-transcode` so both `Parser::new` and `Parser::with_simd` are available.
-vtty = { workspace = true, features = ["perf-inline", "simd-transcode"] }
+# `simd-transcode` enables the SIMD UTF-8 transcoder so both `Parser::new`
+# and `Parser::with_simd` are available.
+vtty = { workspace = true, features = ["simd-transcode"] }
 
 [dev-dependencies]
 # The comparison parsers are only exercised by the `[[bench]]` target, so they

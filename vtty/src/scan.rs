@@ -24,7 +24,6 @@ const SPLAT_80: u64 = 0x8080_8080_8080_8080;
 /// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
 /// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
 /// truncates the `+7`).
-#[cfg_attr(feature = "perf-inline", inline(always))]
 const fn swar_byte_eq(w: u64, b: u8) -> u64 {
     let x = w ^ (SPLAT_01 * (b as u64));
     x.wrapping_sub(SPLAT_01) & !x & SPLAT_80
@@ -54,7 +53,7 @@ macro_rules! scan_or_simd {
 
 /// SWAR scan over whole words: index of the first byte whose `stop_mask` bit
 /// is set, or `None` when every word is clear.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn first_stop_word(bytes: &[u8], stop_mask: impl Fn(u64) -> u64) -> Option<usize> {
     for (i, chunk) in bytes.as_chunks::<8>().0.iter().enumerate() {
         let stop = stop_mask(u64::from_le_bytes(*chunk));
@@ -68,7 +67,7 @@ fn first_stop_word(bytes: &[u8], stop_mask: impl Fn(u64) -> u64) -> Option<usize
 
 /// SWAR scan: [`first_stop_word`] over the whole words of `bytes`, then the
 /// <8-byte tail with the scalar `is_stop`, or `bytes.len()` when nothing hits.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn first_where(
     bytes: &[u8],
     stop_mask: impl Fn(u64) -> u64,
@@ -85,7 +84,7 @@ fn first_where(
 /// Index of the first ESC in the first `limit` bytes, or `limit`: the probe that
 /// bounds a decode window. SWAR, since SIMD setup loses on a short window.
 #[cfg(feature = "simd")]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn first_esc_bounded(bytes: &[u8], limit: usize) -> usize {
     let n = bytes.len().min(limit);
     first_where(&bytes[..n], esc_mask, is_esc)
@@ -112,7 +111,7 @@ const fn non_printable_mask(w: u64) -> u64 {
 ///
 /// `N = 8` is the scalar short-run fast path; a longer window gates the vector
 /// dispatch, which only pays once the run is known to reach that far.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn first_stop_in_word<const N: usize>(
     bytes: &[u8],
     stop_mask: impl Fn(u64) -> u64,
@@ -122,14 +121,14 @@ fn first_stop_in_word<const N: usize>(
 }
 
 /// [`first_stop_in_word`] for the ground state's printable-run scan.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn first_non_printable_word(bytes: &[u8]) -> Option<usize> {
     first_stop_in_word::<8>(bytes, non_printable_mask)
 }
 
 /// Length of the leading printable-ASCII run (`0x20..=0x7e`); `DEL` is a C0
 /// control, not printable.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn first_non_printable(bytes: &[u8], simd: bool) -> usize {
     // ANSI-dense input and short lines leave 0- and 1-byte runs, where a full
     // 8-byte SWAR word is overkill.
@@ -160,7 +159,7 @@ const fn osc_stop_mask(w: u64) -> u64 {
 
 /// Index of the first byte that ends an OSC payload run; see
 /// [`is_osc_boundary`] for the class. The rest are `OSC_PUT` bytes.
-#[inline]
+#[inline(always)]
 pub(crate) fn first_osc_boundary(bytes: &[u8], simd: bool) -> usize {
     if let Some(n) = first_stop_in_word::<8>(bytes, osc_stop_mask) {
         return n;
@@ -185,7 +184,7 @@ const fn dcs_stop_mask(w: u64) -> u64 {
 
 /// Index of the first byte that ends a DCS passthrough run; see
 /// [`is_dcs_boundary`] for the class.
-#[inline]
+#[inline(always)]
 pub(crate) fn first_dcs_boundary(bytes: &[u8], simd: bool) -> usize {
     if let Some(n) = first_stop_in_word::<8>(bytes, dcs_stop_mask) {
         return n;

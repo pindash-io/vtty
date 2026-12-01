@@ -42,7 +42,7 @@ impl PartialUtf8 {
     /// [`Self::pending`] is now `false`). Returns `false` when the byte was
     /// not a continuation: the partial is cleared and the caller must emit
     /// `U+FFFD` and reprocess the byte.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     pub(crate) const fn feed(&mut self, b: u8) -> bool {
         if matches!(b, 0x80..0xc0) {
             // A code point needs at most 21 bits (3 lead + 3×6 continuation),
@@ -78,7 +78,7 @@ const fn utf8_lead(lead: u8) -> (usize, u32) {
 /// Decode `N` validated UTF-8 bytes (lead + `N-1` continuations). `N` is
 /// 2/3/4; the `match N` folds to per-length shifts at compile time.
 #[cfg(feature = "simd")]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) const fn decode_utf8_n<const N: usize>(b: &[u8]) -> u32 {
     match N {
         2 => ((b[0] as u32 & 0x1f) << 6) | (b[1] as u32 & 0x3f),
@@ -174,7 +174,7 @@ pub(crate) const fn trailing_partial(s: &[u8]) -> Option<(usize, PartialUtf8)> {
 }
 
 /// Flush `buf[..n]` via `print_codepoints` if non-empty, resetting `n`.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn flush_cps<P: Perform>(p: &mut P, buf: &[u32], n: &mut usize) {
     if *n == 0 {
         return;
@@ -185,7 +185,7 @@ fn flush_cps<P: Perform>(p: &mut P, buf: &[u32], n: &mut usize) {
 
 /// Push one code point into the batch, flushing via `print_codepoints` when
 /// the 32-slot buffer fills.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn push_cp<P: Perform>(p: &mut P, buf: &mut [u32; 32], n: &mut usize, cp: u32) {
     buf[*n] = cp;
     *n += 1;
@@ -197,7 +197,7 @@ fn push_cp<P: Perform>(p: &mut P, buf: &mut [u32; 32], n: &mut usize, cp: u32) {
 
 /// Scalar mixed-window loop: ASCII runs via `print_bytes`, multi-byte via `print_codepoints`.
 #[cfg(all(feature = "simd", not(feature = "simd-transcode")))]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     let mut i = 0;
     while i < s.len() {
@@ -287,7 +287,7 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 
 /// Decode validated UTF-8 in blocks, dispatching a control-free run with one call.
 #[cfg(feature = "simd-transcode")]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     // Worst case: a 64-byte block emits <= 54 and the scalar tail 1 per byte.
     const BATCH: usize = 76;
@@ -330,7 +330,7 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 /// ill-formed sequence yields one U+FFFD, and a standalone C1 byte
 /// (`0x80..=0x9f`) dispatches through [`Perform::execute`], as in vte and
 /// rio-vt.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn decode_utf8<P: Perform>(
     p: &mut P,
     bytes: &[u8],
