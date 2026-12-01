@@ -168,7 +168,7 @@ impl OscBuffer {
 
 /// Parse one decimal CSI parameter at `*i`, clamped to [`MAX_PARAM_VALUE`].
 /// Absent digits read as `0`.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     let mut v = 0_i32;
     while *i < seq.len() {
@@ -188,7 +188,7 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
 /// Continuation bytes still owed by the tail of a run just stored as OSC
 /// payload. Only the last three bytes matter: a continuation counts only when
 /// its lead byte is in the same run.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 const fn pending_continuations(run: &[u8]) -> u8 {
     let mut back = 0_u8;
     let mut i = run.len();
@@ -211,7 +211,7 @@ const fn pending_continuations(run: &[u8]) -> u8 {
 
 /// Exclusive end of the printable-ASCII run at `i`, or `None` when `i` is
 /// past the end or the byte there is not printable (`0x20..=0x7e`).
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 const fn printable_ascii_run(seq: &[u8], mut i: usize) -> Option<usize> {
     let start = i;
     while i < seq.len() && matches!(seq[i], 0x20..=0x7e) {
@@ -225,7 +225,7 @@ const fn printable_ascii_run(seq: &[u8], mut i: usize) -> Option<usize> {
 
 /// Exclusive end of the printable run a CUP/HVP (`H`/`f`) or SGR (`m`) final
 /// byte fuses, or `None` when the final byte does not fuse a following run.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 const fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
     if matches!(seq[final_pos], b'H' | b'f' | b'm') {
         printable_ascii_run(seq, final_pos + 1)
@@ -237,7 +237,7 @@ const fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
 /// Dispatch a parsed CSI ending at `final_pos`, fusing a following printable
 /// run into [`Perform::print_cup`] (CUP/HVP) or [`Perform::print_sgr`] (SGR);
 /// returns the bytes consumed.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn dispatch_final<P: Perform>(p: &mut P, params: &[i32], seq: &[u8], final_pos: usize) -> usize {
     let final_byte = seq[final_pos];
     if let Some(end) = fusion_end(seq, final_pos) {
@@ -536,7 +536,7 @@ impl Parser {
     }
 
     /// Ground state: scan the printable run, then dispatch it in bulk.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn advance_ground<P: Perform>(
         &mut self,
         p: &mut P,
@@ -667,7 +667,7 @@ impl Parser {
 
     /// Dispatch `CSI a;b;c… m`, three or more parameters. `k` points at the `;`
     /// after `second`; returns the bytes consumed, or `None` to fall back.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn dispatch_param_list<P: Perform>(
         &mut self,
         p: &mut P,
@@ -711,7 +711,7 @@ impl Parser {
     /// returning the bytes consumed. `None` hands the shape to the state
     /// machine: an intermediate, a marker after params, C0/DEL, a high byte, or
     /// a sequence that ends past this run.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn try_dispatch_csi<P: Perform>(&mut self, p: &mut P, seq: &[u8]) -> Option<usize> {
         let &first = seq.first()?;
 
@@ -734,7 +734,7 @@ impl Parser {
     }
 
     /// `CSI ? <digits> h|l`: the private-mode shape shells and TUIs emit.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn dispatch_dec_mode<P: Perform>(&self, p: &mut P, seq: &[u8]) -> Option<usize> {
         let mut i = 1;
         if !seq.get(i).is_some_and(u8::is_ascii_digit) {
@@ -752,7 +752,7 @@ impl Parser {
 
     /// One param, two params, or a longer `;`-list, all ending in one final
     /// byte. On failure the accumulator is primed for [`Self::dispatch_csi_loop`].
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn dispatch_params<P: Perform>(&mut self, p: &mut P, seq: &[u8]) -> Option<usize> {
         let mut i = 0;
         let first = param_at(seq, &mut i);
@@ -784,7 +784,7 @@ impl Parser {
 
     /// The general CSI byte loop, resuming at `i`: intermediates, a private
     /// marker that is only valid before any param, then the final byte.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn dispatch_csi_loop<P: Perform>(
         &mut self,
         p: &mut P,
@@ -917,7 +917,7 @@ impl Parser {
 
     /// Escape-state dispatch: introducers (`[`, `]`, `P`, `X`/`^`/`_`), `ESC`
     /// finals, intermediates and C0 controls.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn advance_escape_byte<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         match bytes[i] {
             0x5b => {
@@ -973,7 +973,7 @@ impl Parser {
     }
 
     /// `DcsEntry` dispatch: a final byte hooks inline, anything else takes the cold table.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn advance_dcs_entry_byte<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let b = bytes[i];
         if matches!(b, 0x40..=0x7e) {
@@ -1075,7 +1075,7 @@ impl Parser {
     }
 
     /// CSI/DCS parameter run: digits, `;` and `:` never dispatch, so consume them in one loop.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn advance_param_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let mut j = i;
         while j < bytes.len() && self.param_byte(bytes[j]) {
@@ -1100,7 +1100,7 @@ impl Parser {
 
     /// Append an OSC payload run, capping at [`MAX_OSC_PAYLOAD`] and flagging
     /// overflow when the run is truncated (or was already overflowed).
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn osc_extend(&mut self, run: &[u8]) {
         if self.osc.overflow {
             return;
@@ -1148,7 +1148,7 @@ impl Parser {
     }
 
     /// Reset the OSC accumulation, keeping the payload allocation.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn osc_reset(&mut self) {
         self.osc_utf8 = 0;
         self.osc.payload.clear();
@@ -1171,7 +1171,7 @@ impl Parser {
         self.osc.buffer = OscBuffer::Accumulated;
     }
 
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn apply<P: Perform>(&mut self, p: &mut P, action: Action, byte: u8) {
         if action.is_empty() {
             return;
@@ -1246,7 +1246,7 @@ impl Parser {
     /// `param` is always ≤ `MAX_PARAM_VALUE` (65535) on entry: every writer
     /// either zeroes it or caps it via `min`, so `param * 10 + digit` can
     /// never overflow i32, and plain arithmetic replaces the saturating ops.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     const fn param_digit(&mut self, b: u8) {
         let param = self.params.param * 10 + (b - b'0') as i32;
         self.params.param = if param < MAX_PARAM_VALUE {
@@ -1259,7 +1259,7 @@ impl Parser {
 
     /// End a parameter on a `:` separator, pushing it (empty becomes `-1`) and
     /// marking the `sep` bit so `4:2` stays distinct from `4;2`.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     const fn param_colon(&mut self) {
         self.push_param(if self.params.empty {
             -1
@@ -1276,7 +1276,7 @@ impl Parser {
     /// s` (DECSLRM set-right margin) stays distinguishable from `CSI 0;Pr s`,
     /// and SGR can tell a leading empty (`;1m` = reset) from a trailing empty
     /// (`48;2;r;g;b;m` = ignore).
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     const fn param_semicolon(&mut self) {
         self.push_param(if self.params.empty {
             -2
@@ -1289,7 +1289,7 @@ impl Parser {
 
     /// Accumulate one CSI/DCS param byte (digit/`:`/`;`). Returns `false` for
     /// any other byte so the caller can handle it.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     const fn param_byte(&mut self, b: u8) -> bool {
         match b {
             b'0'..=b'9' => {

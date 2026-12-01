@@ -80,7 +80,7 @@ macro_rules! scan_or_fast {
 /// Return the index of the first byte outside printable ASCII (`0x20..=0x7e`;
 /// `0x7f` DEL is dispatched via `execute`), or `bytes.len()` if every byte is
 /// printable.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn first_non_printable(bytes: &[u8]) -> usize {
     scan_or_fast!(bytes, NonPrintable, is_non_printable)
 }
@@ -88,26 +88,26 @@ pub(crate) fn first_non_printable(bytes: &[u8]) -> usize {
 /// Index of the first `ESC` byte (`0x1b`), or `bytes.len()` if none. Caps the
 /// SIMD UTF-8 decode window at the next sequence introducer, which must
 /// reach the escape state rather than be dispatched as `execute`.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn first_esc(bytes: &[u8]) -> usize {
     let level = Level::new();
     dispatch!(level, simd => first_matching(simd, bytes, ScanKind::Esc))
 }
 
 /// Index of the first OSC payload boundary — see [`is_osc_boundary`].
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn first_osc_boundary(bytes: &[u8]) -> usize {
     scan_or_fast!(bytes, OscBoundary, is_osc_boundary)
 }
 
 /// Index of the first DCS passthrough boundary — see [`is_dcs_boundary`].
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn first_dcs_boundary(bytes: &[u8]) -> usize {
     scan_or_fast!(bytes, DcsBoundary, is_dcs_boundary)
 }
 
 /// Classify a 16-byte chunk: the lanes where `kind`'s scan terminator appears.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
     match kind {
         ScanKind::NonPrintable => {
@@ -134,7 +134,7 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
 
 /// Index of the first byte matching `kind`, or `bytes.len()` if none. Scans one
 /// 16-byte chunk per iteration; the final (<16) tail uses the scalar predicate.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     let (chunks, remainder) = bytes.as_chunks::<16>();
     let mut offset = 0;
@@ -152,7 +152,6 @@ fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
 }
 
 /// The scalar predicate for one byte.
-#[inline]
 const fn matches_kind(b: &u8, kind: ScanKind) -> bool {
     match kind {
         ScanKind::NonPrintable => is_non_printable(b),
@@ -164,14 +163,14 @@ const fn matches_kind(b: &u8, kind: ScanKind) -> bool {
 
 /// Index of the first non-zero lane in a 16-lane mask (`0`/`-1`). Scalar
 /// early-return — the bitmask + `trailing_zeros` alternative was slower here.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn first_set(mask: [i8; 16]) -> usize {
     mask.iter().position(|&m| m != 0).unwrap_or(16)
 }
 
 /// Mask + shift + or a shuffled `u32x4` (the 3-byte `0x924` layout) into four
 /// code points. Shared by [`decode_3byte`] and the 2/3-byte-mix table path.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn finish_u32x4_3byte<S: Simd>(simd: S, p: u32x4<S>) -> [u32; 4] {
     let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
     let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
@@ -182,7 +181,7 @@ fn finish_u32x4_3byte<S: Simd>(simd: S, p: u32x4<S>) -> [u32; 4] {
 /// Decode four consecutive 3-byte code points (12 bytes). The simdutf
 /// `0x924` fast path: one fixed shuffle gathers each 3-byte group into a u32
 /// lane, then mask + shift + or.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn decode_3byte<S: Simd>(simd: S, bytes: &[u8]) -> [u32; 4] {
     let v = u8x16::from_slice(simd, bytes);
     // Gather [2,1,0] [5,4,3] [8,7,6] [11,10,9] into four little-endian u32
@@ -198,7 +197,7 @@ fn decode_3byte<S: Simd>(simd: S, bytes: &[u8]) -> [u32; 4] {
 /// Decode four consecutive 3-byte code points (12 bytes) into `[u32; 4]` via
 /// the runtime-dispatched SIMD level (used by the scalar mixed loop).
 #[cfg(not(feature = "simd-transcode"))]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn decode_3byte_dispatch(bytes: &[u8]) -> [u32; 4] {
     let level = Level::new();
     dispatch!(level, simd => decode_3byte(simd, bytes))
@@ -209,7 +208,7 @@ pub(crate) fn decode_3byte_dispatch(bytes: &[u8]) -> [u32; 4] {
 /// `(code_points_written, bytes_consumed)`. Mirrors simdutf's
 /// `convert_masked_utf8_to_utf32` (`0x924` 3-byte fast path, then the table).
 #[cfg(feature = "simd-transcode")]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn decode_utf8_12<S: Simd>(
     simd: S,
     bytes: &[u8],
@@ -274,7 +273,7 @@ fn decode_utf8_12<S: Simd>(
 /// 52..=63 bytes (the trailing ≤12 overlap into the next call); a sub-76-byte
 /// input falls back to scalar decode.
 #[cfg(feature = "simd-transcode")]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let n = bytes.len();
     let mut written = 0;
@@ -316,7 +315,7 @@ fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usiz
 
 /// Runtime-dispatched wrapper for [`decode_block`].
 #[cfg(feature = "simd-transcode")]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn decode_block_dispatch(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let level = Level::new();
     dispatch!(level, simd => decode_block(simd, bytes, out))
@@ -326,13 +325,14 @@ pub(crate) fn decode_block_dispatch(bytes: &[u8], out: &mut [u32]) -> (usize, us
 /// `0x80..=0x9f`) — the ones the dispatch loop must split out via `execute`
 /// instead of a single `print_codepoints` run.
 #[cfg(feature = "simd-transcode")]
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub(crate) fn any_control(cps: &[u32]) -> bool {
     let level = Level::new();
     dispatch!(level, simd => any_control_impl(simd, cps))
 }
 
 #[cfg(feature = "simd-transcode")]
+#[inline(always)]
 fn any_control_impl<S: Simd>(simd: S, cps: &[u32]) -> bool {
     let (chunks, tail) = cps.as_chunks::<4>();
     // A control is below SPACE, or DEL and the C1 range above it.

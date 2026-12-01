@@ -248,7 +248,7 @@ pub(crate) const fn category_from(p: Properties, c: char) -> EmojiSegmentationCa
 
 /// Index of the first non-ASCII byte, or `bytes.len()`: a 16-byte vector scan
 /// with `simd`, a scalar fallback otherwise.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub fn first_non_ascii(bytes: &[u8]) -> usize {
     cfg_select! {
         feature = "simd" => simd::first_non_ascii(bytes),
@@ -258,7 +258,7 @@ pub fn first_non_ascii(bytes: &[u8]) -> usize {
 
 /// Index of the first byte that is not printable ASCII (`0x20..=0x7e`), or
 /// `bytes.len()` when the whole slice is printable ASCII.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
     cfg_select! {
         feature = "simd" => simd::first_non_printable_ascii(bytes),
@@ -314,7 +314,7 @@ pub const fn vs_width(selector: char) -> usize {
 
 /// The common CJK/kana/fullwidth blocks: width 2, a standalone base, not an
 /// emoji starter, so the table lookup is pure overhead. Baked-table derived.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 #[doc(hidden)]
 pub const fn cjk_fast_width(c: char) -> Option<usize> {
     let cp = c as u32;
@@ -368,7 +368,7 @@ pub const fn cjk_fast_width(c: char) -> Option<usize> {
 
 /// The Private Use Areas: EAW ambiguous, never emoji or combining, a standalone
 /// base, so one range check replaces the table lookup.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 #[doc(hidden)]
 pub fn pua_fast_width(c: char) -> Option<usize> {
     let cp = c as u32;
@@ -385,7 +385,7 @@ pub fn pua_fast_width(c: char) -> Option<usize> {
 
 /// The emoji-presentation blocks: width 2 and a starter, standalone unless a ZWJ
 /// or modifier follows. A 1-bit table replaces the composite lookup.
-#[cfg_attr(feature = "perf-inline", inline(always))]
+#[inline(always)]
 #[doc(hidden)]
 pub fn emoji_fast_width(c: char) -> Option<usize> {
     // Skin-tone modifiers are Emoji_Presentation but zero-width (the
@@ -497,13 +497,13 @@ mod simd {
         }};
     }
 
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     pub(crate) fn first_non_ascii(bytes: &[u8]) -> usize {
         let level = *LEVEL.get_or_init(Level::new);
         dispatch!(level, simd => scan(simd, bytes))
     }
 
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     pub(crate) fn first_non_printable_ascii(bytes: &[u8]) -> usize {
         let level = *LEVEL.get_or_init(Level::new);
         dispatch!(level, simd => scan_printable(simd, bytes))
@@ -511,7 +511,7 @@ mod simd {
 
     /// Shared SIMD scan: 16-byte chunks via `stop_mask(simd, v) -> u64`, then
     /// a scalar `is_stop` tail. Returns the first stop index, or `bytes.len()`.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn scan_first<S: Simd>(
         simd: S,
         bytes: &[u8],
@@ -534,7 +534,7 @@ mod simd {
     }
 
     /// Non-ASCII ⇔ b >= 0x80 (the high bit is set).
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn scan<S: Simd>(simd: S, bytes: &[u8]) -> usize {
         scan_first(
             simd,
@@ -548,7 +548,7 @@ mod simd {
     }
 
     /// Non-printable ASCII ⇔ b < 0x20 || b >= 0x7f.
-    #[cfg_attr(feature = "perf-inline", inline(always))]
+    #[inline(always)]
     fn scan_printable<S: Simd>(simd: S, bytes: &[u8]) -> usize {
         scan_first(
             simd,

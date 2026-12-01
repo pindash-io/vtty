@@ -14,7 +14,7 @@ readme = "README.md"
 all-features = true
 
 [features]
-default = ["reply", "termcap", "status", "perf-inline"]
+default = ["reply", "termcap", "status"]
 # DECRQSS/DECRQM/XTGETTCAP answer formatting (`Reply`).
 reply = ["vtty_core/reply"]
 # XTGETTCAP terminfo capability table (`Cap`/`CapValue`); implies `reply`.
@@ -27,7 +27,6 @@ simd = ["dep:fearless_simd", "fearless_simd/std", "dep:simdutf8"]
 simd-transcode = ["simd"]
 # More aggressive inline annotations on the parser hot path. Default-on; opt
 # out for smaller code at some throughput cost.
-perf-inline = []
 
 [dependencies]
 vtty_core = { workspace = true, default-features = false }
