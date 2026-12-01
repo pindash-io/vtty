@@ -132,6 +132,11 @@ pub struct Parser {
     /// A UTF-8 code point split across `advance` calls (lead + already-arrived
     /// continuation bytes held until the rest arrive).
     partial: PartialUtf8,
+    /// Continuation bytes still owed to a sequence inside an OSC payload.
+    /// `0x9c` is `ST` in an 8-bit stream, but it is also a continuation byte
+    /// of every code point in U+2700..=U+27BF, so a title, URI or clipboard
+    /// payload may legitimately carry one.
+    osc_utf8: u8,
     /// Runtime SIMD toggle for the printable-run scan and UTF-8 validation,
     /// present only with the `simd` feature.
     #[cfg(feature = "simd")]
@@ -178,6 +183,30 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
         *i += 1;
     }
     v
+}
+
+/// Continuation bytes still owed by the tail of a run just stored as OSC
+/// payload. Only the last three bytes matter: a continuation counts only when
+/// its lead byte is in the same run.
+#[cfg_attr(feature = "perf-inline", inline(always))]
+const fn pending_continuations(run: &[u8]) -> u8 {
+    let mut back = 0_u8;
+    let mut i = run.len();
+    while i > 0 && back < 3 && matches!(run[i - 1], 0x80..=0xbf) {
+        i -= 1;
+        back += 1;
+    }
+    if i == 0 {
+        // The lead is in an earlier run; the counter already covers it.
+        return 0;
+    }
+    let need: u8 = match run[i - 1] {
+        0xc2..=0xdf => 1,
+        0xe0..=0xef => 2,
+        0xf0..=0xf4 => 3,
+        _ => return 0,
+    };
+    need.saturating_sub(back)
 }
 
 /// Exclusive end of the printable-ASCII run at `i`, or `None` when `i` is
@@ -245,6 +274,7 @@ impl Parser {
             buffer: OscBuffer::Accumulated,
         },
         partial: PartialUtf8::new(),
+        osc_utf8: 0,
         #[cfg(feature = "simd")]
         simd: false,
         #[cfg(test)]
@@ -369,8 +399,12 @@ impl Parser {
         }
         let mut i = 0;
 
+        // A string payload keeps its bytes raw, split UTF-8 included, so the
+        // partial-code-point carry-over only applies to the ground state.
+        let ground = self.state == ParseState::Ground;
+
         // Complete a carried-over partial code point.
-        if self.partial.pending() {
+        if ground && self.partial.pending() {
             // A continuation completes it or leaves more; anything else aborts it (U+FFFD).
             while i < bytes.len() {
                 if !self.partial.feed(bytes[i]) {
@@ -394,12 +428,16 @@ impl Parser {
         }
 
         // Detect a trailing partial once; hand the prefix length to the ground loop.
-        let valid_end = match trailing_partial(bytes) {
-            Some((v, partial)) => {
-                self.partial = partial;
-                v
+        let valid_end = if ground {
+            match trailing_partial(bytes) {
+                Some((v, partial)) => {
+                    self.partial = partial;
+                    v
+                }
+                None => bytes.len(),
             }
-            None => bytes.len(),
+        } else {
+            bytes.len()
         };
 
         let force_cold = self.force_cold();
@@ -951,12 +989,36 @@ impl Parser {
     /// OSC bulk run: append everything up to the next C0/C1 boundary in one copy.
     #[inline]
     fn advance_osc_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
+        // Finish a sequence whose lead byte is already stored: its
+        // continuation bytes are payload even in 0x80..=0x9f, where the scan
+        // below would otherwise stop at `ST`.
+        if self.osc_utf8 > 0 {
+            let run = &bytes[i..];
+            let owed = self.osc_utf8 as usize;
+            let n = run
+                .iter()
+                .take(owed)
+                .take_while(|b| matches!(**b, 0x80..=0xbf))
+                .count();
+            if n > 0 {
+                self.osc_utf8 -= n as u8;
+                // Flush first: a deferred payload still points into this
+                // slice, and the bytes before `i` belong to it.
+                if self.osc.buffer.is_deferred() {
+                    self.osc_flush(bytes, i);
+                }
+                self.osc_extend(&run[..n]);
+                return i + n;
+            }
+            self.osc_utf8 = 0;
+        }
         let run = &bytes[i..];
         let n = first_osc_boundary(run, self.simd_enabled());
         if n > 0 {
             if !self.osc.buffer.is_deferred() {
                 self.osc_extend(&run[..n]);
             }
+            self.osc_utf8 = pending_continuations(&run[..n]);
             return i + n;
         }
         // Boundary byte: dispatch the common OSC terminator/separator bytes
@@ -1088,6 +1150,7 @@ impl Parser {
     /// Reset the OSC accumulation, keeping the payload allocation.
     #[cfg_attr(feature = "perf-inline", inline(always))]
     fn osc_reset(&mut self) {
+        self.osc_utf8 = 0;
         self.osc.payload.clear();
         self.osc.overflow = false;
         self.osc.num_starts = 0;

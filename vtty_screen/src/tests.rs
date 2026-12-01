@@ -207,6 +207,86 @@ fn save_restore_cursor() {
 }
 
 #[test]
+fn decrc_restores_origin_mode() {
+    let mut s = Screen::new(3, 6);
+    run(&mut s, b"\x1b[2;4r\x1b[?6h\x1b[1;1H\x1b7"); // DECOM on, at the margin top
+    assert_eq!(s.cursor(), (1, 0), "CUP 1;1 is margin-relative");
+    run(&mut s, b"\x1b[?6l"); // leave origin mode
+    run(&mut s, b"\x1b8"); // DECRC
+    run(&mut s, b"\x1b[1;1H"); // margin-relative again only if DECOM is back
+    assert_eq!(s.cursor(), (1, 0), "DECRC restored the saved DECOM");
+}
+
+#[test]
+fn decrc_lands_on_the_saved_cell_after_a_margin_change() {
+    let mut s = Screen::new(4, 8);
+    run(&mut s, b"\x1b[2;6r\x1b[?6h\x1b[3;4H");
+    assert_eq!(s.cursor(), (3, 3));
+    run(&mut s, b"\x1b7");
+    run(&mut s, b"\x1b[3;7r\x1b[?6l\x1b[1;1H"); // other margins, origin off
+    run(&mut s, b"\x1b8");
+    assert_eq!(
+        s.cursor(),
+        (3, 3),
+        "the restore is a screen cell, not a row of the new region"
+    );
+}
+
+#[test]
+fn decsc_saves_the_pen_and_protection() {
+    let mut s = Screen::new(4, 3);
+    run(&mut s, b"\x1b[1;31;44mA\x1b[1\"q"); // bold red on blue, then DECSCA 1
+    run(&mut s, b"\x1b7"); // DECSC (cursor is at column 1)
+    run(&mut s, b"\x1b[0m\x1b[0\"qB"); // reset the pen and protection, write B
+    run(&mut s, b"\x1b8C"); // DECRC puts the cursor back on B's column
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.ch),
+        Some('C'),
+        "DECRC restored the column C was written at"
+    );
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.sgr),
+        s.cell(0, 0).map(|c| c.sgr),
+        "DECRC restores the saved SGR"
+    );
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.fg),
+        s.cell(0, 0).map(|c| c.fg),
+        "DECRC restores the saved foreground"
+    );
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.bg),
+        s.cell(0, 0).map(|c| c.bg),
+        "DECRC restores the saved background"
+    );
+    assert_eq!(s.cell(0, 0).map(|c| c.protected), Some(false));
+    assert_eq!(
+        s.cell(0, 1).map(|c| c.protected),
+        Some(true),
+        "DECRC restores the saved DECSCA"
+    );
+}
+
+#[test]
+fn decsc_saves_a_pending_wrap() {
+    let mut s = Screen::new(4, 3);
+    run(&mut s, b"abcd"); // fills the row: the cursor now holds a pending wrap
+    run(&mut s, b"\x1b7"); // DECSC
+    run(&mut s, b"\x1b[1;1H"); // move away, which drops the pending wrap
+    run(&mut s, b"\x1b8X"); // restore, then write
+    assert_eq!(
+        s.render_line(0).as_deref(),
+        Some("abcd"),
+        "the wrap is still pending after the restore, so the last cell is untouched"
+    );
+    assert_eq!(
+        s.render_line(1).as_deref(),
+        Some("X"),
+        "X wrapped onto the next line"
+    );
+}
+
+#[test]
 fn decaln_fills_e() {
     let mut s = Screen::new(3, 2);
     run(&mut s, b"abc\x1b#8");

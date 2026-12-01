@@ -212,7 +212,7 @@ impl ProgramStatus {
                 b"kind" => kind = StatusKind::parse(value),
                 b"progress" => progress = parse_progress(value),
                 b"app" => {
-                    if value.is_empty() || !value.iter().all(|&b| is_ident_byte(b)) {
+                    if value.is_empty() || value.iter().any(|&b| !is_ident_byte(b)) {
                         app = None; // outside the character set: treated as absent
                     } else if value.len() > MAX_APP {
                         return None; // limit exceeded
@@ -311,10 +311,10 @@ fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
     if key.is_empty() || key.len() > MAX_KEY {
         return None;
     }
-    if !key.iter().all(u8::is_ascii_lowercase) {
+    if key.iter().any(|b| !b.is_ascii_lowercase()) {
         return None;
     }
-    if !value.iter().all(|&b| is_value_byte(b)) {
+    if value.iter().any(|&b| !is_value_byte(b)) {
         return None;
     }
     Some((key, value))
@@ -322,7 +322,7 @@ fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
 
 /// Parses a decimal `progress` value in `0..=100`.
 fn parse_progress(value: &[u8]) -> Option<u8> {
-    if value.is_empty() || value.len() > 3 || !value.iter().all(u8::is_ascii_digit) {
+    if value.is_empty() || value.len() > 3 || value.iter().any(|b| !b.is_ascii_digit()) {
         return None;
     }
     // `value` is all ASCII digits (guarded above), so parse the decimal directly
@@ -347,7 +347,7 @@ fn parse_id(value: &[u8]) -> Option<CompactString> {
         if segment.is_empty() || segment.len() > MAX_ID_SEGMENT {
             return None;
         }
-        if !segment.iter().all(|&b| is_ident_byte(b)) {
+        if segment.iter().any(|&b| !is_ident_byte(b)) {
             return None;
         }
     }
