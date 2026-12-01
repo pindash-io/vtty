@@ -955,7 +955,10 @@ impl Parser {
                 // A C1 byte continues a payload when one is owed (`0x9c` is the second
                 // byte of U+2700..=U+27BF); otherwise `0x9c` ends the string as `ST`.
                 if matches!(bytes[i], 0x80..=0x9f) && osc_continues(bytes, i, self.osc_utf8) {
-                    self.osc_utf8 = self.osc_utf8.saturating_sub(1);
+                    // Recompute from the tail: the counter is seeded only at a
+                    // chunk end, so a sequence that both starts and splits
+                    // inside one chunk would leave it at zero for the next one.
+                    self.osc_utf8 = osc_owed_after(bytes, i, self.osc_utf8);
                     if self.osc.buffer.is_deferred() {
                         self.osc_flush(bytes, i);
                     }
@@ -1334,6 +1337,21 @@ const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
         return owed > 0;
     }
     need > 0 && back < need
+}
+
+/// Returns the continuations still owed after consuming the payload byte at
+/// `i`, given `owed_in` from the previous chunk.
+///
+/// Differs from [`pending_continuations`] when the lead predates this slice:
+/// there the carried count is authoritative, and consuming one byte decrements
+/// it.
+const fn osc_owed_after(bytes: &[u8], i: usize, owed_in: u8) -> u8 {
+    let (back, need) = utf8_lead_back(bytes, i);
+    if back as usize == i {
+        // The lead predates this slice.
+        return owed_in.saturating_sub(1);
+    }
+    need.saturating_sub(back)
 }
 
 /// Returns the continuations still owed by the tail of a run just stored as OSC

@@ -692,3 +692,30 @@ fn text_after_an_osc_terminator_prints() {
         assert_eq!(c.printed, "y", "{terminator}: the text after it prints");
     }
 }
+
+#[test]
+fn osc8_uri_with_multibyte_survives_any_split() {
+    // An OSC 8 hyperlink URI carrying 3- and 4-byte characters, split at
+    // every byte boundary. The payload must arrive byte-for-byte.
+    let uri = "https://星.com/\u{2500}\u{03c0}\u{1f680}";
+    let mut input = b"\x1b]8;;".to_vec();
+    input.extend_from_slice(uri.as_bytes());
+    input.extend_from_slice(b"\x1b\\");
+    for split in 0..=input.len() {
+        let mut parser = Parser::new();
+        let mut c = Collecting::default();
+        parser.advance(&mut c, &input[..split]);
+        parser.advance(&mut c, &input[split..]);
+        assert_eq!(
+            c.osc.len(),
+            1,
+            "split {split}: one dispatch, got {:?}",
+            c.osc
+        );
+        assert_eq!(
+            c.osc[0],
+            vec![b"8".to_vec(), b"".to_vec(), uri.as_bytes().to_vec()],
+            "split {split}"
+        );
+    }
+}
