@@ -132,10 +132,8 @@ pub struct Parser {
     /// A UTF-8 code point split across `advance` calls (lead + already-arrived
     /// continuation bytes held until the rest arrive).
     partial: PartialUtf8,
-    /// Continuation bytes still owed to a sequence inside an OSC payload.
-    /// `0x9c` is `ST` in an 8-bit stream, but it is also a continuation byte
-    /// of every code point in U+2700..=U+27BF, so a title, URI or clipboard
-    /// payload may legitimately carry one.
+    /// Continuation bytes owed to a sequence inside an OSC payload: `0x9c` is
+    /// `ST`, but it is also the second byte of U+2700..=U+27BF.
     osc_utf8: u8,
     /// Runtime SIMD toggle for the printable-run scan and UTF-8 validation,
     /// present only with the `simd` feature.
@@ -164,91 +162,6 @@ impl OscBuffer {
     const fn is_deferred(&self) -> bool {
         matches!(self, Self::Deferred { .. })
     }
-}
-
-/// Parse one decimal CSI parameter at `*i`, clamped to [`MAX_PARAM_VALUE`].
-/// Absent digits read as `0`.
-#[inline(always)]
-const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
-    let mut v = 0_i32;
-    while *i < seq.len() {
-        let d = seq[*i];
-        if !d.is_ascii_digit() {
-            break;
-        }
-        v = v * 10 + (d - b'0') as i32;
-        if v > MAX_PARAM_VALUE {
-            v = MAX_PARAM_VALUE;
-        }
-        *i += 1;
-    }
-    v
-}
-
-/// Continuation bytes still owed by the tail of a run just stored as OSC
-/// payload. Only the last three bytes matter: a continuation counts only when
-/// its lead byte is in the same run.
-#[inline(always)]
-const fn pending_continuations(run: &[u8]) -> u8 {
-    let mut back = 0_u8;
-    let mut i = run.len();
-    while i > 0 && back < 3 && matches!(run[i - 1], 0x80..=0xbf) {
-        i -= 1;
-        back += 1;
-    }
-    if i == 0 {
-        // The lead is in an earlier run; the counter already covers it.
-        return 0;
-    }
-    let need: u8 = match run[i - 1] {
-        0xc2..=0xdf => 1,
-        0xe0..=0xef => 2,
-        0xf0..=0xf4 => 3,
-        _ => return 0,
-    };
-    need.saturating_sub(back)
-}
-
-/// Exclusive end of the printable-ASCII run at `i`, or `None` when `i` is
-/// past the end or the byte there is not printable (`0x20..=0x7e`).
-#[inline(always)]
-const fn printable_ascii_run(seq: &[u8], mut i: usize) -> Option<usize> {
-    let start = i;
-    while i < seq.len() && matches!(seq[i], 0x20..=0x7e) {
-        i += 1;
-    }
-    if i > start {
-        return Some(i);
-    }
-    None
-}
-
-/// Exclusive end of the printable run a CUP/HVP (`H`/`f`) or SGR (`m`) final
-/// byte fuses, or `None` when the final byte does not fuse a following run.
-#[inline(always)]
-const fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
-    if matches!(seq[final_pos], b'H' | b'f' | b'm') {
-        printable_ascii_run(seq, final_pos + 1)
-    } else {
-        None
-    }
-}
-
-/// Dispatch a parsed CSI ending at `final_pos`, fusing a following printable
-/// run into [`Perform::print_cup`] (CUP/HVP) or [`Perform::print_sgr`] (SGR);
-/// returns the bytes consumed.
-#[inline(always)]
-fn dispatch_final<P: Perform>(p: &mut P, params: &[i32], seq: &[u8], final_pos: usize) -> usize {
-    let final_byte = seq[final_pos];
-    if let Some(end) = fusion_end(seq, final_pos) {
-        match final_byte {
-            b'H' | b'f' => p.print_cup(params, final_byte, &seq[final_pos + 1..end]),
-            _ => p.print_sgr(params, &seq[final_pos + 1..end]),
-        }
-        return end;
-    }
-    p.csi_dispatch(params, 0, &[], final_byte);
-    final_pos + 1
 }
 
 impl Parser {
@@ -612,10 +525,8 @@ impl Parser {
             // Bulk CSI: scan the final byte and the params (plus a private
             // marker) in one pass; anything else bails to the state machine.
             if !self.force_cold() && b == 0x1b && matches!(run.get(pos + 1), Some(&b'[')) {
-                // CSI storm: dispatch consecutive `ESC [ …` sequences without a
-                // fresh scan + re-entry per sequence (the scan returns 0 for
-                // `ESC`). Stop at the first shape the fast paths don't cover;
-                // the general `match` below drives its state machine.
+                // CSI storm: dispatch consecutive `ESC [ …` without a rescan per
+                // sequence; the general `match` below takes the rest.
                 while pos + 1 < valid && run[pos] == 0x1b && run[pos + 1] == b'[' {
                     let Some(consumed) = self.try_dispatch_csi(p, &run[pos + 2..valid]) else {
                         break;
@@ -709,12 +620,9 @@ impl Parser {
         Some(k + 1)
     }
 
-    /// Parse an `ESC [` sequence from `seq`, dispatching inline. `seq` can
-    /// extend past the final byte; returns the bytes consumed or `None`.
-    /// Dispatch a complete CSI from the printable run that follows `ESC [`,
-    /// returning the bytes consumed. `None` hands the shape to the state
-    /// machine: an intermediate, a marker after params, C0/DEL, a high byte, or
-    /// a sequence that ends past this run.
+    /// Dispatch a complete CSI from the printable run after `ESC [`, returning
+    /// the bytes consumed. `None` hands the shape to the state machine: an
+    /// intermediate, a marker, C0/DEL, a high byte, or an end past this run.
     #[inline(always)]
     fn try_dispatch_csi<P: Perform>(&mut self, p: &mut P, seq: &[u8]) -> Option<usize> {
         let &first = seq.first()?;
@@ -993,36 +901,18 @@ impl Parser {
     /// OSC bulk run: append everything up to the next C0/C1 boundary in one copy.
     #[inline]
     fn advance_osc_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
-        // Finish a sequence whose lead byte is already stored: its
-        // continuation bytes are payload even in 0x80..=0x9f, where the scan
-        // below would otherwise stop at `ST`.
-        if self.osc_utf8 > 0 {
-            let run = &bytes[i..];
-            let owed = self.osc_utf8 as usize;
-            let n = run
-                .iter()
-                .take(owed)
-                .take_while(|b| matches!(**b, 0x80..=0xbf))
-                .count();
-            if n > 0 {
-                self.osc_utf8 -= n as u8;
-                // Flush first: a deferred payload still points into this
-                // slice, and the bytes before `i` belong to it.
-                if self.osc.buffer.is_deferred() {
-                    self.osc_flush(bytes, i);
-                }
-                self.osc_extend(&run[..n]);
-                return i + n;
-            }
-            self.osc_utf8 = 0;
-        }
         let run = &bytes[i..];
         let n = first_osc_boundary(run, self.simd_enabled());
         if n > 0 {
             if !self.osc.buffer.is_deferred() {
                 self.osc_extend(&run[..n]);
             }
-            self.osc_utf8 = pending_continuations(&run[..n]);
+            // Only a run that reaches the end of the input can carry a split
+            // sequence: a run stopped by a boundary byte ends on that byte,
+            // and a UTF-8 sequence cannot contain one.
+            if i + n == bytes.len() {
+                self.osc_utf8 = pending_continuations(&run[..n]);
+            }
             return i + n;
         }
         // Boundary byte: dispatch the common OSC terminator/separator bytes
@@ -1051,6 +941,17 @@ impl Parser {
                 i + 1
             }
             _ => {
+                // A C1 byte continues a payload sequence when one is owed
+                // (0x9C is the second byte of U+2700..=U+27BF); otherwise the
+                // table decides, and 0x9C ends the string as `ST`.
+                if matches!(bytes[i], 0x80..=0x9f) && osc_continues(bytes, i, self.osc_utf8) {
+                    self.osc_utf8 = self.osc_utf8.saturating_sub(1);
+                    if self.osc.buffer.is_deferred() {
+                        self.osc_flush(bytes, i);
+                    }
+                    self.osc_extend(&[bytes[i]]);
+                    return i + 1;
+                }
                 if self.osc.buffer.is_deferred() {
                     self.osc_flush(bytes, i);
                 }
@@ -1245,11 +1146,9 @@ impl Parser {
         self.params.len += 1;
     }
 
-    /// Accumulate a decimal digit into the current parameter (16-bit clamp).
-    ///
-    /// `param` is always ≤ `MAX_PARAM_VALUE` (65535) on entry: every writer
-    /// either zeroes it or caps it via `min`, so `param * 10 + digit` can
-    /// never overflow i32, and plain arithmetic replaces the saturating ops.
+    /// Accumulate a digit (clamped to 16 bits). `param` is always
+    /// ≤ `MAX_PARAM_VALUE` on entry, so `param * 10 + digit` cannot overflow
+    /// and plain arithmetic replaces the saturating ops.
     #[inline(always)]
     const fn param_digit(&mut self, b: u8) {
         let param = self.params.param * 10 + (b - b'0') as i32;
@@ -1275,11 +1174,9 @@ impl Parser {
         self.params.empty = true;
     }
 
-    /// End a parameter on a `;` separator. An empty one becomes the `-2`
-    /// sentinel, distinct from the `-1` trailing/colon empty, so `CSI ; Pr
-    /// s` (DECSLRM set-right margin) stays distinguishable from `CSI 0;Pr s`,
-    /// and SGR can tell a leading empty (`;1m` = reset) from a trailing empty
-    /// (`48;2;r;g;b;m` = ignore).
+    /// End a parameter on `;`: an empty one becomes `-2`, distinct from the
+    /// `-1` colon/trailing empty, so `CSI ; Pr s` (DECSLRM) differs from
+    /// `CSI 0;Pr s` and SGR can tell `;1m` (reset) from `48;2;r;g;b;m` (ignore).
     #[inline(always)]
     const fn param_semicolon(&mut self) {
         self.push_param(if self.params.empty {
@@ -1365,6 +1262,111 @@ impl Parser {
         p.esc_dispatch(self.intermediates(), final_byte);
         self.clear_seq_state();
     }
+}
+
+/// Parse one decimal CSI parameter at `*i`, clamped to [`MAX_PARAM_VALUE`].
+/// Absent digits read as `0`.
+#[inline(always)]
+const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
+    let mut v = 0_i32;
+    while *i < seq.len() {
+        let d = seq[*i];
+        if !d.is_ascii_digit() {
+            break;
+        }
+        v = v * 10 + (d - b'0') as i32;
+        if v > MAX_PARAM_VALUE {
+            v = MAX_PARAM_VALUE;
+        }
+        *i += 1;
+    }
+    v
+}
+
+/// The lead owning position `i`: continuations walked (`back`) and the length
+/// it needs (`need`, `0` when the byte before the walk is no lead). A lead
+/// outside the slice reads as `back as usize == i`.
+const fn utf8_lead_back(bytes: &[u8], i: usize) -> (u8, u8) {
+    let mut back = 0_u8;
+    let mut j = i;
+    while j > 0 && back < 3 && matches!(bytes[j - 1], 0x80..=0xbf) {
+        j -= 1;
+        back += 1;
+    }
+    if j == 0 {
+        return (back, 0);
+    }
+    let need = match bytes[j - 1] {
+        0xc2..=0xdf => 1,
+        0xe0..=0xef => 2,
+        0xf0..=0xf4 => 3,
+        _ => 0,
+    };
+    (back, need)
+}
+
+/// Whether the C1 byte at `i` continues a sequence: the lead is looked for in
+/// this slice, and only an earlier chunk's lead falls back to `owed`.
+const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
+    let (back, need) = utf8_lead_back(bytes, i);
+    if back as usize == i {
+        // The lead came in an earlier chunk.
+        return owed > 0;
+    }
+    need > 0 && back < need
+}
+
+/// Continuations still owed by the tail of a run just stored as OSC payload; a
+/// lead from an earlier run is already counted.
+const fn pending_continuations(run: &[u8]) -> u8 {
+    let (back, need) = utf8_lead_back(run, run.len());
+    if back as usize == run.len() {
+        // The lead is in an earlier run; the counter already covers it.
+        return 0;
+    }
+    need.saturating_sub(back)
+}
+
+/// Exclusive end of the printable-ASCII run at `i`, or `None` when `i` is
+/// past the end or the byte there is not printable (`0x20..=0x7e`).
+#[inline(always)]
+const fn printable_ascii_run(seq: &[u8], mut i: usize) -> Option<usize> {
+    let start = i;
+    while i < seq.len() && matches!(seq[i], 0x20..=0x7e) {
+        i += 1;
+    }
+    if i > start {
+        return Some(i);
+    }
+    None
+}
+
+/// Exclusive end of the printable run a CUP/HVP (`H`/`f`) or SGR (`m`) final
+/// byte fuses, or `None` when the final byte does not fuse a following run.
+#[inline(always)]
+const fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
+    if matches!(seq[final_pos], b'H' | b'f' | b'm') {
+        printable_ascii_run(seq, final_pos + 1)
+    } else {
+        None
+    }
+}
+
+/// Dispatch a parsed CSI ending at `final_pos`, fusing a following printable
+/// run into [`Perform::print_cup`] (CUP/HVP) or [`Perform::print_sgr`] (SGR);
+/// returns the bytes consumed.
+#[inline(always)]
+fn dispatch_final<P: Perform>(p: &mut P, params: &[i32], seq: &[u8], final_pos: usize) -> usize {
+    let final_byte = seq[final_pos];
+    if let Some(end) = fusion_end(seq, final_pos) {
+        match final_byte {
+            b'H' | b'f' => p.print_cup(params, final_byte, &seq[final_pos + 1..end]),
+            _ => p.print_sgr(params, &seq[final_pos + 1..end]),
+        }
+        return end;
+    }
+    p.csi_dispatch(params, 0, &[], final_byte);
+    final_pos + 1
 }
 
 #[cfg(test)]
