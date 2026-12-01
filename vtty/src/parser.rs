@@ -427,17 +427,21 @@ impl Parser {
             }
         }
 
+        // A chunk may start mid-CSI and re-enter ground before its tail, so
+        // only the string-payload states skip the detection (their bytes are
+        // raw, not ground UTF-8).
+        let payload = matches!(
+            self.state,
+            ParseState::OscString | ParseState::DcsPassthrough | ParseState::SosPmApcString
+        );
+
         // Detect a trailing partial once; hand the prefix length to the ground loop.
-        let valid_end = if ground {
-            match trailing_partial(bytes) {
-                Some((v, partial)) => {
-                    self.partial = partial;
-                    v
-                }
-                None => bytes.len(),
+        let valid_end = match (!payload).then(|| trailing_partial(bytes)).flatten() {
+            Some((v, partial)) => {
+                self.partial = partial;
+                v
             }
-        } else {
-            bytes.len()
+            None => bytes.len(),
         };
 
         let force_cold = self.force_cold();

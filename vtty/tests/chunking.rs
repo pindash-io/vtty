@@ -117,3 +117,22 @@ fn chunking_invariance_scalar() {
 fn chunking_invariance_simd() {
     chunking_check(Parser::with_simd);
 }
+
+/// A chunk that starts mid-CSI and ends with a split multi-byte char must
+/// still carry the partial over: the trailing bytes are in the ground state
+/// even though the chunk entered mid-sequence.
+#[test]
+fn trailing_partial_after_mid_chunk_csi_survives() {
+    // Split: chunk A ends mid-CSI, chunk B completes it and ends on the lead.
+    let mut split = Parser::new();
+    let mut out = SmallVec::<u8, 64>::new();
+    feed(&mut split, &mut out, b"abc\x1b[");
+    let mut chunk_b = b"39mdef".to_vec();
+    chunk_b.push(0xe2); // lead of ─, split
+    feed(&mut split, &mut out, &chunk_b);
+    feed(&mut split, &mut out, b"\x94\x80ghi"); // continuations
+    assert!(
+        !out.contains(&0xEF) && !out.windows(3).any(|w| w == [0xEF, 0xBF, 0xBD]),
+        "U+FFFD leaked: {out:?}"
+    );
+}
