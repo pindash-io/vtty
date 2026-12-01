@@ -24,6 +24,7 @@ const SPLAT_80: u64 = 0x8080_8080_8080_8080;
 /// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
 /// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
 /// truncates the `+7`).
+#[inline(always)]
 const fn swar_byte_eq(w: u64, b: u8) -> u64 {
     let x = w ^ (SPLAT_01 * (b as u64));
     x.wrapping_sub(SPLAT_01) & !x & SPLAT_80
@@ -97,6 +98,7 @@ const fn esc_mask(w: u64) -> u64 {
 }
 
 /// SWAR mask for non-printable bytes (`b < 0x20 || b >= DEL`).
+#[inline(always)]
 const fn non_printable_mask(w: u64) -> u64 {
     let lt_20 = w.wrapping_sub(SPLAT_SPACE) & !w & SPLAT_80; // b < 0x20
     let gt_del = w & SPLAT_80; // b > DEL
@@ -153,6 +155,7 @@ pub(crate) fn first_non_printable(bytes: &[u8], simd: bool) -> usize {
 }
 
 /// SWAR mask for OSC boundaries: C0/C1 (`(b & 0x60) == 0`) or `;`.
+#[inline(always)]
 const fn osc_stop_mask(w: u64) -> u64 {
     swar_byte_eq(w & SPLAT_C0_C1, 0) | swar_byte_eq(w, SEMICOLON)
 }
@@ -174,6 +177,7 @@ pub(crate) fn first_osc_boundary(bytes: &[u8], simd: bool) -> usize {
 }
 
 /// SWAR mask for DCS boundaries: `> DEL`, `CAN`, `SUB`, `ESC`, `DEL`.
+#[inline(always)]
 const fn dcs_stop_mask(w: u64) -> u64 {
     (w & SPLAT_80)
         | swar_byte_eq(w, CAN)

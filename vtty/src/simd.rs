@@ -152,6 +152,7 @@ fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
 }
 
 /// The scalar predicate for one byte.
+#[inline(always)]
 const fn matches_kind(b: &u8, kind: ScanKind) -> bool {
     match kind {
         ScanKind::NonPrintable => is_non_printable(b),
