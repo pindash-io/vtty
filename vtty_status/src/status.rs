@@ -185,6 +185,18 @@ impl ProgramStatus {
     /// terminal whether it supports the protocol.
     pub const QUERY: &[u8] = b"\x1b]7501;?\x1b\\";
 
+    /// Feature-detection reply: `ESC ] 7501 ; ? : states=… : kinds=… ESC \`.
+    /// vtty supports exactly the five states and three kinds the protocol
+    /// defines, so the reply lists them.
+    pub const DETECTION_REPLY: &[u8] =
+        b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
+
+    /// Whether `params` are the feature-detection query (`["7501", "?"]`).
+    #[must_use]
+    pub const fn is_query(params: &[&[u8]]) -> bool {
+        matches!(params, [first, second] if matches!(*first, OSC_NUM) && matches!(*second, b"?"))
+    }
+
     /// Parses an `OSC 7501` report body (the `key=value` pairs).
     ///
     /// Returns `None` when invalid: missing/invalid `state`, malformed `id`,
@@ -250,13 +262,10 @@ impl ProgramStatus {
     /// Parses a report from an OSC dispatch's params (`params[0] == "7501"`).
     #[must_use]
     pub fn from_osc_params(params: &[&[u8]]) -> Option<Self> {
-        let first = params.first()?;
-        // The OSC number's first byte filters the common 0/1/52/1337 shapes
-        // before the full 4-byte compare.
-        if first.first() != Some(&b'7') || *first != OSC_NUM {
-            return None;
+        match *params.first()? {
+            OSC_NUM if let Some(payload) = params.get(1) => Self::parse(payload),
+            _ => None,
         }
-        Self::parse(params.get(1)?)
     }
 
     /// The full `OSC 7501 ; pairs ST` sequence.
@@ -593,6 +602,17 @@ mod tests {
         );
         let bad: &[&[u8]] = &[b"9999", b"state=idle"];
         assert_eq!(ProgramStatus::from_osc_params(bad), None);
+    }
+
+    #[test]
+    fn detection_query_and_reply() {
+        assert!(ProgramStatus::is_query(&[b"7501", b"?"]));
+        assert!(!ProgramStatus::is_query(&[b"7501", b"state=working"]));
+        assert!(!ProgramStatus::is_query(&[b"0", b"?"]));
+        assert_eq!(
+            ProgramStatus::DETECTION_REPLY,
+            b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\"
+        );
     }
 
     #[test]
