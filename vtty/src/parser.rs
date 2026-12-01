@@ -185,6 +185,29 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     v
 }
 
+/// Whether the C1 byte at `i` continues a UTF-8 sequence rather than acting
+/// as a control: the lead is looked for in the same slice, and only a sequence
+/// carried in from an earlier chunk falls back to `owed`.
+const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
+    let mut back = 0_u8;
+    let mut j = i;
+    while j > 0 && back < 3 && matches!(bytes[j - 1], 0x80..=0xbf) {
+        j -= 1;
+        back += 1;
+    }
+    if j == 0 {
+        // The lead came in an earlier chunk.
+        return owed > 0;
+    }
+    let need = match bytes[j - 1] {
+        0xc2..=0xdf => 1,
+        0xe0..=0xef => 2,
+        0xf0..=0xf4 => 3,
+        _ => return false,
+    };
+    back < need
+}
+
 /// Continuation bytes still owed by the tail of a run just stored as OSC
 /// payload. Only the last three bytes matter: a continuation counts only when
 /// its lead byte is in the same run.
@@ -993,36 +1016,18 @@ impl Parser {
     /// OSC bulk run: append everything up to the next C0/C1 boundary in one copy.
     #[inline]
     fn advance_osc_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
-        // Finish a sequence whose lead byte is already stored: its
-        // continuation bytes are payload even in 0x80..=0x9f, where the scan
-        // below would otherwise stop at `ST`.
-        if self.osc_utf8 > 0 {
-            let run = &bytes[i..];
-            let owed = self.osc_utf8 as usize;
-            let n = run
-                .iter()
-                .take(owed)
-                .take_while(|b| matches!(**b, 0x80..=0xbf))
-                .count();
-            if n > 0 {
-                self.osc_utf8 -= n as u8;
-                // Flush first: a deferred payload still points into this
-                // slice, and the bytes before `i` belong to it.
-                if self.osc.buffer.is_deferred() {
-                    self.osc_flush(bytes, i);
-                }
-                self.osc_extend(&run[..n]);
-                return i + n;
-            }
-            self.osc_utf8 = 0;
-        }
         let run = &bytes[i..];
         let n = first_osc_boundary(run, self.simd_enabled());
         if n > 0 {
             if !self.osc.buffer.is_deferred() {
                 self.osc_extend(&run[..n]);
             }
-            self.osc_utf8 = pending_continuations(&run[..n]);
+            // Only a run that reaches the end of the input can carry a split
+            // sequence: a run stopped by a boundary byte ends on that byte,
+            // and a UTF-8 sequence cannot contain one.
+            if i + n == bytes.len() {
+                self.osc_utf8 = pending_continuations(&run[..n]);
+            }
             return i + n;
         }
         // Boundary byte: dispatch the common OSC terminator/separator bytes
@@ -1051,6 +1056,17 @@ impl Parser {
                 i + 1
             }
             _ => {
+                // A C1 byte continues a payload sequence when one is owed
+                // (0x9C is the second byte of U+2700..=U+27BF); otherwise the
+                // table decides, and 0x9C ends the string as `ST`.
+                if matches!(bytes[i], 0x80..=0x9f) && osc_continues(bytes, i, self.osc_utf8) {
+                    self.osc_utf8 = self.osc_utf8.saturating_sub(1);
+                    if self.osc.buffer.is_deferred() {
+                        self.osc_flush(bytes, i);
+                    }
+                    self.osc_extend(&[bytes[i]]);
+                    return i + 1;
+                }
                 if self.osc.buffer.is_deferred() {
                     self.osc_flush(bytes, i);
                 }
