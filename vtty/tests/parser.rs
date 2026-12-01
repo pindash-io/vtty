@@ -290,14 +290,20 @@ fn osc_single_call_payload_over_limit_is_discarded() {
 }
 
 #[test]
-fn osc_via_c1_consuming_trailing_partial_does_not_panic() {
-    // A raw-C1 OSC can consume past a UTF-8 partial; the later ground
-    // re-entry must not underflow `valid_end - i`.
+fn osc_payload_keeps_a_split_utf8_sequence() {
+    // A raw-C1 OSC followed by a 4-byte lead and two of its continuations: the
+    // bytes are payload, not a ground-state code point, so nothing is printed
+    // or executed and the payload keeps them.
     let mut p = Parser::new();
     let mut c = Collecting::default();
-    p.advance(&mut c, &[0x04, 0x9d, 0xff, 0xf1, 0x8a, 0x87]);
-    assert_eq!(c.executed, vec![0x04, 0x8a, 0x87]);
-    assert!(c.printed.is_empty());
+    p.advance(&mut c, &[0x04, 0x9d, 0xff, 0xf1, 0x8a, 0x87, 0x07]);
+    assert_eq!(c.executed, vec![0x04]);
+    assert!(
+        c.printed.is_empty(),
+        "a payload byte must not reach the screen"
+    );
+    assert_eq!(c.osc.len(), 1);
+    assert_eq!(c.osc[0][0], vec![0xff, 0xf1, 0x8a, 0x87]);
 }
 
 #[test]
@@ -625,4 +631,47 @@ fn event_to_bytes_dcs_hook_put_unhook() {
     out.clear();
     Event::DcsUnhook.write_bytes(&mut out);
     assert_eq!(out.as_ref(), b"\x1b\\");
+}
+
+#[test]
+fn osc_payload_with_more_continuations_than_the_lead_needs_does_not_underflow() {
+    // `d0` needs one continuation; the two after it oversatisfy it. The
+    // counter must saturate, not underflow (differential-simd found this).
+    let c = parse(b"\x1b]2;a\xd0\xa2\xb7b\x1b\\");
+    assert_eq!(c.osc.len(), 1);
+    assert_eq!(c.osc[0], vec![b"2".to_vec(), b"a\xd0\xa2\xb7b".to_vec()]);
+}
+
+#[test]
+fn osc_payload_keeps_a_0x9c_continuation_byte() {
+    // U+2733 is E2 9C B3. 0x9C is ST in an 8-bit stream, but inside a UTF-8
+    // sequence it is payload: ending the string there truncates every title,
+    // URI and clipboard entry carrying a code point from U+2700..=U+27BF.
+    let c = parse(b"\x1b]2;a\xe2\x9c\xb3b\x1b\\");
+    assert_eq!(c.osc.len(), 1);
+    assert_eq!(c.osc[0], vec![b"2".to_vec(), b"a\xe2\x9c\xb3b".to_vec()]);
+
+    // The sequence may be the third byte as well (U+121C, E1 88 9C).
+    let c = parse(b"\x1b]2;\xe1\x88\x9c\x1b\\");
+    assert_eq!(c.osc[0], vec![b"2".to_vec(), b"\xe1\x88\x9c".to_vec()]);
+}
+
+#[test]
+fn osc_payload_keeps_a_0x9c_continuation_across_chunks() {
+    // The lead byte arrives in one chunk, the continuation in the next.
+    let mut parser = Parser::new();
+    let mut c = Collecting::default();
+    parser.advance(&mut c, b"\x1b]2;a\xe2");
+    parser.advance(&mut c, b"\x9c\xb3b\x1b\\");
+    assert_eq!(c.osc.len(), 1);
+    assert_eq!(c.osc[0], vec![b"2".to_vec(), b"a\xe2\x9c\xb3b".to_vec()]);
+    assert!(c.printed.is_empty(), "the glyph must not reach the screen");
+}
+
+#[test]
+fn osc_standalone_0x9c_still_terminates() {
+    // Outside a sequence 0x9C is an 8-bit ST and still ends the string.
+    let c = parse(b"\x1b]2;x\x9cy");
+    assert_eq!(c.osc.len(), 1);
+    assert_eq!(c.osc[0], vec![b"2".to_vec(), b"x".to_vec()]);
 }
