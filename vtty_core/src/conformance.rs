@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! DEC conformance and identity: DECSCL, Device Attributes (DA1/DA2/DA3), and
-//! the `$`-family DCS reports (DECTSR / DECCTR / DECCIR / DECTABSR). EK-VT520-RM §5.
+//! DEC conformance and identity.
+//!
+//! DECSCL, Device Attributes (DA1/DA2/DA3), and the `$`-family DCS reports
+//! (DECTSR / DECCTR / DECCIR / DECTABSR). EK-VT520-RM §5.
 
 #[cfg(feature = "reply")]
 use core::fmt::Display;
@@ -27,8 +29,10 @@ const DECCIR_PREFIX: &str = "\x1bP1$u";
 #[cfg(feature = "reply")]
 const DECTABSR_PREFIX: &str = "\x1bP2$u";
 
-/// DECSCL conformance level: `Ps1` is the operating level, default
-/// [`ConformanceLevel::Vt500`] with 8-bit controls.
+/// DECSCL conformance level.
+///
+/// `Ps1` is the operating level, default [`ConformanceLevel::Vt500`] with
+/// 8-bit controls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ConformanceLevel {
@@ -52,7 +56,7 @@ impl ConformanceLevel {
         self as i32
     }
 
-    /// Parse a DECSCL `Ps1` parameter. Returns `None` for `0` (DECSCL no-op)
+    /// Parses a DECSCL `Ps1` parameter. Returns `None` for `0` (DECSCL no-op)
     /// or any value outside `61..=65`.
     #[inline]
     pub const fn from_param(p: i32) -> Option<Self> {
@@ -69,24 +73,29 @@ impl ConformanceLevel {
 
 #[cfg(feature = "reply")]
 impl crate::reply::Reply {
-    /// A DA1 answer (`CSI ? … c`): the service class (`65` VT500, `62` VT220, …),
-    /// then the extension codes (EK-VT520-RM §5-9).
+    /// A DA1 answer (`CSI ? … c`).
+    ///
+    /// The service class (`65` VT500, `62` VT220, …), then the extension
+    /// codes (EK-VT520-RM §5-9).
     #[must_use]
     pub fn da1(attrs: &[u32]) -> CompactString {
         join_wrapped("\x1b[?", attrs, ';', "c")
     }
 
-    /// Build a DA2 (Secondary Device Attributes) answer:
+    /// Builds a DA2 (Secondary Device Attributes) answer.
+    ///
     /// `CSI > {id};{firmware};{keyboard} c` (EK-VT520-RM §5-11). `id` is the
     /// terminal identification code (`64` = VT520, `65` = color VT525),
-    /// `firmware` the version (`10` = V1.0, `20` = V2.0), and `keyboard`
-    /// `0` (STD) or `1` (PC).
+    /// `firmware` the version (`10` = V1.0, `20` = V2.0), and `keyboard` `0`
+    /// (STD) or `1` (PC).
     #[must_use]
     pub fn da2(id: u32, firmware: u32, keyboard: u32) -> CompactString {
         format_compact!("\x1b[>{id};{firmware};{keyboard}c")
     }
 
-    /// Build a DA3 answer (`DCS ! | {hex} ST`): the unit ID as hex pairs.
+    /// Builds a DA3 answer (`DCS ! | {hex} ST`).
+    ///
+    /// The unit ID as hex pairs.
     #[must_use]
     pub fn da3(unit_id: &[u8]) -> CompactString {
         dcs_string("\x1bP!|", &const_hex::encode(unit_id))
@@ -100,15 +109,18 @@ impl crate::reply::Reply {
         dcs_string(DECTSR_PREFIX, device_attrs)
     }
 
-    /// Build an XTVERSION answer: `DCS > | {name} {version} ST` (the
-    /// `CSI > q` version query, xterm-style).
+    /// Builds an XTVERSION answer.
+    ///
+    /// `DCS > | {name} {version} ST` (the `CSI > q` version query,
+    /// xterm-style).
     #[must_use]
     pub fn xtversion(name: &str, version: &str) -> CompactString {
         format_compact!("\x1bP>|{name} {version}\x1b\\")
     }
 
-    /// A DECCTR answer (`DCS 2 $ s … ST`): `(color, r, g, b)` entries with 8-bit
-    /// RGB scaled to DEC's 0-100 range.
+    /// A DECCTR answer (`DCS 2 $ s … ST`).
+    ///
+    /// `(color, r, g, b)` entries with 8-bit RGB scaled to DEC's 0-100 range.
     #[must_use]
     pub fn decctr(entries: &[(u8, u8, u8, u8)]) -> CompactString {
         let mut buf = CompactString::default();
@@ -129,15 +141,18 @@ impl crate::reply::Reply {
         buf
     }
 
-    /// A DECCIR answer (`DCS 1 $ u … ST`): the cursor position, attributes, origin
-    /// mode and active G-sets, built by the screen (EK-VT520-RM §5-30).
+    /// A DECCIR answer (`DCS 1 $ u … ST`).
+    ///
+    /// The cursor position, attributes, origin mode and active G-sets, built
+    /// by the screen (EK-VT520-RM §5-30).
     #[inline]
     #[must_use]
     pub fn deccir(payload: &str) -> CompactString {
         dcs_string(DECCIR_PREFIX, payload)
     }
 
-    /// Build a DECTABSR (Tab Stop Report) answer:
+    /// Builds a DECTABSR (Tab Stop Report) answer.
+    ///
     /// `DCS 2 $ u {col/col/…} ST`, one decimal column number per tab stop.
     #[must_use]
     pub fn dectabsr(cols: &[u32]) -> CompactString {
@@ -145,7 +160,7 @@ impl crate::reply::Reply {
     }
 }
 
-/// Build `{prefix}{payload} ST` (a DCS/OSC string).
+/// Builds `{prefix}{payload} ST` (a DCS/OSC string).
 #[cfg(feature = "reply")]
 fn dcs_string(prefix: &str, payload: &str) -> CompactString {
     let mut buf = CompactString::default();
@@ -155,7 +170,7 @@ fn dcs_string(prefix: &str, payload: &str) -> CompactString {
     buf
 }
 
-/// Build `{prefix}{items joined by sep}{suffix}` in a fresh buffer.
+/// Builds `{prefix}{items joined by sep}{suffix}` in a fresh buffer.
 #[cfg(feature = "reply")]
 fn join_wrapped<T: Display>(prefix: &str, items: &[T], sep: char, suffix: &str) -> CompactString {
     let mut buf = CompactString::default();

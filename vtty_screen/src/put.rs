@@ -23,7 +23,7 @@ impl Screen {
         }
     }
 
-    /// Write one glyph, handling double-width cells and autowrap.
+    /// Writes one glyph, handling double-width cells and autowrap.
     pub(crate) fn put_char(&mut self, c: char) {
         let width = cell_width(c).unwrap_or(1) as u32;
         if width == 0 {
@@ -33,9 +33,10 @@ impl Screen {
         self.put_base(c, width);
     }
 
-    /// Write a printable-ASCII run as width-1 cells: `print_bytes` only sees
-    /// `0x20..=0x7e`, so the width lookup is dead work. This is the bulk text
-    /// hot path.
+    /// Writes a printable-ASCII run as width-1 cells.
+    ///
+    /// `print_bytes` only sees `0x20..=0x7e`, so the width lookup is dead
+    /// work. This is the bulk text hot path.
     pub(crate) fn put_ascii(&mut self, s: &[u8]) {
         // Insert mode writes one cell at a time so each glyph shifts the row
         // right; the bulk path below is the non-insert fast path.
@@ -84,7 +85,7 @@ impl Screen {
         self.active.cursor.col = col;
     }
 
-    /// Write a base glyph (width 1 or 2) at the cursor, handling autowrap.
+    /// Writes a base glyph (width 1 or 2) at the cursor, handling autowrap.
     pub(crate) fn put_base(&mut self, c: char, mut width: u32) {
         // A wide glyph needs two cells; on a one-column grid clamp to the width
         // so the continuation write stays in bounds.
@@ -153,7 +154,7 @@ impl Screen {
         self.active.cells[start..start + cols].copy_within(col..cols - shift, col + shift);
     }
 
-    /// Write a grapheme cluster as one cell (base plus trailing marks), so a ZWJ
+    /// Writes a grapheme cluster as one cell (base plus trailing marks), so a ZWJ
     /// family occupies one cell.
     pub(crate) fn put_cluster(&mut self, cluster: &str) {
         let mut chars = cluster.chars();

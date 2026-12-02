@@ -11,8 +11,10 @@ use crate::error::{DecodeError, EncodeError};
 use crate::io::{SliceReader, VecWriter};
 use crate::traits::{Decode, Encode};
 
-/// A streaming, push-based decoder: feed bytes incrementally and receive the
-/// value once its complete encoding has arrived.
+/// A streaming, push-based decoder.
+///
+/// Feed bytes incrementally and receive the value once its complete encoding
+/// has arrived.
 ///
 /// Unlike [`Decode::decode`], which needs the whole buffer up front, this
 /// retains partial input across calls. Each feed re-decodes the buffered

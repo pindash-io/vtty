@@ -1,7 +1,7 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Parser end-to-end tests (ported from the old `vt` crate's parser suite).
+//! Parser end-to-end tests, ported from the old `vt` crate's suite.
 
 use vtty::{Event, Parser, Perform};
 
@@ -89,8 +89,8 @@ fn simd_and_scalar_paths_agree() {
     assert_eq!(a.esc, b.esc);
 }
 
-/// Sink that records `print_codepoints` batches and lone `print` calls
-/// separately, so the bulk non-ASCII path can be asserted.
+/// Records `print_codepoints` batches apart from lone `print` calls, so the
+/// bulk non-ASCII path can be asserted.
 #[cfg(feature = "simd")]
 #[derive(Default)]
 struct CodepointBatches {
@@ -690,5 +690,32 @@ fn text_after_an_osc_terminator_prints() {
         assert_eq!(c.osc.len(), 1, "{terminator}: one dispatch");
         assert_eq!(c.osc[0], vec![b"2".to_vec(), b"x".to_vec()], "{terminator}");
         assert_eq!(c.printed, "y", "{terminator}: the text after it prints");
+    }
+}
+
+#[test]
+fn osc8_uri_with_multibyte_survives_any_split() {
+    // An OSC 8 hyperlink URI carrying 3- and 4-byte characters, split at
+    // every byte boundary. The payload must arrive byte-for-byte.
+    let uri = "https://星.com/\u{2500}\u{03c0}\u{1f680}";
+    let mut input = b"\x1b]8;;".to_vec();
+    input.extend_from_slice(uri.as_bytes());
+    input.extend_from_slice(b"\x1b\\");
+    for split in 0..=input.len() {
+        let mut parser = Parser::new();
+        let mut c = Collecting::default();
+        parser.advance(&mut c, &input[..split]);
+        parser.advance(&mut c, &input[split..]);
+        assert_eq!(
+            c.osc.len(),
+            1,
+            "split {split}: one dispatch, got {:?}",
+            c.osc
+        );
+        assert_eq!(
+            c.osc[0],
+            vec![b"8".to_vec(), b"".to_vec(), uri.as_bytes().to_vec()],
+            "split {split}"
+        );
     }
 }

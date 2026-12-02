@@ -33,7 +33,9 @@ enum Tag {
     DcsPut = 6,
     DcsUnhook = 7,
     Osc = 8,
-    /// Fallback for an unknown tag byte: never encoded, decodes as an error.
+    /// Fallback for an unknown tag byte.
+    ///
+    /// Never encoded, decodes as an error.
     None = 255,
 }
 

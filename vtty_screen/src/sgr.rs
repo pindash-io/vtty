@@ -63,7 +63,9 @@ impl Screen {
         self.apply_modes(params, false);
     }
 
-    /// Apply DEC private modes: set (`set = true`) or reset (`false`).
+    /// Applies DEC private modes.
+    ///
+    /// Set (`set = true`) or reset (`false`).
     pub(crate) fn apply_modes(&mut self, params: &[i32], set: bool) {
         for &p in params {
             match p {
@@ -90,8 +92,9 @@ impl Screen {
         }
     }
 
-    /// Apply ANSI modes (`CSI h` / `CSI l`, no `?`): currently IRM insert
-    /// mode (4) only.
+    /// Applies ANSI modes (`CSI h` / `CSI l`, no `?`).
+    ///
+    /// Currently IRM insert mode (4) only.
     pub(crate) fn apply_ansi_modes(&mut self, params: &[i32], set: bool) {
         for &p in params {
             if p == 4 {
@@ -100,14 +103,15 @@ impl Screen {
         }
     }
 
-    /// DECSCA (`CSI Ps " q`): `1` marks cells protected, `0`/`2` leave them
-    /// erasable.
+    /// DECSCA (`CSI Ps " q`).
+    ///
+    /// `1` marks cells protected, `0`/`2` leave them erasable.
     pub(crate) fn decsca(&mut self, params: &[i32]) {
         self.active.protect = params.first().copied().unwrap_or(0) == 1;
     }
 }
 
-/// Parse an SGR list into `(sgr, fg, bg)`, appending truecolor specs to `rgb`
+/// Parses an SGR list into `(sgr, fg, bg)`, appending truecolor specs to `rgb`
 /// so one sequence can apply to one cell or many.
 pub(crate) fn apply_sgr_to(
     params: &[i32],

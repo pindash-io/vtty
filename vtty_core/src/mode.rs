@@ -1,12 +1,14 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Terminal mode flags: ANSI `CSI Ps h/l` (SM/RM) and DEC private `CSI ? Pm
-//! h/l` (DECSET/DECRST), plus `CSI ? Ps $ p` (DECRQM). Private-mode numbers
-//! follow the [DECronomicon table] and [xterm's ctlseqs].
+//! Terminal mode flags.
 //!
-//! [DECronomicon table]: https://vt100.net/emu/dec_private_modes.html
-//! [xterm's ctlseqs]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html
+//! ANSI `CSI Ps h/l` (SM/RM) and DEC private `CSI ? Pm h/l` (DECSET/DECRST),
+//! plus `CSI ? Ps $ p` (DECRQM). Private-mode numbers follow the
+//! [DECronomicon mode table] and the [xterm control sequences].
+//!
+//! [DECronomicon mode table]: https://vt100.net/emu/dec_private_modes.html
+//! [xterm control sequences]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html
 
 /// Define the DEC private-mode mapping from `Flag => number` pairs, together
 /// with both lookups.
@@ -86,34 +88,57 @@ bitflags::bitflags! {
         const UTF8_MOUSE = 1 << 19;
         /// DEC 1006 (`CSI ?1006`) SGR mouse.
         const MOUSE_SGR = 1 << 12;
-        /// DEC 1007: alternate scroll, the wheel sends arrows.
+        /// DEC 1007.
+        ///
+        /// Alternate scroll, the wheel sends arrows.
         const ALTERNATE_SCROLL = 1 << 20;
-        /// DEC 1015: urxvt mouse protocol. Tracked for DECRQM fidelity;
-        /// never emitted (SGR 1006 takes precedence when both are set).
+        /// DEC 1015.
+        ///
+        /// Urxvt mouse protocol. Tracked for DECRQM fidelity; never emitted
+        /// (SGR 1006 takes precedence when both are set).
         const MOUSE_URXVT = 1 << 28;
-        /// DEC 1016: SGR-pixel mouse, pixel coordinates.
+        /// DEC 1016.
+        ///
+        /// SGR-pixel mouse, pixel coordinates.
         const MOUSE_PIXEL = 1 << 26;
-        /// DEC 1045 (`CSI ?1045 h/l`): reverse wrap-around that crosses
-        /// non-wrapped rows and wraps at the region's top edge.
+        /// DEC 1045 (`CSI ?1045 h/l`).
+        ///
+        /// Reverse wrap-around that crosses non-wrapped rows and wraps at the
+        /// region's top edge.
         const REVERSE_WRAP_EXTENDED = 1 << 30;
-        /// DEC 1046: alternate screen, save/restore cursor.
+        /// DEC 1046.
+        ///
+        /// Alternate screen, save/restore cursor.
         const VI = 1 << 21;
-        /// DEC 1047: alternate screen that clears on entry but does not
-        /// save/restore the cursor (unlike 1049).
+        /// DEC 1047.
+        ///
+        /// Alternate screen that clears on entry but does not save/restore
+        /// the cursor (unlike 1049).
         const ALT_SCREEN_1047 = 1 << 31;
-        /// DEC 1049: alternate screen that clears on entry and saves/
-        /// restores the main-screen cursor (1047 + 1048).
+        /// DEC 1049.
+        ///
+        /// Alternate screen that clears on entry and saves/ restores the
+        /// main-screen cursor (1047 + 1048).
         const ALT_SCREEN_1049 = 1 << 15;
-        /// XTPUSHKEYS (`CSI ?2004 h/l`): bracketed paste.
+        /// XTPUSHKEYS (`CSI ?2004 h/l`).
+        ///
+        /// Bracketed paste.
         const BRACKETED_PASTE = 1 << 5;
-        /// DEC 2026: synchronized output.
+        /// DEC 2026.
+        ///
+        /// Synchronized output.
         const SYNC_OUTPUT = 1 << 16;
-        /// DEC 2027: Unicode core mode, grapheme-cluster width.
+        /// DEC 2027.
+        ///
+        /// Unicode core mode, grapheme-cluster width.
         const UNICODE_CORE = 1 << 25;
-        /// XTCOLORMOD (`CSI ?2031 h/l`): report color-scheme changes.
+        /// XTCOLORMOD (`CSI ?2031 h/l`).
+        ///
+        /// Report color-scheme changes.
         const COLOR_SCHEME_UPDATES = 1 << 17;
-        /// DEC 2048: in-band resize, reported as `CSI 48;… t` instead of
-        /// SIGWINCH.
+        /// DEC 2048.
+        ///
+        /// In-band resize, reported as `CSI 48;… t` instead of SIGWINCH.
         const IN_BAND_RESIZE = 1 << 29;
     }
 }
@@ -166,7 +191,7 @@ impl TermFlags {
         .union(Self::MOUSE_URXVT)
         .union(Self::UTF8_MOUSE);
 
-    /// Map an ANSI or DEC private mode number to its flag; `private` selects
+    /// Maps an ANSI or DEC private mode number to its flag; `private` selects
     /// the table (ANSI covers IRM 4 and LNM 20).
     #[inline]
     pub const fn from_mode_code(code: i32, private: bool) -> Self {
@@ -196,7 +221,7 @@ impl TermFlags {
         })
     }
 
-    /// Look up a mode by code regardless of the ANSI/DEC split
+    /// Looks up a mode by code regardless of the ANSI/DEC split
     /// (DECRQM/XTSAVE/XTRESTORE).
     #[inline]
     pub const fn from_any_mode_code(code: i32) -> Self {

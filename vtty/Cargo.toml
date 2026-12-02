@@ -25,8 +25,6 @@ status = ["dep:vtty_status"]
 simd = ["dep:fearless_simd", "fearless_simd/std", "dep:simdutf8"]
 # SIMD UTF-8→UTF-32 transcode (compile-time lookup tables). Implies `simd`.
 simd-transcode = ["simd"]
-# More aggressive inline annotations on the parser hot path. Default-on; opt
-# out for smaller code at some throughput cost.
 
 [dependencies]
 vtty_core = { workspace = true, default-features = false }

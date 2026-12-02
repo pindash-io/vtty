@@ -8,9 +8,9 @@
 //! - FULLY-QUALIFIED entries collapse to `[2, 0, 0, ...]`.
 //! - MINIMALLY-QUALIFIED entries (a ZWJ sequence missing a VS16) collapse to
 //!   `[2, 0, 0, ...]`, since the ZWJ family is still one 2-cell grapheme.
-//! - UNQUALIFIED multi-codepoint entries (a ZWJ family whose base is
+//! - UNQUALIFIED multi-code-point entries (a ZWJ family whose base is
 //!   text-default) collapse to `[2, 0, 0, ...]`: the joiner still merges.
-//! - UNQUALIFIED single-codepoint entries are `[1]` (or `[2]` for wide CJK).
+//! - UNQUALIFIED single-code-point entries are `[1]` (or `[2]` for wide CJK).
 //! - COMPONENT entries (hair components) are `[2]`.
 //!
 //! Run:
@@ -39,7 +39,7 @@ fn main() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        // Format: <codepoints> ; <qualification> # <emoji> <ver> <name>
+        // Format: <code points> ; <qualification> # <emoji> <ver> <name>
         let Some((cps, rest)) = line.split_once(';') else {
             continue;
         };

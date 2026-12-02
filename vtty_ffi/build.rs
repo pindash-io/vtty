@@ -1,7 +1,7 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Emit a `VERSION` const packed from the package version, so the FFI ABI
+//! Emits a `VERSION` const packed from the package version, so the FFI ABI
 //! version is a compile-time constant synced with `Cargo.toml`.
 
 use std::env;

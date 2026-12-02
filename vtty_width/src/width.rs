@@ -12,15 +12,17 @@ use crate::properties::{
     Gcb, Properties, category_from, cell_width_from, cjk_fast_width, is_printable_ascii,
 };
 
-/// A char source for the width state machine: UTF-8 bytes (decoded on the
-/// fly) or raw codepoints (indexed directly).
+/// A char source for the width state machine.
+///
+/// UTF-8 bytes (decoded on the fly) or raw code points (indexed directly).
 trait Source {
-    /// Total length in source units (bytes or codepoints).
+    /// Total length in source units (bytes or code points).
     fn len(&self) -> usize;
-    /// Decode the char at `pos`, returning `(char, unit_count)`: `1` for a
-    /// codepoint, `1..=4` for a UTF-8 byte sequence.
+    /// Decode the char at `pos`, returning `(char, unit_count)`.
+    ///
+    /// `1` for a code point, `1..=4` for a UTF-8 byte sequence.
     fn char_at(&self, pos: usize) -> Option<(char, usize)>;
-    /// Count of leading printable-ASCII non-keycap chars from `pos`.
+    /// Counts of leading printable-ASCII non-keycap chars from `pos`.
     fn ascii_run(&self, pos: usize) -> usize;
 }
 
@@ -65,15 +67,16 @@ impl Source for Codepoints<'_> {
     }
 }
 
-/// The streaming width model: the single source of truth for
-/// [`cell_widths`], [`cell_width_sum`] and [`cell_col_byte_widths`].
+/// Streaming width model.
 ///
-/// Yields one cell width per `char`, in char order. A multi-char emoji
-/// sequence yields its lead's width (1 or 2) once, then `0` for each
-/// continuation. The printable-ASCII fast path yields `1` per byte without
-/// touching the property table.
+/// One cell width per `char`.
+///
+/// The single source of truth for [`cell_widths`], [`cell_width_sum`] and
+/// [`cell_col_byte_widths`]. A multi-char emoji sequence yields its lead's
+/// width (1 or 2) once, then `0` per continuation. The printable-ASCII fast
+/// path yields `1` per byte without touching the property table.
 struct Widths<S> {
-    /// The char source (UTF-8 bytes or raw codepoints).
+    /// The char source (UTF-8 bytes or raw code points).
     src: S,
     /// Source-unit offset of the next unread char.
     pos: usize,
@@ -81,8 +84,10 @@ struct Widths<S> {
     ascii: usize,
     /// A base glyph precedes the current position (lone-mark attach rule).
     has_base: bool,
-    /// Hangul continuation bitmask: bit 0 = V may follow (after L/LV/V),
-    /// bit 1 = T may follow (after LV/V/LVT/T), per UAX #29 GB6/GB7/GB8.
+    /// Hangul continuation bitmask.
+    ///
+    /// Bit 0 = V may follow (after L/LV/V), bit 1 = T may follow (after
+    /// LV/V/LVT/T), per UAX #29 GB6/GB7/GB8.
     hangul: u8,
     /// The last width>0 base was a space (a space is not a visible base).
     space_base: bool,
@@ -112,7 +117,7 @@ impl<S: Source> Widths<S> {
         }
     }
 
-    /// Decode the next char and advance `pos` past it. Only reached for
+    /// Decodes the next char and advances `pos` past it. Only reached for
     /// non-ASCII or control chars; printable-ASCII runs take the fast path.
     #[inline]
     fn next_char(&mut self) -> Option<char> {
@@ -121,17 +126,19 @@ impl<S: Source> Widths<S> {
         Some(c)
     }
 
-    /// Decode the next char without advancing `pos`: the standalone-emoji
-    /// lookahead.
+    /// Decode the next char without advancing `pos`.
+    ///
+    /// The standalone-emoji lookahead.
     #[inline]
     fn peek_char(&self) -> Option<char> {
         self.src.char_at(self.pos).map(|(c, _)| c)
     }
 
-    /// Fill `out` with the remaining widths. Printable-ASCII runs are
-    /// bulk-filled with `1` (a `resize`/memset) instead of one `next()` +
-    /// `push` per byte; standalone-base runs (plain non-ASCII + standalone
-    /// emoji) are bulk-filled too. Only sequence chars go through
+    /// Fills `out` with the remaining widths.
+    ///
+    /// Printable-ASCII runs are bulk-filled with `1` (one `resize`) instead of
+    /// a `next()` + `push` per byte, and so are standalone-base runs (plain
+    /// non-ASCII plus standalone emoji). Only sequence chars go through
     /// [`Iterator::next`].
     pub(crate) fn fill(&mut self, out: &mut Vec<usize>) {
         loop {
@@ -207,7 +214,7 @@ impl<S: Source> Widths<S> {
         true
     }
 
-    /// Emit a standalone width-1/2 base, buffering it behind a pending run when
+    /// Emits a standalone width-1/2 base, buffering it behind a pending run when
     /// there is one. `None` means "buffered, keep looping".
     #[inline]
     fn emit_base(&mut self, w: usize) -> Option<usize> {
@@ -369,9 +376,9 @@ impl<S: Source> Iterator for Widths<S> {
     }
 }
 
-/// Whether a printable-ASCII char is a plain base, not a keycap base (`#`,
-/// `*`, `0..=9`), which can start a keycap sequence and so must go through
-/// the DFA.
+/// Whether a printable-ASCII char is a plain base rather than a keycap base
+/// (`#`, `*`, `0..=9`), which starts a keycap sequence and must go through the
+/// DFA.
 #[inline]
 const fn is_plain_ascii(cp: u32) -> bool {
     matches!(cp, 0x20..=0x7e) && !matches!(cp, 0x30..=0x39 | 0x23 | 0x2A)
@@ -420,7 +427,7 @@ fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
 }
 
 /// Per-char display cell widths, with emoji sequences merged by the UTS #51
-/// DFA ([`crate::EmojiDFA`]): the single source of truth
+/// DFA ([`crate::EmojiDFA`]). The single source of truth
 /// (keycap, modifier, RI flag, ZWJ, tag, VS16/VS15):
 ///
 /// - A lone char keeps its own width (`©` = 1, `👍` = 2); a lone width-0 mark
@@ -445,7 +452,7 @@ pub fn cell_widths(text: &str) -> Vec<usize> {
     widths
 }
 
-/// [`cell_widths`] from already-decoded codepoints: the no-re-decode path
+/// [`cell_widths`] from already-decoded code points: the no-re-decode path
 /// for callers that hold `u32` code points (the SIMD-transcoded parser path).
 #[must_use]
 pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
@@ -454,8 +461,9 @@ pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
     widths
 }
 
-/// The single-lookup print handoff: `(cell_width(c), standalone)` from one
-/// [`Properties`] lookup.
+/// The single-lookup print handoff.
+///
+/// `(cell_width(c), standalone)` from one [`Properties`] lookup.
 #[must_use]
 #[inline]
 pub fn width_and_standalone(c: char, next: Option<u32>) -> (Option<usize>, bool) {
@@ -483,7 +491,7 @@ pub fn width_and_standalone(c: char, next: Option<u32>) -> (Option<usize>, bool)
 }
 
 /// [`width_and_standalone`] for an already-looked-up [`Properties`]; `next`
-/// carries the lookahead codepoint + its properties.
+/// carries the lookahead code point + its properties.
 #[must_use]
 #[inline]
 pub fn width_and_standalone_with(
@@ -522,7 +530,9 @@ pub fn cell_width_sum(text: &str) -> usize {
     Widths::new(Bytes(text.as_bytes())).sum()
 }
 
-/// Snap a glyph advance to the cell grid: `>1.5` cells = 2, `>0` = 1, else 0.
+/// Snap a glyph advance to the cell grid.
+///
+/// `>1.5` cells = 2, `>0` = 1, else 0.
 #[inline]
 pub const fn cell_advance(advance: f32, cell_w: f32) -> f32 {
     if advance > cell_w * 1.5 {

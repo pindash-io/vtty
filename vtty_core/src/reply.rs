@@ -1,11 +1,13 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Query/response reply formatting (DECRQSS / DECRQM / XTGETTCAP and the
-//! `$`-family DCS reports). See the [DECronomicon CSI/DCS tables] and
-//! EK-VT520-RM §5.
+//! Query and reply formatting.
 //!
-//! [DECronomicon CSI/DCS tables]: https://vt100.net/emu/ctrlseq_dec.html
+//! DECRQSS, DECRQM, XTGETTCAP and the `$`-family DCS reports.
+//!
+//! See the `DECronomicon` [CSI/DCS tables] and EK-VT520-RM §5.
+//!
+//! [CSI/DCS tables]: https://vt100.net/emu/ctrlseq_dec.html
 
 use alloc::string::ToString;
 use core::fmt::Write as _;
@@ -37,7 +39,7 @@ const DECRQSS_ERR: &str = "\x1bP0$r";
 /// a burst of replies by concatenating them in dispatch order. The report
 /// formats follow the DEC manuals (DECRQSS/DECRQM/XTGETTCAP).
 ///
-/// # Example
+/// # Examples
 ///
 /// ```
 /// use vtty_core::Reply;
@@ -55,7 +57,9 @@ const DECRQSS_ERR: &str = "\x1bP0$r";
 pub struct Reply;
 
 impl Reply {
-    /// Build a DECRQSS answer: `DCS {valid} $ r {value} ST`.
+    /// Builds a DECRQSS answer.
+    ///
+    /// `DCS {valid} $ r {value} ST`.
     #[must_use]
     pub fn decrqss(valid: bool, value: &str) -> CompactString {
         format_compact!(
@@ -64,36 +68,42 @@ impl Reply {
         )
     }
 
-    /// Build an XTGETTCAP answer: `DCS 1 + r {hex key}={hex value} ST`.
+    /// Builds an XTGETTCAP answer.
+    ///
+    /// `DCS 1 + r {hex key}={hex value} ST`.
     #[inline]
     #[must_use]
     pub fn xtgettcap_reply(key: &[u8], value: &[u8]) -> CompactString {
         xtgettcap_build(true, key, Some(value))
     }
 
-    /// Build an XTGETTCAP boolean answer: `DCS 1 + r {hex key} ST` (no
-    /// `=value`, per xterm, where a bare name means "supported").
+    /// Builds an XTGETTCAP boolean answer.
+    ///
+    /// `DCS 1 + r {hex key} ST` (no `=value`, per xterm, where a bare name
+    /// means "supported").
     #[inline]
     #[must_use]
     pub fn xtgettcap_reply_bool(key: &[u8]) -> CompactString {
         xtgettcap_build(true, key, None)
     }
 
-    /// Build an XTGETTCAP failure: `DCS 0 + r {hex msg} ST`.
+    /// Builds an XTGETTCAP failure.
+    ///
+    /// `DCS 0 + r {hex msg} ST`.
     #[inline]
     #[must_use]
     pub fn xtgettcap_error(msg: &[u8]) -> CompactString {
         xtgettcap_build(false, msg, None)
     }
 
-    /// Build an XTGETTCAP answer with a decimal integer value.
+    /// Builds an XTGETTCAP answer with a decimal integer value.
     #[inline]
     #[must_use]
     pub fn xtgettcap_num(key: &[u8], n: usize) -> CompactString {
         xtgettcap_num_build(key, n)
     }
 
-    /// Build an SGR reply (`m…`) from a pen's palette ids + style flags.
+    /// Builds an SGR reply (`m…`) from a pen's palette ids + style flags.
     #[must_use]
     pub fn sgr(fg: ColorId, bg: ColorId, flags: SgrFlags, palette: &[u32]) -> CompactString {
         let mut buf = CompactString::default();
@@ -114,14 +124,14 @@ impl Reply {
         buf
     }
 
-    /// Build an OSC color reply (`ESC]CODE;rgb:… ESC\`) from `0xRRGGBBAA`.
+    /// Builds an OSC color reply (`ESC]CODE;rgb:… ESC\`) from `0xRRGGBBAA`.
     #[inline]
     #[must_use]
     pub fn osc_color(code: u16, rgb: u32) -> CompactString {
         crate::color::format_osc_color_reply(code, rgb)
     }
 
-    /// Build an `OSC 4` palette-entry reply
+    /// Builds an `OSC 4` palette-entry reply
     /// `ESC]4;N;rgb:RRRR/GGGG/BBBB ESC\`.
     #[inline]
     #[must_use]
@@ -129,7 +139,7 @@ impl Reply {
         crate::color::format_osc_palette_reply(index, rgb)
     }
 
-    /// Build the fixed `OSC 11` background reply `ESC]11;rgb:… ESC\`.
+    /// Builds the fixed `OSC 11` background reply `ESC]11;rgb:… ESC\`.
     #[inline]
     #[must_use]
     pub fn osc_background(c: [f32; 4]) -> CompactString {
@@ -138,7 +148,7 @@ impl Reply {
         CompactString::from_utf8(crate::color::format_osc_background(c)).unwrap_or_default()
     }
 
-    /// Build a DECRQM answer; `state` is ECMA-48's 0/1/2 and `private` adds
+    /// Builds a DECRQM answer; `state` is ECMA-48's 0/1/2 and `private` adds
     /// the `?`.
     #[must_use]
     pub fn decrqm(param: i32, private: bool, state: u8) -> CompactString {
@@ -169,7 +179,7 @@ pub(crate) fn xtgettcap_num_append(buf: &mut CompactString, key: &[u8], n: usize
     xtgettcap(buf, true, key, Some(n.to_string().as_bytes()));
 }
 
-/// Build an XTGETTCAP answer in a fresh buffer.
+/// Builds an XTGETTCAP answer in a fresh buffer.
 #[inline]
 fn xtgettcap_build(ok: bool, key: &[u8], value: Option<&[u8]>) -> CompactString {
     let mut buf = CompactString::default();
@@ -177,7 +187,7 @@ fn xtgettcap_build(ok: bool, key: &[u8], value: Option<&[u8]>) -> CompactString 
     buf
 }
 
-/// Build an XTGETTCAP decimal-integer answer in a fresh buffer.
+/// Builds an XTGETTCAP decimal-integer answer in a fresh buffer.
 #[inline]
 fn xtgettcap_num_build(key: &[u8], n: usize) -> CompactString {
     let mut buf = CompactString::default();

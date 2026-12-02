@@ -1,7 +1,9 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Program Status Protocol (`OSC 7501`): parse and encode.
+//! Program Status Protocol (`OSC 7501`).
+//!
+//! Parse and encode.
 //!
 //! A program reports its state (idle, working, done, blocked, error) to
 //! the terminal, or clears a previously reported status:
@@ -20,9 +22,7 @@
 //! [`ProgramStatus`] parses the body into a typed record;
 //! [`ProgramStatus::write_osc`] encodes one back into the full escape sequence.
 //!
-//! Reference: [Program Status Protocol].
-//!
-//! [Program Status Protocol]: https://www.superlogical.com/rex/docs/build/program-status
+//! See <https://www.superlogical.com/rex/docs/build/program-status>.
 
 use alloc::vec::Vec;
 
@@ -37,12 +37,16 @@ const MAX_SEQUENCE: usize = 4096;
 /// Key limit, bytes.
 const MAX_KEY: usize = 16;
 
-/// Message limits: base64 on the wire, then decoded.
+/// Message limits.
+///
+/// Base64 on the wire, then decoded.
 const MAX_MSG_ENCODED: usize = 2732;
 
 const MAX_MSG_DECODED: usize = 2048;
 
-/// Title limits: base64 on the wire, then decoded.
+/// Title limits.
+///
+/// Base64 on the wire, then decoded.
 const MAX_TITLE_ENCODED: usize = 256;
 
 const MAX_TITLE_DECODED: usize = 192;
@@ -50,7 +54,9 @@ const MAX_TITLE_DECODED: usize = 192;
 /// App name limit, bytes.
 const MAX_APP: usize = 32;
 
-/// Id limits: total, per segment, and depth.
+/// Id limits.
+///
+/// Total, per segment, and depth.
 const MAX_ID: usize = 128;
 
 const MAX_ID_SEGMENT: usize = 32;
@@ -181,13 +187,17 @@ pub struct ProgramStatus {
 }
 
 impl ProgramStatus {
-    /// Feature-detection query: `ESC ] 7501 ; ? ESC \`, where `?` asks the
-    /// terminal whether it supports the protocol.
+    /// Feature-detection query.
+    ///
+    /// `ESC ] 7501 ; ? ESC \`, where `?` asks the terminal whether it
+    /// supports the protocol.
     pub const QUERY: &[u8] = b"\x1b]7501;?\x1b\\";
 
-    /// Feature-detection reply: `ESC ] 7501 ; ? : states=… : kinds=… ESC \`.
-    /// vtty supports exactly the five states and three kinds the protocol
-    /// defines, so the reply lists them.
+    /// Feature-detection reply.
+    ///
+    /// `ESC ] 7501 ; ? : states=… : kinds=… ESC \`. vtty supports exactly the
+    /// five states and three kinds the protocol defines, so the reply lists
+    /// them.
     pub const DETECTION_REPLY: &[u8] =
         b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
 
@@ -199,9 +209,10 @@ impl ProgramStatus {
 
     /// Parses an `OSC 7501` report body (the `key=value` pairs).
     ///
-    /// Returns `None` when invalid: missing/invalid `state`, malformed `id`,
-    /// a limit exceeded, bad base64, or control chars in a decoded
-    /// `msg`/`title`.
+    /// Returns `None` when invalid.
+    ///
+    /// Missing/invalid `state`, malformed `id`, a limit exceeded, bad base64,
+    /// or control chars in a decoded `msg`/`title`.
     #[must_use]
     pub fn parse(payload: &[u8]) -> Option<Self> {
         if payload.len() > MAX_SEQUENCE {
@@ -295,8 +306,9 @@ impl ProgramStatus {
     }
 }
 
-/// Whether `c` is a control character: C0 (`U+0000..=U+001F`), DEL (`U+007F`),
-/// or C1 (`U+0080..=U+009F`).
+/// Whether `c` is a control character.
+///
+/// C0 (`U+0000..=U+001F`), DEL (`U+007F`), or C1 (`U+0080..=U+009F`).
 const fn is_control_char(c: char) -> bool {
     matches!(c as u32, 0x00..=0x1f | 0x7f..=0x9f)
 }
@@ -306,13 +318,14 @@ const fn is_ident_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-')
 }
 
-/// A byte allowed in a `value` (`[A-Za-z0-9_.,+/=-]`): the ident set plus
-/// `,`/`/`/`=`.
+/// A byte allowed in a `value` (`[A-Za-z0-9_.,+/=-]`).
+///
+/// The ident set plus `,`/`/`/`=`.
 const fn is_value_byte(b: u8) -> bool {
     is_ident_byte(b) || matches!(b, b',' | b'/' | b'=')
 }
 
-/// Split a `key=value` pair at the first `=`; `None` for a malformed pair.
+/// Splits a `key=value` pair at the first `=`; `None` for a malformed pair.
 fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
     let mut kv = pair.splitn(2, |&b| b == b'=');
     let key = kv.next()?;
@@ -392,7 +405,7 @@ fn push_field(out: &mut Vec<u8>, key: &[u8], value: &[u8]) {
     out.extend_from_slice(value);
 }
 
-/// Write `n` (`0..=255`) as decimal into `buf`, returning the written digits.
+/// Writes `n` (`0..=255`) as decimal into `buf`, returning the written digits.
 #[inline]
 fn write_decimal(n: u8, buf: &mut [u8; 3]) -> &[u8] {
     vtty_core::write_decimal(u32::from(n), buf)

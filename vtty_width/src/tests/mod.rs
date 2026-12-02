@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The crate's unit tests, by subject: the width rules, the emoji predicates,
-//! the column mappings, the fast paths, and the ICU4X agreement checks.
+//! The crate's unit tests, by subject.
+//!
+//! The width rules, the emoji predicates, the column mappings, the fast
+//! paths, and the ICU4X agreement checks.
 
 mod columns;
 mod emoji;

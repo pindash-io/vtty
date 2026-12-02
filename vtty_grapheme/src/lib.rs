@@ -1,11 +1,13 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! UAX #29 extended grapheme cluster segmentation, with per-cluster cell
-//! widths from [`vtty_width`]. Implements the GB1–GB13 rules over its [`Gcb`]
-//! property (`Extended_Pictographic` folded in as [`Gcb::ExtPict`]).
+//! UAX #29 grapheme cluster segmentation with terminal cell widths.
 //!
-//! ## Example
+//! Per-cluster widths come from [`vtty_width`]. Implements the GB1–GB13 rules
+//! over its [`Gcb`] property (`Extended_Pictographic` folded in as
+//! [`Gcb::ExtPict`]).
+//!
+//! ## Usage
 //!
 //! ```
 //! use vtty_grapheme::{cluster_widths, graphemes};
@@ -19,11 +21,14 @@
 //! assert_eq!(widths, [2, 1, 1, 1, 2]);
 //! ```
 
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 use vtty_width::Gcb;
 
-/// A grapheme cluster: a byte range `[start, end)` into the source text.
+/// A grapheme cluster.
+///
+/// A byte range `[start, end)` into the source text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Grapheme {
     start: usize,
@@ -72,8 +77,10 @@ impl Grapheme {
     }
 }
 
-/// GB11 lookahead: the cluster so far ends with `Extended_Pictographic Extend*`,
-/// awaiting `ZWJ`, or that plus `ZWJ`.
+/// GB11 lookahead.
+///
+/// The cluster so far ends with `Extended_Pictographic Extend*`, awaiting
+/// `ZWJ`, or that plus `ZWJ`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Gb11 {
     None,
@@ -81,8 +88,9 @@ enum Gb11 {
     Zwj,
 }
 
-/// Iterator over the grapheme clusters of a UTF-8 string: [`Grapheme`] ranges
-/// in order, covering `0..text.len()`.
+/// Iterator over the grapheme clusters of a UTF-8 string.
+///
+/// [`Grapheme`] ranges in order, covering `0..text.len()`.
 #[derive(Debug)]
 #[must_use]
 pub struct Graphemes<'a> {
@@ -105,7 +113,7 @@ pub struct Graphemes<'a> {
 }
 
 impl Graphemes<'_> {
-    /// Start a new cluster at `idx` with `gcb` as its first char (GB1 and the
+    /// Starts a new cluster at `idx` with `gcb` as its first char (GB1 and the
     /// break branch share this reset).
     const fn start_cluster(&mut self, idx: usize, gcb: Gcb) {
         self.cluster_start = idx;
@@ -114,7 +122,7 @@ impl Graphemes<'_> {
         self.ri = matches!(gcb, Gcb::RegionalIndicator) as u32;
     }
 
-    /// Emit the next pending printable-ASCII byte as a one-byte cluster.
+    /// Emits the next pending printable-ASCII byte as a one-byte cluster.
     const fn next_ascii(&mut self) -> Option<Grapheme> {
         let start = self.ascii_start;
         self.ascii_start += 1;
@@ -228,7 +236,7 @@ impl Iterator for ClusterWidths<'_> {
     }
 }
 
-/// Advance the GB11 state for a char being added to the current cluster.
+/// Advances the GB11 state for a char being added to the current cluster.
 #[inline]
 const fn step_gb11(prev: Gb11, gcb: Gcb) -> Gb11 {
     match gcb {
@@ -316,8 +324,9 @@ pub const fn graphemes(text: &str) -> Graphemes<'_> {
     }
 }
 
-/// Per-cluster display cell width: [`vtty_width::cell_width_sum`] of each
-/// grapheme cluster in `text`.
+/// Per-cluster display cell width.
+///
+/// [`vtty_width::cell_width_sum`] of each grapheme cluster in `text`.
 pub const fn cluster_widths(text: &str) -> ClusterWidths<'_> {
     ClusterWidths {
         graphemes: graphemes(text),

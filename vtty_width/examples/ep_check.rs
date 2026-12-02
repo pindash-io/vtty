@@ -1,5 +1,7 @@
-//! Emoji-presentation check scratchpad: prints `cell_width` vs the CJK and
-//! emoji fast-width probes for a few representative chars.
+//! Emoji-presentation check scratchpad.
+//!
+//! Prints `cell_width` vs the CJK and emoji fast-width probes for a few
+//! representative chars.
 
 fn main() {
     for c in ['🚀', '✨', '🎯', '日', 'テ', 'e', '\u{301}', ' '] {

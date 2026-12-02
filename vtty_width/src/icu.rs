@@ -1,9 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! ICU4X runtime lookups (feature `icu`): the width derivation used as the
-//! runtime alternative to the baked table. The emoji property source for the
-//! segmentation DFA lives in [`crate::Properties::from_icu`].
+//! ICU4X runtime lookups, the alternative to the baked table (`icu` feature).
+//!
+//! The emoji property source for the segmentation DFA lives in
+//! [`crate::Properties::from_icu`].
 
 use icu_properties::CodePointMapData;
 use icu_properties::CodePointMapDataBorrowed;
@@ -18,14 +19,14 @@ use icu_properties::props::{
 #[cfg(feature = "icu")]
 use crate::properties::Gcb;
 
-/// ICU4X-backed display width: an alternative to `unicode-width`.
+/// ICU4X-backed display width, an alternative to `unicode-width`.
 ///
-/// - `GeneralCategory`: control/surrogate/unassigned and combining/format/
-///   separator chars → `0`.
-/// - `EastAsianWidth`: `Wide`/`Fullwidth` → `2`, else `1`.
+/// - `GeneralCategory`: control, surrogate, unassigned, combining, format and
+///   separator chars are `0` cells.
+/// - `EastAsianWidth`: `Wide` and `Fullwidth` are `2` cells, everything else
+///   `1`.
 ///
-/// [`crate::cell_width`] uses the baked table; this is the ICU4X runtime
-/// alternative.
+/// [`crate::cell_width`] uses the baked table instead.
 pub fn width_icu(cp: char) -> usize {
     thread_local! {
         static GC: CodePointMapDataBorrowed<'static, GeneralCategory> =
@@ -87,8 +88,9 @@ const fn is_curated_zero_width(cp: u32) -> bool {
     )
 }
 
-/// ICU4X-backed grapheme cluster break lookup: the `icu` alternative to the
-/// baked table, also used by the drift test.
+/// ICU4X-backed grapheme cluster break lookup.
+///
+/// The `icu` alternative to the baked table, also used by the drift test.
 #[cfg(feature = "icu")]
 pub(crate) fn gcb_icu(c: char) -> Gcb {
     thread_local! {
@@ -120,8 +122,9 @@ pub(crate) fn gcb_icu(c: char) -> Gcb {
     })
 }
 
-/// ICU4X East Asian Width "Ambiguous" predicate: the runtime counterpart
-/// of the baked AMBIGUOUS bit.
+/// ICU4X East Asian Width "Ambiguous" predicate.
+///
+/// The runtime counterpart of the baked `AMBIGUOUS` bit.
 pub(crate) fn ambiguous_icu(cp: char) -> bool {
     thread_local! {
         static EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> =

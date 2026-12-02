@@ -2,7 +2,7 @@
 name = "vtty_bench"
 version.workspace = true
 edition.workspace = true
-description.workspace = true
+description = "Throughput benchmarks against other terminal parsers."
 keywords.workspace = true
 categories.workspace = true
 rust-version.workspace = true

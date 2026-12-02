@@ -91,7 +91,7 @@ fn emoji_fast_width_matches_table() {
 #[test]
 fn trie_matches_packtab_for_every_codepoint() {
     // The CodePointTrie-style two-level table must reproduce the packtab
-    // level-walk for the full codepoint space (not just the hot ranges).
+    // level-walk for the full code point space (not just the hot ranges).
     for cp in 0_u32..=0x10_FFFF {
         assert_eq!(
             baked::composite_get_trie(cp),

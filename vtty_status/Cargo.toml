@@ -1,7 +1,7 @@
 [package]
 name = "vtty_status"
 version.workspace = true
-description = "OSC 7501 Program Status Protocol for vtty: the ProgramStatus codec and the PerformProgramStatus hook."
+description = "OSC 7501 Program Status Protocol codec and Perform hook."
 keywords.workspace = true
 categories.workspace = true
 edition.workspace = true

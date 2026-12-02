@@ -101,6 +101,13 @@ The parser recognizes every DCS header and dispatches `hook` → `put`/`put_slic
 | `DCS $ p … ST` | DECRSTS (restore)  | ✅        | ❌ restore is the screen's job       |
 | `DCS + q … ST` | XTGETTCAP          | ✅        | ✅ `Reply`                           |
 
+**Payload byte class.** A DCS payload is ASCII-printable (`0x20..=0x7e`); any
+other byte is ignored, and `0x9c` unhooks as `ST`. That is safe because no DCS
+consumer takes binary or UTF-8 (sixel is ASCII, the `Reply` strings are ASCII,
+kitty's `G` is dispatched from the header byte). It is deliberately *not* the
+OSC rule below, where the payload is raw bytes and `0x9c` may be a UTF-8
+continuation.
+
 ## OSC
 
 | Command                           | Meaning                                   | Status                                  |
@@ -108,6 +115,12 @@ The parser recognizes every DCS header and dispatches `hook` → `put`/`put_slic
 | `OSC 0;…` / `OSC 1;…` / `OSC 2;…` | DECSIN / DECSWT (icon + title)            | ✅ dispatched generically                |
 | `OSC 8`, `OSC 52`, `OSC 133`, …   | hyperlink / clipboard / shell integration | ✅ dispatched generically                |
 | `OSC 7501`                        | Program Status Protocol                   | ✅ `vtty_status` codec (`ProgramStatus`) |
+
+**Payload byte class.** An OSC payload is raw bytes, so a title, URI or
+clipboard entry keeps whatever UTF-8 it carries. `0x9c` ends the string only
+when it is not part of a sequence: a payload byte at `0x80..=0x9f` continues one
+when the walk back to its lead (`utf8_lead_back`) leaves continuations owed, and
+the count crosses chunk boundaries in `Parser::osc_utf8`.
 
 ## Charsets (ISO 2022)
 

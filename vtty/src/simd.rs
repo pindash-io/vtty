@@ -17,9 +17,10 @@ use crate::utils::{
     is_osc_boundary,
 };
 
-/// One UTF-8 byte's seven payload bits: the lead and continuation markers sit
-/// above them. Ungated — the 3-byte decode path is built without
-/// `simd-transcode`.
+/// One UTF-8 byte's seven payload bits.
+///
+/// The lead and continuation markers sit above them. Ungated — the 3-byte
+/// decode path is built without `simd-transcode`.
 const PAYLOAD_MASK: u32 = 0x7f;
 
 /// What terminates the scan run.
@@ -35,7 +36,7 @@ enum ScanKind {
     DcsBoundary,
 }
 
-/// Dispatch a kernel to the architecture baseline.
+/// Dispatches a kernel to the architecture baseline.
 ///
 /// On x86 these kernels use `u8x16`/`u32x4`/`u16x8` only, so one SSE2 copy
 /// covers every level; `fearless_simd::dispatch!` would compile redundant
@@ -61,9 +62,11 @@ macro_rules! dispatch {
     }};
 }
 
-/// Two explicit byte checks, then the vector scan: 0- and 1-byte runs are the
-/// common shape (ANSI-dense input, `word\r\n` lines, a `;` right after an OSC
-/// separator), where dispatch and chunk setup cost more than the scan.
+/// Two explicit byte checks, then the vector scan.
+///
+/// 0- and 1-byte runs are the common shape (ANSI-dense input, `word\r\n`
+/// lines, a `;` right after an OSC separator), where dispatch and chunk setup
+/// cost more than the scan.
 macro_rules! scan_or_fast {
     ($bytes:expr, $kind:ident, $is_stop:expr) => {{
         if matches!($bytes.first(), Some(b) if $is_stop(b)) {
@@ -77,7 +80,7 @@ macro_rules! scan_or_fast {
     }};
 }
 
-/// Return the index of the first byte outside printable ASCII (`0x20..=0x7e`;
+/// Returns the index of the first byte outside printable ASCII (`0x20..=0x7e`;
 /// `0x7f` DEL is dispatched via `execute`), or `bytes.len()` if every byte is
 /// printable.
 #[inline(always)]
@@ -106,7 +109,9 @@ pub(crate) fn first_dcs_boundary(bytes: &[u8]) -> usize {
     scan_or_fast!(bytes, DcsBoundary, is_dcs_boundary)
 }
 
-/// Classify a 16-byte chunk: the lanes where `kind`'s scan terminator appears.
+/// Classifies a 16-byte chunk.
+///
+/// The lanes where `kind`'s scan terminator appears.
 #[inline(always)]
 fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
     match kind {

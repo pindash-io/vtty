@@ -9,9 +9,11 @@ use crate::limits::MAX_UTF8_CONTINUATIONS;
 
 /// A partially-decoded UTF-8 code point carried across `advance` calls.
 ///
-/// Multi-byte code points are decoded incrementally: a lead byte (plus any
-/// already-arrived continuation bytes) at the end of one chunk is held here
-/// until the remaining continuation bytes arrive in a later chunk.
+/// Multi-byte code points are decoded incrementally.
+///
+/// A lead byte (plus any already-arrived continuation bytes) at the end of
+/// one chunk is held here until the remaining continuation bytes arrive in a
+/// later chunk.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PartialUtf8 {
     /// The code point bits accumulated so far.
@@ -37,7 +39,7 @@ impl PartialUtf8 {
         self.cp
     }
 
-    /// Feed one byte into the pending sequence. Returns `true` when the byte
+    /// Feeds one byte into the pending sequence. Returns `true` when the byte
     /// was consumed as a continuation (the sequence is then complete iff
     /// [`Self::pending`] is now `false`). Returns `false` when the byte was
     /// not a continuation: the partial is cleared and the caller must emit
@@ -173,7 +175,7 @@ pub(crate) const fn trailing_partial(s: &[u8]) -> Option<(usize, PartialUtf8)> {
     ))
 }
 
-/// Flush `buf[..n]` via `print_codepoints` if non-empty, resetting `n`.
+/// Flushes `buf[..n]` via `print_codepoints` if non-empty, resetting `n`.
 #[inline(always)]
 fn flush_cps<P: Perform>(p: &mut P, buf: &[u32], n: &mut usize) {
     if *n == 0 {
@@ -183,7 +185,7 @@ fn flush_cps<P: Perform>(p: &mut P, buf: &[u32], n: &mut usize) {
     *n = 0;
 }
 
-/// Push one code point into the batch, flushing via `print_codepoints` when
+/// Pushes one code point into the batch, flushing via `print_codepoints` when
 /// the 32-slot buffer fills.
 #[inline(always)]
 fn push_cp<P: Perform>(p: &mut P, buf: &mut [u32; 32], n: &mut usize, cp: u32) {
@@ -195,7 +197,9 @@ fn push_cp<P: Perform>(p: &mut P, buf: &mut [u32; 32], n: &mut usize, cp: u32) {
     }
 }
 
-/// Scalar mixed-window loop: ASCII runs via `print_bytes`, multi-byte via `print_codepoints`.
+/// Scalar mixed-window loop.
+///
+/// ASCII runs via `print_bytes`, multi-byte via `print_codepoints`.
 #[cfg(all(feature = "simd", not(feature = "simd-transcode")))]
 #[inline(always)]
 fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
@@ -326,10 +330,11 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 /// scalar decodes one code point at a time. The window ends at the next `ESC`,
 /// which is never a continuation byte, so the escape state always sees it.
 ///
-/// Both paths follow W3C "Substitution of Maximal Subparts": a truncated or
-/// ill-formed sequence yields one U+FFFD, and a standalone C1 byte
-/// (`0x80..=0x9f`) dispatches through [`Perform::execute`], as in vte and
-/// rio-vt.
+/// Both paths follow W3C "Substitution of Maximal Subparts".
+///
+/// A truncated or ill-formed sequence yields one U+FFFD, and a standalone C1
+/// byte (`0x80..=0x9f`) dispatches through [`Perform::execute`], as in vte
+/// and rio-vt.
 #[inline(always)]
 pub(crate) fn decode_utf8<P: Perform>(
     p: &mut P,

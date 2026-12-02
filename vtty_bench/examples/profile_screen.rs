@@ -1,9 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Profiling harness for the full parser + screen pipeline: run one corpus
-//! through `Parser::advance` into a `vtty_screen::Screen` sink in a tight
-//! loop so `sample` (macOS) can attribute time to hot functions.
+//! Profiling harness for the full parser and screen pipeline.
+//!
+//! One corpus through `Parser::advance` into a `vtty_screen::Screen` sink in
+//! a tight loop, so `sample` (macOS) can attribute time to hot functions.
 //!
 //! ```bash
 //! cargo build -p vtty_bench --release --example profile_screen
@@ -11,7 +12,9 @@
 //! sample <pid> 8 -file /tmp/profile_screen.txt
 //! ```
 //!
-//! Cases: `sgr_nvim`, `sgr_churn`, `truecolor_unique`, `ansi_mixed`, `plain`.
+//! Cases.
+//!
+//! `sgr_nvim`, `sgr_churn`, `truecolor_unique`, `ansi_mixed`, `plain`.
 
 use std::hint::black_box;
 use std::time::{Duration, Instant};

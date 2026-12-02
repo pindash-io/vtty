@@ -1,10 +1,11 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The byte-input VT parser: the `Parser` state machine. The
-//! [`crate::Perform`] contract and the owned [`crate::Event`] API come from
-//! `vtty_core`; the UTF-8 incremental decoder lives in `utf8`, the SWAR byte
-//! scanners in `scan`.
+//! Byte-input VT500 parser.
+//!
+//! [`Perform`](crate::Perform) and the owned [`Event`](crate::Event) API come
+//! from `vtty_core`; `utf8` holds the incremental decoder and `scan` the SWAR
+//! byte scanners.
 
 use alloc::vec::Vec;
 
@@ -24,12 +25,14 @@ use crate::table::{Action, ParseState};
 use crate::utf8::PartialUtf8;
 use crate::utf8::{decode_utf8, trailing_partial};
 
-/// CSI/DCS parameter accumulator: the current digit run, the collected params
-/// and the colon-separator bits.
+/// CSI/DCS parameter accumulator.
+///
+/// The current digit run, the collected params and the colon-separator bits.
 #[derive(Debug, PartialEq, Eq)]
 struct Params {
-    /// Current parameter being accumulated: DEC's 16-bit range plus the `-1`
-    /// empty-param sentinel.
+    /// Current parameter being accumulated.
+    ///
+    /// DEC's 16-bit range plus the `-1` empty-param sentinel.
     param: i32,
     /// True while the current parameter has no digits. A colon-empty param is `-1`,
     /// keeping SGR colon forms distinct from a literal `0`.
@@ -38,8 +41,10 @@ struct Params {
     /// a separate length makes clearing O(1).
     values: [i32; MAX_PARAM_COUNT],
     len: usize,
-    /// Colon separators: bit `i` is set when parameter `i` was followed by
-    /// `:` (rather than `;`). Only the first 16 params are tracked.
+    /// Colon separators.
+    ///
+    /// Bit `i` is set when parameter `i` was followed by `:` (rather than
+    /// `;`). Only the first 16 params are tracked.
     sep: u16,
 }
 
@@ -69,26 +74,29 @@ struct Osc {
     /// Accumulated payload bytes. Inline up to 56: nvim's longest OSC is 54
     /// bytes (clipboard base64), so common OSC payloads stay inline.
     payload: SmallVec<u8, 56>,
-    /// Set when the payload exceeds [`MAX_OSC_PAYLOAD`]; the whole OSC is
+    /// Whether the payload overflowed [`MAX_OSC_PAYLOAD`]; the whole OSC is
     /// then discarded.
     overflow: bool,
-    /// Start offset of each OSC param in `payload`; the extra slot holds the last
+    /// Offset of each OSC parameter's start in `payload`; the extra slot holds the last
     /// end, so params past the cap are dropped.
     starts: [u32; MAX_OSC_PARAMS + 1],
     num_starts: usize,
-    /// Where the current payload lives: deferred in the `advance` input slice
-    /// (no copy into `payload` yet) or accumulated.
+    /// Where the current payload lives.
+    ///
+    /// Deferred in the `advance` input slice (no copy into `payload` yet) or
+    /// accumulated.
     buffer: OscBuffer,
 }
 
-/// A byte-input VT500 parser: UTF-8 decode plus inline dispatch to a [`Perform`]
-/// sink.
+/// A byte-input VT500 parser.
 ///
-/// Parsing state is inline, so [`Parser::new`] never allocates; the only heap
-/// growth is an OSC payload past 56 bytes. [`Parser::advance`] feeds a sink
+/// UTF-8 decoding plus inline dispatch to a [`Perform`] sink.
+///
+/// All parsing state is inline, so construction never allocates; only an OSC
+/// payload past 56 bytes grows the heap. [`Parser::advance`] feeds a sink
 /// directly, [`Parser::parse_events`] collects `Vec<Event>` instead.
 ///
-/// # Example
+/// # Examples
 ///
 /// ```
 /// use vtty::{Parser, Perform};
@@ -110,19 +118,18 @@ struct Osc {
 /// parser.advance(&mut Screen, b"\x1b[1;31mhello\x1b[0m");
 /// ```
 ///
-/// # Streaming and chunking
+/// # Streaming
 ///
-/// Chunks may split a code point or sequence at any boundary; both are
+/// Chunks may split a code point or a sequence at any boundary; both are
 /// reassembled. Call [`Parser::flush`] after the last chunk so a trailing
 /// partial code point becomes `U+FFFD`.
 ///
-/// # Panic safety
+/// # Panics
 ///
-/// The parser never panics on untrusted input: truncated sequences, invalid
-/// UTF-8 and overlong payloads go through maximal-subpart substitution and the
-/// hard caps.
+/// Never on untrusted input.
 ///
-/// [dec-parser]: https://vt100.net/emu/dec_ansi_parser
+/// Truncated sequences, invalid UTF-8 and overlong payloads are handled by
+/// maximal-subpart substitution and hard caps.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Parser {
     state: ParseState,
@@ -132,21 +139,24 @@ pub struct Parser {
     /// A UTF-8 code point split across `advance` calls (lead + already-arrived
     /// continuation bytes held until the rest arrive).
     partial: PartialUtf8,
-    /// Continuation bytes owed to a sequence inside an OSC payload: `0x9c` is
-    /// `ST`, but it is also the second byte of U+2700..=U+27BF.
+    /// Continuation bytes owed to a sequence inside an OSC payload.
+    ///
+    /// `0x9c` is `ST`, but it is also the second byte of U+2700..=U+27BF.
     osc_utf8: u8,
     /// Runtime SIMD toggle for the printable-run scan and UTF-8 validation,
     /// present only with the `simd` feature.
     #[cfg(feature = "simd")]
     simd: bool,
-    /// Test-only: route the escape states through the table instead of the
-    /// inline handlers, so tests can differential the two.
+    /// Routes the escape states through the table instead of the inline
+    /// handlers, so a test can differential the two. Test-only.
     #[cfg(test)]
     cold: bool,
 }
 
-/// Where the current OSC payload lives: still entirely within the current
-/// `advance` input slice (deferred, no copy) or accumulated into `payload`.
+/// Where the current OSC payload lives.
+///
+/// Still entirely within the current `advance` input slice (deferred, no
+/// copy) or accumulated into `payload`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum OscBuffer {
     Deferred {
@@ -194,14 +204,12 @@ impl Parser {
         cold: false,
     };
 
-    /// An empty parser in the ground state (no allocation).
+    /// Creates an empty parser in the ground state.
     ///
-    /// This is equivalent to [`Parser::DEFAULT`]. All intermediate parsing
-    /// state lives inline, so constructing a parser never allocates. Use
-    /// `Parser::with_simd` to also enable SIMD fast paths (when the `simd`
-    /// feature is compiled in).
+    /// Equivalent to [`Parser::DEFAULT`], and never allocates. Use
+    /// `Parser::with_simd` for the SIMD fast paths.
     ///
-    /// # Example
+    /// # Examples
     ///
     /// ```
     /// use vtty::Parser;
@@ -214,12 +222,12 @@ impl Parser {
         Self::DEFAULT
     }
 
-    /// An empty parser in the ground state with SIMD fast paths enabled.
+    /// Creates an empty parser with the SIMD fast paths enabled.
     ///
-    /// This is the same as [`Parser::new`], except the printable-run scan and
-    /// UTF-8 validation use SIMD. There is no allocation.
+    /// The same as [`Parser::new`], except the printable-run scan and UTF-8
+    /// validation use SIMD. Requires the `simd` feature.
     ///
-    /// # Example
+    /// # Examples
     ///
     /// ```
     /// use vtty::Parser;
@@ -256,14 +264,14 @@ impl Parser {
         }
     }
 
-    /// Parse bytes, collecting every dispatch into a `Vec<Event>`.
+    /// Parses `bytes`, collecting every dispatch into a `Vec<Event>`.
     ///
-    /// This is the trait-free convenience API: it wraps a [`Recording`] sink
-    /// and returns the collected events. Because it allocates one [`Event`]
-    /// per dispatch, prefer [`Parser::advance`] with a [`Perform`]
-    /// implementation on the hot path.
+    /// The trait-free form.
     ///
-    /// # Example
+    /// It wraps a [`Recording`] sink and returns the events. One [`Event`] is
+    /// allocated per dispatch, so prefer [`Parser::advance`] on the hot path.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use vtty::{Event, Parser};
@@ -281,15 +289,14 @@ impl Parser {
         c.events
     }
 
-    /// Feed a chunk of bytes to the parser, dispatching each decoded event to
-    /// the sink `p`.
+    /// Feeds one chunk of `bytes` to the parser, dispatching to `p`.
     ///
-    /// Events go straight to `p`, never materialized as [`Event`] values;
-    /// [`Parser::parse_events`] is the owned alternative. Chunks may split a
-    /// code point or sequence at any boundary; call [`Parser::flush`] after the
-    /// last chunk so a trailing partial code point becomes `U+FFFD`.
+    /// Nothing is materialized as [`Event`]; [`Parser::parse_events`] is the
+    /// owned alternative. Chunks may split a code point or a sequence at any
+    /// boundary; call [`Parser::flush`] after the last chunk so a trailing
+    /// partial code point becomes `U+FFFD`.
     ///
-    /// # Example
+    /// # Examples
     ///
     /// A CSI sequence split across two calls is still one dispatch:
     ///
@@ -306,19 +313,20 @@ impl Parser {
     /// ```
     #[inline]
     pub fn advance<P: Perform>(&mut self, p: &mut P, bytes: &[u8]) {
-        // An empty chunk cannot complete a pending partial nor dispatch.
+        // An empty chunk neither completes a partial nor dispatches.
         if bytes.is_empty() {
             return;
         }
         let mut i = 0;
 
-        // A string payload keeps its bytes raw, split UTF-8 included, so the
-        // partial-code-point carry-over only applies to the ground state.
+        // Payload bytes stay raw, split UTF-8 included; the partial carry-over
+        // is ground-only.
         let ground = self.state == ParseState::Ground;
 
         // Complete a carried-over partial code point.
         if ground && self.partial.pending() {
-            // A continuation completes it or leaves more; anything else aborts it (U+FFFD).
+            // A continuation advances the sequence; any other byte drops it and
+            // prints `U+FFFD`.
             while i < bytes.len() {
                 if !self.partial.feed(bytes[i]) {
                     p.print(char::REPLACEMENT_CHARACTER);
@@ -328,8 +336,8 @@ impl Parser {
                 if self.partial.pending() {
                     continue;
                 }
-                // Test the numeric code point first: the control ranges
-                // never need a `char`, so convert only on the print path.
+                // Check the numeric value first: control ranges need no `char`, so only
+                // the print branch converts.
                 let cp = self.partial.codepoint();
                 if matches!(cp, 0x00..=0x1f | 0x7f | 0x80..=0x9f) {
                     p.execute(cp as u8);
@@ -340,15 +348,14 @@ impl Parser {
             }
         }
 
-        // A chunk may start mid-CSI and re-enter ground before its tail, so
-        // only the string-payload states skip the detection (their bytes are
-        // raw, not ground UTF-8).
+        // Only string payloads skip the scan: a chunk may start mid-CSI and
+        // reach ground before its tail.
         let payload = matches!(
             self.state,
             ParseState::OscString | ParseState::DcsPassthrough | ParseState::SosPmApcString
         );
 
-        // Detect a trailing partial once; hand the prefix length to the ground loop.
+        // One detection per chunk; the ground loop takes the prefix length.
         let valid_end = match (!payload).then(|| trailing_partial(bytes)).flatten() {
             Some((v, partial)) => {
                 self.partial = partial;
@@ -383,21 +390,20 @@ impl Parser {
             }
         }
 
-        // An OSC payload that reached the end of this input chunk without a
-        // terminator is flushed into `payload` so the next `advance` continues it.
+        // Un-terminated OSC payload flushes into `payload`, so the next
+        // `advance` continues it.
         if self.state == ParseState::OscString && self.osc.buffer.is_deferred() {
             self.osc_flush(bytes, bytes.len());
         }
     }
 
-    /// Reset to the ground state, clearing any pending partial code point and
-    /// buffered OSC payload (no allocation).
+    /// Returns to the ground state, dropping any partial code point and OSC
+    /// payload without allocating.
     ///
-    /// Use this to reuse a parser for a new input stream without leaking a
-    /// partially assembled sequence into the next one. The SIMD toggle set by
-    /// `Parser::with_simd` is preserved.
+    /// Reuse a parser for a new stream without leaking a half-assembled
+    /// sequence into it. The SIMD toggle set by `Parser::with_simd` survives.
     ///
-    /// # Example
+    /// # Examples
     ///
     /// ```
     /// use vtty::{Event, Parser, Recording};
@@ -412,7 +418,7 @@ impl Parser {
     /// ```
     #[inline]
     pub fn reset(&mut self) {
-        // Preserve the SIMD toggle: it is a per-parser config, not state.
+        // The SIMD toggle is configuration, not parsing state.
         #[cfg(feature = "simd")]
         let simd = self.simd;
         *self = Self::DEFAULT;
@@ -422,10 +428,11 @@ impl Parser {
         }
     }
 
-    /// Emit a pending partial UTF-8 code point as `U+FFFD` (W3C substitution)
-    /// at end-of-stream. Call once after the final [`Parser::advance`].
+    /// Emits a pending partial code point as `U+FFFD` (W3C substitution).
     ///
-    /// # Example
+    /// Call once after the final [`Parser::advance`].
+    ///
+    /// # Examples
     ///
     /// A complete multi-byte code point followed by an incomplete one:
     ///
@@ -452,7 +459,9 @@ impl Parser {
         p.print(char::REPLACEMENT_CHARACTER);
     }
 
-    /// Ground state: scan the printable run, then dispatch it in bulk.
+    /// Ground state.
+    ///
+    /// Scan the printable run, then dispatch it in bulk.
     #[inline(always)]
     fn advance_ground<P: Perform>(
         &mut self,
@@ -462,8 +471,8 @@ impl Parser {
         valid_end: usize,
     ) -> usize {
         let run = &bytes[i..];
-        // An escape sequence can consume past `valid_end`, so a later ground
-        // re-entry clears the stale partial.
+        // An escape sequence can consume past `valid_end`, leaving a stale partial
+        // that the next ground pass clears.
         let valid = if i <= valid_end {
             valid_end - i
         } else {
@@ -472,22 +481,22 @@ impl Parser {
         };
         let mut pos = 0;
         while pos < valid {
-            // SIMD: find the leading printable-ASCII run.
+            // SIMD: take the leading printable-ASCII run.
             let n = first_non_printable(&run[pos..valid], self.simd_enabled());
             if n > 0 {
-                // The SIMD classifier already rejected control and high-bit bytes, so
-                // this ASCII is valid UTF-8: no re-validation.
+                // Control and high-bit bytes are already rejected, so this run needs
+                // no UTF-8 check.
                 let mut end = pos + n;
-                // Fused print+LF: `printable\n` or `printable\r\n` dispatch
-                // one `print_line`/`print_crlf_line` call, not print+execute.
+                // Fused print+LF: a trailing `\n` or `\r\n` is one
+                // `print_line`/`print_crlf_line` call.
                 if end < valid && run[end] == b'\n' {
                     p.print_line(&run[pos..end]);
                     pos = end + 1;
                     continue;
                 }
                 if end + 1 < valid && run[end] == b'\r' && run[end + 1] == b'\n' {
-                    // CRLF storm: SWAR-scan one word per line and dispatch `print_crlf_line`
-                    // without re-entering the ground loop.
+                    // CRLF storm: one SWAR word per line, dispatched without re-entering
+                    // the loop.
                     loop {
                         p.print_crlf_line(&run[pos..end]);
                         pos = end + 2;
@@ -505,8 +514,7 @@ impl Parser {
                             || run[next_end] != b'\r'
                             || run[next_end + 1] != b'\n'
                         {
-                            // Not a CRLF line: dispatch the bytes and fall
-                            // back to the general loop.
+                            // Not a CRLF line: dispatch the bytes, then fall back.
                             p.print_bytes(&run[pos..next_end]);
                             pos = next_end;
                             break;
@@ -522,8 +530,8 @@ impl Parser {
                 break;
             }
             let mut b = run[pos];
-            // Bulk CSI: scan the final byte and the params (plus a private
-            // marker) in one pass; anything else bails to the state machine.
+            // Bulk CSI: final byte and params (plus a private marker) in one
+            // pass; anything else bails.
             if !self.force_cold() && b == 0x1b && matches!(run.get(pos + 1), Some(&b'[')) {
                 // CSI storm: dispatch consecutive `ESC [ …` without a rescan per
                 // sequence; the general `match` below takes the rest.
@@ -539,14 +547,13 @@ impl Parser {
             }
             match b {
                 0x1b => {
-                    // ESC → enter the escape state (the byte is consumed).
+                    // ESC: enter the escape state; the byte is consumed.
                     self.clear_seq_state();
                     self.state = ParseState::Escape;
                     return i + pos + 1;
                 }
                 0x00..=0x1f | 0x7f => {
-                    // C0 clusters (`\r\n`, `\t\t`): execute the run in one loop; ESC breaks
-                    // out to the escape state.
+                    // C0 cluster (`\r\n`, `\t\t`): one loop; ESC breaks out.
                     loop {
                         p.execute(b);
                         pos += 1;
@@ -571,16 +578,16 @@ impl Parser {
                     pos += 1;
                 }
                 _ => {
-                    // Multi-byte UTF-8 lead (>= 0xa0).
+                    // Multi-byte sequence start: a byte `>= 0xa0`.
                     pos += decode_utf8(p, run, valid, pos, self.simd_enabled());
                 }
             }
         }
-        // Consume the whole run (including any carried-over partial bytes).
+        // Consume the run, carried-over partial bytes included.
         i + run.len()
     }
 
-    /// Dispatch `CSI a;b;c… m`, three or more parameters. `k` points at the `;`
+    /// Dispatches `CSI a;b;c… m`, three or more parameters. `k` points at the `;`
     /// after `second`; returns the bytes consumed, or `None` to fall back.
     #[inline(always)]
     fn dispatch_param_list<P: Perform>(
@@ -606,23 +613,23 @@ impl Parser {
         if seq.get(k) != Some(&b'm') {
             return None;
         }
-        // Fuse a following printable run into `print_sgr` (the SGR churn hot
-        // path), matching `dispatch_final`'s 1/2-param fusion.
+        // Fuse the following run into `print_sgr`, as `dispatch_final` does
+        // for 1-2 params.
         if let Some(end) = printable_ascii_run(seq, k + 1) {
             p.print_sgr(&self.params.values[..n], &seq[k + 1..end]);
             self.params.len = 0;
             return Some(end);
         }
         p.csi_dispatch(&self.params.values[..n], 0, &[], b'm');
-        // Dispatch is the last thing this path does, so resetting the length
-        // restores the ground-state invariant without a full `clear_seq_state`.
+        // Dispatch is the last step here, so clearing the length restores the
+        // ground invariant.
         self.params.len = 0;
         Some(k + 1)
     }
 
-    /// Dispatch a complete CSI from the printable run after `ESC [`, returning
-    /// the bytes consumed. `None` hands the shape to the state machine: an
-    /// intermediate, a marker, C0/DEL, a high byte, or an end past this run.
+    /// Dispatches a complete CSI from the printable run after `ESC [` and
+    /// returns the bytes consumed. `None` hands the shape to the state machine:
+    /// an intermediate, a marker, C0/DEL, a high byte, or an end past this run.
     #[inline(always)]
     fn try_dispatch_csi<P: Perform>(&mut self, p: &mut P, seq: &[u8]) -> Option<usize> {
         let &first = seq.first()?;
@@ -636,8 +643,8 @@ impl Parser {
         {
             return Some(consumed);
         } else if matches!(first, 0x40..=0x7e) {
-            // `CSI <final>`: no params, no intermediates, so there is no
-            // accumulator to prime or clear.
+            // `CSI <final>`: no params or intermediates, so no accumulator to
+            // touch.
             p.csi_dispatch(&[], 0, &[], first);
             return Some(1);
         }
@@ -676,8 +683,8 @@ impl Parser {
             if next == b';' {
                 let mut j = i + 1;
                 let second = param_at(seq, &mut j);
-                // A second param needs at least one digit; `CSI r;H` reports
-                // the `-1` sentinel the loop would push for it.
+                // A second param needs a digit; `CSI r;H` reports the `-1` the loop
+                // would push.
                 if j > i + 1 && matches!(seq.get(j), Some(0x40..=0x7e)) {
                     return Some(dispatch_final(p, &[first, second], seq, j));
                 }
@@ -694,8 +701,10 @@ impl Parser {
         self.dispatch_csi_loop(p, seq, i)
     }
 
-    /// The general CSI byte loop, resuming at `i`: intermediates, a private
-    /// marker that is only valid before any param, then the final byte.
+    /// The general CSI byte loop, resuming at `i`.
+    ///
+    /// Intermediates, a private marker that is only valid before any param,
+    /// then the final byte.
     #[inline(always)]
     fn dispatch_csi_loop<P: Perform>(
         &mut self,
@@ -710,8 +719,8 @@ impl Parser {
             }
             match seq[i] {
                 0x3c..=0x3f => {
-                    // A private marker is valid only as a CSI prefix; after
-                    // params the sequence is ignored, so bail to cold.
+                    // A private marker is only valid as a prefix; after params, bail to
+                    // the cold path.
                     if self.params.len != 0 || !self.params.empty || self.intermediates.len != 0 {
                         return None;
                     }
@@ -719,8 +728,8 @@ impl Parser {
                     i += 1;
                 }
                 0x40..=0x7e => {
-                    // A param-less CSI dispatches `[]`; a trailing empty param
-                    // (ConPTY's `SGR …;m`) is pushed as `-1`.
+                    // Param-less CSI dispatches `[]`; a trailing empty param (ConPTY's
+                    // `SGR …;m`) is `-1`.
                     self.dispatch_csi(p, seq[i]);
                     return Some(i + 1);
                 }
@@ -730,9 +739,10 @@ impl Parser {
         None
     }
 
-    /// Raw 8-bit C1 → (action, next state). Introducers start their sequence;
-    /// `ST` `0x9c` is a no-op; other C1 controls execute and return to ground
-    /// ([DEC parser state diagram]).
+    /// Raw 8-bit C1 → (action, next state).
+    ///
+    /// An introducer starts its sequence, `ST` (`0x9c`) is a no-op, and any
+    /// other control executes and returns to ground.
     ///
     /// [DEC parser state diagram]: https://vt100.net/emu/dec_ansi_parser
     #[inline]
@@ -754,13 +764,13 @@ impl Parser {
         let b = bytes[i];
         let state = self.state;
 
-        // ESC aborts the current sequence and starts a new one fresh.
+        // ESC aborts the sequence and starts over.
         if b == 0x1b {
             self.clear_seq_state();
         }
 
-        // 8-bit C1 (DEC "anywhere"): a string's exit action fires first, then
-        // the control executes or an introducer re-enters its state.
+        // 8-bit C1 (DEC "anywhere"): the string exit fires first, then
+        // execute or re-enter.
         if matches!(b, 0x80..=0x9f) {
             match state {
                 ParseState::OscString => self.osc_end(p, false, bytes, i),
@@ -774,10 +784,8 @@ impl Parser {
             return i + 1;
         }
 
-        // String runs, ESC introducers and param runs go inline; this cold path
-        // only sees rare bytes.
-
-        // A final byte from Csi* always dispatches, so skip the table lookup for it.
+        // Rare bytes only: the common shapes dispatch inline in `advance`. A
+        // `Csi*` final byte always dispatches, so skip the table lookup.
         if !self.force_cold()
             && matches!(b, 0x40..=0x7e)
             && matches!(
@@ -819,16 +827,18 @@ impl Parser {
         let (action, next) = transition(state, b);
         self.apply(p, action, b);
         self.state = next;
-        // Returning to ground clears collected params, so the bulk-CSI fast
-        // path cannot inherit a stale or ignored sequence.
+        // Ground clears collected params, so bulk CSI cannot inherit a stale or
+        // ignored sequence.
         if next == ParseState::Ground {
             self.clear_seq_state();
         }
         i + 1
     }
 
-    /// Escape-state dispatch: introducers (`[`, `]`, `P`, `X`/`^`/`_`), `ESC`
-    /// finals, intermediates and C0 controls.
+    /// Escape-state dispatch.
+    ///
+    /// Introducers (`[`, `]`, `P`, `X`/`^`/`_`), `ESC` finals, intermediates
+    /// and C0 controls.
     #[inline(always)]
     fn advance_escape_byte<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         match bytes[i] {
@@ -852,8 +862,8 @@ impl Parser {
                 self.state = ParseState::SosPmApcString;
                 i + 1
             }
-            // `ESC <intermediate> <final>`: charset designation, DECALN, UTF-8
-            // select. Inline because the table path costs ~4 ns more.
+            // `ESC <intermediate> <final>`: charset, DECALN, UTF-8 select; the
+            // table costs ~4 ns more.
             0x20..=0x2f if matches!(bytes.get(i + 1), Some(0x30..=0x7e)) => {
                 p.esc_dispatch(&bytes[i..i + 1], bytes[i + 1]);
                 self.state = ParseState::Ground;
@@ -864,8 +874,8 @@ impl Parser {
                 self.state = ParseState::EscapeIntermediate;
                 i + 1
             }
-            // ESC final bytes (esc_dispatch), disjoint from the introducers
-            // so the arms above are order-independent.
+            // ESC finals (`esc_dispatch`) are disjoint from introducers, so arm
+            // order is free.
             0x30..=0x4f | 0x51..=0x57 | 0x59 | 0x5a | 0x5c | 0x60..=0x7e => {
                 self.dispatch_esc(p, bytes[i]);
                 self.state = ParseState::Ground;
@@ -884,13 +894,13 @@ impl Parser {
         }
     }
 
-    /// `DcsEntry` dispatch: a final byte hooks inline, anything else takes the cold table.
+    /// `DcsEntry` dispatch: a final byte hooks inline, anything else takes the
+    /// cold table.
     #[inline(always)]
     fn advance_dcs_entry_byte<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let b = bytes[i];
         if matches!(b, 0x40..=0x7e) {
-            // Same trailing-param convention as `apply(HOOK)`: a param-less
-            // DCS hooks with `[]`, not `[0]`.
+            // As in `apply(HOOK)`: a param-less DCS hooks with `[]`, not `[0]`.
             self.dispatch_hook(p, b);
             self.state = ParseState::DcsPassthrough;
             return i + 1;
@@ -898,7 +908,9 @@ impl Parser {
         self.advance_non_ground(p, bytes, i)
     }
 
-    /// OSC bulk run: append everything up to the next C0/C1 boundary in one copy.
+    /// OSC bulk run.
+    ///
+    /// Append everything up to the next C0/C1 boundary in one copy.
     #[inline]
     fn advance_osc_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let run = &bytes[i..];
@@ -907,16 +919,14 @@ impl Parser {
             if !self.osc.buffer.is_deferred() {
                 self.osc_extend(&run[..n]);
             }
-            // Only a run that reaches the end of the input can carry a split
-            // sequence: a run stopped by a boundary byte ends on that byte,
-            // and a UTF-8 sequence cannot contain one.
+            // Only a run reaching the end of the input can split a sequence: a
+            // boundary byte ends the run, and UTF-8 never contains one.
             if i + n == bytes.len() {
                 self.osc_utf8 = pending_continuations(&run[..n]);
             }
             return i + n;
         }
-        // Boundary byte: dispatch the common OSC terminator/separator bytes
-        // inline instead of through the cold table path.
+        // Boundary byte: common terminators and separators dispatch inline.
         match bytes[i] {
             0x07 => {
                 self.osc_end(p, true, bytes, i);
@@ -930,8 +940,8 @@ impl Parser {
                 i + 1
             }
             0x3b => {
-                // The offset is `;`-free: subtract the separators already seen
-                // so deferred (input) and accumulated (`payload`) modes agree.
+                // Offsets are `;`-free: subtract the separators seen so both buffer
+                // modes agree.
                 let offset = if let OscBuffer::Deferred { base } = self.osc.buffer {
                     (i - base - (self.osc.num_starts - 1)) as u32
                 } else {
@@ -941,11 +951,13 @@ impl Parser {
                 i + 1
             }
             _ => {
-                // A C1 byte continues a payload sequence when one is owed
-                // (0x9C is the second byte of U+2700..=U+27BF); otherwise the
-                // table decides, and 0x9C ends the string as `ST`.
+                // A C1 byte continues a payload when one is owed (`0x9c` is the second
+                // byte of U+2700..=U+27BF); otherwise `0x9c` ends the string as `ST`.
                 if matches!(bytes[i], 0x80..=0x9f) && osc_continues(bytes, i, self.osc_utf8) {
-                    self.osc_utf8 = self.osc_utf8.saturating_sub(1);
+                    // Recompute from the tail: the counter is seeded only at a
+                    // chunk end, so a sequence that both starts and splits
+                    // inside one chunk would leave it at zero for the next one.
+                    self.osc_utf8 = osc_owed_after(bytes, i, self.osc_utf8);
                     if self.osc.buffer.is_deferred() {
                         self.osc_flush(bytes, i);
                     }
@@ -960,7 +972,9 @@ impl Parser {
         }
     }
 
-    /// DCS bulk run: dispatch everything up to the next passthrough boundary in one call.
+    /// DCS bulk run.
+    ///
+    /// Everything up to the next passthrough boundary, in one call.
     #[inline]
     fn advance_dcs_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let run = &bytes[i..];
@@ -979,7 +993,9 @@ impl Parser {
         self.advance_non_ground(p, bytes, i)
     }
 
-    /// CSI/DCS parameter run: digits, `;` and `:` never dispatch, so consume them in one loop.
+    /// CSI/DCS parameter run.
+    ///
+    /// Digits, `;` and `:` never dispatch, so one loop consumes them.
     #[inline(always)]
     fn advance_param_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let mut j = i;
@@ -992,7 +1008,7 @@ impl Parser {
         self.advance_non_ground(p, bytes, i)
     }
 
-    /// Record the start of the next OSC param. `;` separators are not buffered,
+    /// Records the start of the next OSC param. `;` separators are not buffered,
     /// so adjacent ranges merge; params past the 16th are dropped.
     #[inline]
     const fn osc_param_boundary(&mut self, offset: u32) {
@@ -1016,13 +1032,13 @@ impl Parser {
         self.osc.overflow = take < run.len();
     }
 
-    /// Dispatch the collected OSC command and reset the OSC state; an oversized
+    /// Dispatches the collected OSC command and resets the OSC state; an oversized
     /// payload is dropped whole.
     #[inline]
     fn osc_end<P: Perform>(&mut self, p: &mut P, bell: bool, bytes: &[u8], end_pos: usize) {
         let n = self.osc.num_starts;
-        // The cap applies to the `;`-free payload bytes. In deferred mode the
-        // input still holds the `n - 1` `;` separators, so subtract them.
+        // The cap counts `;`-free bytes; deferred input still holds its
+        // `n - 1` separators.
         let payload_len = match self.osc.buffer {
             OscBuffer::Deferred { base } => end_pos - base - (n - 1),
             OscBuffer::Accumulated => self.osc.payload.len(),
@@ -1031,8 +1047,8 @@ impl Parser {
             self.osc_reset();
             return;
         }
-        // Deferred and accumulated payloads differ only by the `;` separators
-        // the input still holds, which shift each boundary offset by `k`.
+        // The two payload modes differ only by the held `;` separators, which
+        // shift each offset by `k`.
         let (src, base, shift, last_end) = match self.osc.buffer {
             OscBuffer::Deferred { base } => (bytes, base, 1, end_pos),
             OscBuffer::Accumulated => (&self.osc.payload[..], 0, 0, self.osc.payload.len()),
@@ -1052,7 +1068,7 @@ impl Parser {
         self.osc_reset();
     }
 
-    /// Reset the OSC accumulation, keeping the payload allocation.
+    /// Resets the OSC accumulation, keeping the payload allocation.
     #[inline(always)]
     fn osc_reset(&mut self) {
         self.osc_utf8 = 0;
@@ -1062,14 +1078,14 @@ impl Parser {
         self.osc.buffer = OscBuffer::Accumulated;
     }
 
-    /// Copy a deferred OSC payload into `payload`.
+    /// Copies a deferred OSC payload into `payload`.
     #[inline]
     fn osc_flush(&mut self, bytes: &[u8], end_pos: usize) {
         let base = match self.osc.buffer {
             OscBuffer::Deferred { base } => base,
             OscBuffer::Accumulated => return, // nothing deferred to flush
         };
-        // Bulk-copy the `;`-free segments instead of pushing byte-by-byte.
+        // Bulk-copy the `;`-free segments rather than pushing per byte.
         for part in bytes[base..end_pos].split(|&b| b == 0x3b) {
             self.osc_extend(part);
         }
@@ -1108,12 +1124,12 @@ impl Parser {
             self.osc_extend(&[byte]);
         }
         if action.contains(Action::OSC_END) {
-            // The deferred payload was already flushed by the run fallback, so dispatch
-            // from `payload`.
+            // The run fallback already flushed the deferred payload; dispatch from
+            // `payload`.
             self.osc_end(p, byte == 0x07, &[], 0);
         }
-        // EXECUTE last: a C0 control that also terminates a string (CAN/SUB in
-        // OSC/DCS passthrough) dispatches the string first, then executes.
+        // Execute last: CAN/SUB also end a string, so the string dispatches
+        // before the control.
         if action.contains(Action::EXECUTE) {
             p.execute(byte);
         }
@@ -1135,7 +1151,7 @@ impl Parser {
         self.intermediates.len += 1;
     }
 
-    /// Push a CSI/DCS parameter, capping at [`MAX_PARAM_COUNT`]. Past the
+    /// Pushes a CSI/DCS parameter, capping at [`MAX_PARAM_COUNT`]. Past the
     /// cap, params are dropped; vte and rio-vt both use 32.
     #[inline]
     const fn push_param(&mut self, value: i32) {
@@ -1146,9 +1162,10 @@ impl Parser {
         self.params.len += 1;
     }
 
-    /// Accumulate a digit (clamped to 16 bits). `param` is always
-    /// ≤ `MAX_PARAM_VALUE` on entry, so `param * 10 + digit` cannot overflow
-    /// and plain arithmetic replaces the saturating ops.
+    /// Accumulates one digit, clamped to 16 bits.
+    ///
+    /// `param` is always ≤ `MAX_PARAM_VALUE` on entry, so `param * 10 + digit`
+    /// cannot overflow and the saturating arithmetic is unnecessary.
     #[inline(always)]
     const fn param_digit(&mut self, b: u8) {
         let param = self.params.param * 10 + (b - b'0') as i32;
@@ -1174,9 +1191,11 @@ impl Parser {
         self.params.empty = true;
     }
 
-    /// End a parameter on `;`: an empty one becomes `-2`, distinct from the
-    /// `-1` colon/trailing empty, so `CSI ; Pr s` (DECSLRM) differs from
-    /// `CSI 0;Pr s` and SGR can tell `;1m` (reset) from `48;2;r;g;b;m` (ignore).
+    /// Ends a parameter on `;`; an empty one becomes `-2`.
+    ///
+    /// That is distinct from the `-1` colon/trailing empty, so `CSI ; Pr s`
+    /// (DECSLRM) differs from `CSI 0;Pr s`, and SGR can tell `;1m` (reset) from
+    /// `48;2;r;g;b;m` (ignore).
     #[inline(always)]
     const fn param_semicolon(&mut self) {
         self.push_param(if self.params.empty {
@@ -1197,8 +1216,7 @@ impl Parser {
                 self.param_digit(b);
                 true
             }
-            // `;` before `:`: semicolon-separated params dominate real
-            // streams (SGR churn, cursor motion), so it wins the branch.
+            // `;` is tested before `:`; semicolon params dominate real streams.
             b';' => {
                 self.param_semicolon();
                 true
@@ -1211,7 +1229,7 @@ impl Parser {
         }
     }
 
-    /// Push the trailing parameter before a dispatch. A trailing empty becomes
+    /// Pushes the trailing parameter before a dispatch. A trailing empty becomes
     /// `-1` for CSI (SGR ignores it) but stays raw for DCS.
     #[inline]
     const fn push_trailing_param(&mut self, sentinel: bool) {
@@ -1247,7 +1265,7 @@ impl Parser {
         self.clear_seq_state();
     }
 
-    /// Dispatch a DCS hook with the collected params/intermediates.
+    /// Dispatches a DCS hook with the collected params/intermediates.
     #[inline]
     fn dispatch_hook<P: Perform>(&mut self, p: &mut P, final_byte: u8) {
         self.push_trailing_param(false);
@@ -1255,7 +1273,7 @@ impl Parser {
         self.clear_seq_state();
     }
 
-    /// Dispatch an `ESC` sequence with the collected intermediates (empty in the
+    /// Dispatches an `ESC` sequence with the collected intermediates (empty in the
     /// plain Escape state, where no intermediate byte has been seen yet).
     #[inline]
     fn dispatch_esc<P: Perform>(&mut self, p: &mut P, final_byte: u8) {
@@ -1264,7 +1282,7 @@ impl Parser {
     }
 }
 
-/// Parse one decimal CSI parameter at `*i`, clamped to [`MAX_PARAM_VALUE`].
+/// Parses one decimal CSI parameter at `*i`, clamped to [`MAX_PARAM_VALUE`].
 /// Absent digits read as `0`.
 #[inline(always)]
 const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
@@ -1283,9 +1301,11 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     v
 }
 
-/// The lead owning position `i`: continuations walked (`back`) and the length
-/// it needs (`need`, `0` when the byte before the walk is no lead). A lead
-/// outside the slice reads as `back as usize == i`.
+/// Returns the lead owning position `i`.
+///
+/// The continuations already walked (`back`) and the length it needs (`need`,
+/// `0` when the byte before the walk is no lead). A lead outside the slice
+/// reads as `back as usize == i`.
 const fn utf8_lead_back(bytes: &[u8], i: usize) -> (u8, u8) {
     let mut back = 0_u8;
     let mut j = i;
@@ -1305,8 +1325,10 @@ const fn utf8_lead_back(bytes: &[u8], i: usize) -> (u8, u8) {
     (back, need)
 }
 
-/// Whether the C1 byte at `i` continues a sequence: the lead is looked for in
-/// this slice, and only an earlier chunk's lead falls back to `owed`.
+/// Returns whether the C1 byte at `i` continues a sequence.
+///
+/// The lead is looked for in this slice; only a lead carried in from an earlier
+/// chunk falls back to `owed`.
 const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
     let (back, need) = utf8_lead_back(bytes, i);
     if back as usize == i {
@@ -1316,8 +1338,23 @@ const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
     need > 0 && back < need
 }
 
-/// Continuations still owed by the tail of a run just stored as OSC payload; a
-/// lead from an earlier run is already counted.
+/// Returns the continuations still owed after consuming the payload byte at
+/// `i`, given `owed_in` from the previous chunk.
+///
+/// Differs from [`pending_continuations`] when the lead predates this slice:
+/// there the carried count is authoritative, and consuming one byte decrements
+/// it.
+const fn osc_owed_after(bytes: &[u8], i: usize, owed_in: u8) -> u8 {
+    let (back, need) = utf8_lead_back(bytes, i);
+    if back as usize == i {
+        // The lead predates this slice.
+        return owed_in.saturating_sub(1);
+    }
+    need.saturating_sub(back)
+}
+
+/// Returns the continuations still owed by the tail of a run just stored as OSC
+/// payload. A lead from an earlier run is already counted.
 const fn pending_continuations(run: &[u8]) -> u8 {
     let (back, need) = utf8_lead_back(run, run.len());
     if back as usize == run.len() {
@@ -1352,9 +1389,10 @@ const fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
     }
 }
 
-/// Dispatch a parsed CSI ending at `final_pos`, fusing a following printable
-/// run into [`Perform::print_cup`] (CUP/HVP) or [`Perform::print_sgr`] (SGR);
-/// returns the bytes consumed.
+/// Dispatches a parsed CSI ending at `final_pos` and returns the bytes consumed.
+///
+/// A following printable run is fused into [`Perform::print_cup`] (CUP/HVP) or
+/// [`Perform::print_sgr`] (SGR).
 #[inline(always)]
 fn dispatch_final<P: Perform>(p: &mut P, params: &[i32], seq: &[u8], final_pos: usize) -> usize {
     let final_byte = seq[final_pos];
@@ -1455,8 +1493,10 @@ mod tests {
         );
     }
 
-    /// Systematic form: every combination of digits, separators, the private marker,
-    /// an intermediate and a final byte, over 1..=4-byte runs.
+    /// Systematic form.
+    ///
+    /// Every combination of digits, separators, the private marker, an
+    /// intermediate and a final byte, over 1..=4-byte runs.
     #[test]
     fn hot_and_cold_paths_agree_systematic() {
         let alphabet = b"018;:Hm ?fJ";
@@ -1516,8 +1556,10 @@ mod tests {
         }
     }
 
-    /// Exhaustive form: every state with a hot handler and a cold row, over every
-    /// byte. `Ground` is hot-only.
+    /// Exhaustive form.
+    ///
+    /// Every state with a hot handler and a cold row, over every byte.
+    /// `Ground` is hot-only.
     #[test]
     fn hot_and_cold_paths_agree_exhaustive() {
         let states = [
@@ -1547,8 +1589,10 @@ mod tests {
         }
     }
 
-    /// DEC's anywhere rule: introducers re-enter, `ST` is a no-op, every other C1
-    /// control executes and returns to ground.
+    /// DEC's anywhere rule.
+    ///
+    /// An introducer re-enters, `ST` is a no-op, and any other C1 control
+    /// executes and returns to ground.
     ///
     /// [DEC parser state diagram]: https://vt100.net/emu/dec_ansi_parser
     #[test]
@@ -1578,14 +1622,12 @@ mod tests {
     fn c1_interrupt_fires_string_exit_action() {
         use crate::Event;
 
-        // C1 controls that are not introducers (and not ST) execute and
-        // return to ground; the introducers DCS/SOS/CSI/ST/OSC/PM/APC do not.
+        // Non-introducer C1 controls execute and return to ground.
         fn executes(b: u8) -> usize {
             usize::from(matches!(b, 0x80..=0x8f | 0x91..=0x97 | 0x99 | 0x9a))
         }
 
-        // OSC interrupted by each C1 control: the OSC dispatches (osc_end)
-        // exactly once, then the control is executed (if it executes).
+        // Each C1 interrupting OSC dispatches it exactly once, then executes.
         for b in 0x80..=0x9f {
             let events = Parser::new().parse_events(&[0x1b, b']', b'0', b';', b'x', b]);
             let oscs = events
@@ -1603,8 +1645,7 @@ mod tests {
             assert_eq!(execs, executes(b), "C1 0x{b:02x} execute count: {events:?}");
         }
 
-        // DCS passthrough interrupted by each C1 control: unhook fires exactly
-        // once, then the control is executed (if it executes).
+        // Each C1 interrupting DCS unhooks it exactly once, then executes.
         for b in 0x80..=0x9f {
             let events = Parser::new().parse_events(&[0x1b, b'P', b'q', b'x', b'y', b]);
             let unhooks = events
@@ -1706,8 +1747,7 @@ mod tests {
 
     #[test]
     fn ignored_csi_clears_state_before_next_sequence() {
-        // A dropped CSI must not leak its intermediates into the next dispatch
-        // (fuzz regression).
+        // A dropped CSI must not leak its intermediates into the next dispatch.
         let events = Parser::new().parse_events(b"\x1b[?)5h\x1b[1;1H");
         assert_eq!(events.len(), 1, "{events:?}");
         let Event::CsiDispatch {

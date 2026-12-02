@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Chunking-invariance for the streaming codec: a value decodes the same no
-//! matter how its encoding is split across `Decoder::advance` calls.
+//! Chunking-invariance for the streaming codec.
+//!
+//! A value decodes the same no matter how its encoding is split across
+//! `Decoder::advance` calls.
 
 use vtty_codec::{Decode, Decoder, Encode, decode_from_slice, encode_to_vec};
 use vtty_core::{Event, Recording};

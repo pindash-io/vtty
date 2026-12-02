@@ -2,10 +2,33 @@
 
 <!-- cargo-rdme start -->
 
-The irreducible core of `vtty`: the [`Perform`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html) callback contract, the
-owned [`Event`](https://docs.rs/vtty_core/latest/vtty_core/event/enum.Event.html)/[`Recording`](https://docs.rs/vtty_core/latest/vtty_core/event/struct.Recording.html) API, the terminal model types (`ColorId`,
-`SgrFlags`, `Charset`, `TermFlags`, …), and the reference byte-cursor
-[`State`](https://docs.rs/vtty_core/latest/vtty_core/state/struct.State.html) sink.
+`Perform` contract, terminal model types and the `State` sink.
+
+Every `vtty` crate speaks these types: the [`Perform`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html) callback contract a
+parser dispatches into, the owned [`Event`](https://docs.rs/vtty_core/latest/vtty_core/event/enum.Event.html)/[`Recording`](https://docs.rs/vtty_core/latest/vtty_core/event/struct.Recording.html) mirror of it, the
+model enums and bitflags (`ColorId`, `SgrFlags`, `Charset`, `TermFlags`,
+`KittyFlags`, `MouseButton`, …), the reply formatters, and the reference
+byte-cursor [`State`](https://docs.rs/vtty_core/latest/vtty_core/state/struct.State.html) sink.
+
+There is no parser here: `vtty` supplies that.
+
+## Usage
+
+[`Recording`](https://docs.rs/vtty_core/latest/vtty_core/event/struct.Recording.html) is a [`Perform`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html) sink that keeps the events instead of drawing
+them:
+
+```rust
+use vtty_core::{Event, Perform, Recording};
+
+let mut rec = Recording::default();
+rec.print_bytes(b"hi");
+rec.execute(b'\n');
+
+assert_eq!(
+    rec.events,
+    vec![Event::PrintBytes(b"hi".to_vec()), Event::Execute(b'\n')],
+);
+```
 
 ## Features
 

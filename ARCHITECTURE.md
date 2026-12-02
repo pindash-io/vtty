@@ -12,14 +12,14 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 - `vtty_status`: `OSC 7501` Program Status Protocol.
 - `vtty_screen`: a minimal cell-grid terminal screen (`Screen` `Perform` sink).
 - `vtty_ffi`: raw C ABI over `vtty`.
-- `vtty_bench`: throughput benchmarks vs `vte`/`vt100`/`vtparse`/`rio-vt`.
+- `vtty_bench`: throughput benchmarks vs `vte`/`vt100`/`vtparse`/`rio-vt`/`fux-vt`.
 
 ## Design invariants
 
 - **Zero-allocation hot path**: `Parser::advance` dispatches to a `Perform` sink; the owned `Event` API (`parse_events`) is tests/tooling only.
 - **Panic-free**: `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic`.
 - **`no_std` by default**: optional `simd`/`simd-transcode` pull in `std`, selected per parser (`Parser::with_simd()`).
-- **`perf-inline` (on by default)**: `#[inline(always)]` on the parser and width hot paths is feature-gated; opt out for smaller code.
+- **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional, so a build has one shape; the SIMD paths are the only per-parser choice.
 - **Byte-accurate UTF-8**: partial code points are carried across calls.
 
 ## Resource limits
@@ -50,6 +50,7 @@ The parser is O(n) and bounds every buffer it owns:
 | `utf8.rs`        | incremental UTF-8 decoding                                        |
 | `simd.rs`        | SIMD byte scans + UTF-8 transcode (`simd`/`simd-transcode`)       |
 | `utf8_tables.rs` | compile-time SIMD transcode tables (`simd-transcode`)             |
+| `utils.rs`       | byte classes shared by the scalar and vector scanners             |
 
 `vtty_core` (contract + model + wire):
 
@@ -63,6 +64,8 @@ The parser is O(n) and bounds every buffer it owns:
 | `keyboard.rs` / `mouse.rs`          | kitty flags, mouse encoding                                          |
 | `reply.rs` / `termcap.rs`           | query replies (DECRQSS/DECRQM/XTGETTCAP): `reply`/`termcap` features |
 | `status.rs`                         | `OSC 7501` Program Status Protocol: `status` feature                 |
+| `conformance.rs`                    | DECSCL, DA1/DA2/DA3 and the `$`-family DCS reports                   |
+| `num.rs`                            | decimal formatting for the on-wire encoders                          |
 
 ## Parser data flow
 

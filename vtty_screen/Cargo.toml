@@ -1,7 +1,7 @@
 [package]
 name = "vtty_screen"
 version.workspace = true
-description = "A minimal cell-grid terminal screen for vtty: grid, cursor, SGR, scrolling and render."
+description = "Minimal cell-grid terminal screen driven by a Perform sink."
 keywords.workspace = true
 categories.workspace = true
 edition.workspace = true

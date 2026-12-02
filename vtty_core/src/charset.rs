@@ -3,7 +3,7 @@
 
 //! G0/G1 charset designation (`ESC ( 0` = DEC Special Graphics).
 //!
-//! SCS (Select Character Set) follows [ECMA-35] ([ISO 2022]); the GL/GR byte
+//! SCS (Select Character Set) follows [ECMA-35] and [ISO 2022]; the GL/GR byte
 //! treatment follows the [DEC parser state diagram]. The DEC Special Graphics
 //! glyph table is from EK-VT520-RM.
 //!
@@ -24,7 +24,9 @@ pub enum Charset {
 }
 
 impl Charset {
-    /// The designation byte (`ESC ( F`): `B` ASCII, `0` DEC, `A` British.
+    /// The designation byte (`ESC ( F`).
+    ///
+    /// `B` ASCII, `0` DEC, `A` British.
     #[inline]
     pub const fn to_u8(self) -> u8 {
         match self {
@@ -98,7 +100,7 @@ impl Charsets {
         self.0[Self::slot(g)] = charset;
     }
 
-    /// Read slot `g`; an out-of-range slot clamps to G3 (the last slot),
+    /// Reads slot `g`; an out-of-range slot clamps to G3 (the last slot),
     /// mirroring [`Self::designate`].
     #[inline]
     pub const fn get(self, g: usize) -> Charset {
@@ -146,11 +148,13 @@ impl core::ops::IndexMut<usize> for Charsets {
     }
 }
 
-/// The full ISO 2022 SCS (Select Character Set) state: the four designated
-/// G-sets plus the GL locking-shift slot and the `SS2`/`SS3` single shift. A
-/// single `Copy` value, so DECSC/DECRC saves the whole selection at once.
+/// The full ISO 2022 SCS (Select Character Set) state.
 ///
-/// # Example
+/// The four designated G-sets plus the GL locking-shift slot and the
+/// `SS2`/`SS3` single shift. A single `Copy` value, so DECSC/DECRC saves the
+/// whole selection at once.
+///
+/// # Examples
 ///
 /// ```
 /// use vtty_core::{Charset, Scs};
@@ -165,7 +169,9 @@ impl core::ops::IndexMut<usize> for Charsets {
 pub struct Scs {
     /// The four designated G-sets (G0..=G3).
     pub charsets: Charsets,
-    /// The GL locking-shift slot (ECMA-35 LS0..=LS3): 0..=3.
+    /// The GL locking-shift slot (ECMA-35 LS0..=LS3).
+    ///
+    /// 0..=3.
     pub gl: u8,
     /// `SS2`/`SS3` single shift for the next printable char only.
     pub single_shift: Option<u8>,
@@ -175,7 +181,9 @@ pub struct Scs {
 }
 
 impl Scs {
-    /// The power-on state: all G-sets ASCII, GL on G0, no single shift.
+    /// The power-on state.
+    ///
+    /// All G-sets ASCII, GL on G0, no single shift.
     pub const fn ascii() -> Self {
         Self {
             charsets: Charsets::ascii(),
@@ -194,14 +202,14 @@ impl Scs {
         }
     }
 
-    /// Set the GL locking-shift slot (LS0..=LS3).
+    /// Sets the GL locking-shift slot (LS0..=LS3).
     pub const fn shift(&mut self, g: u8) {
         self.gl = Charsets::slot(g as usize) as u8;
         self.ascii_fast = self.single_shift.is_none()
             && matches!(self.charsets.get(self.gl as usize), Charset::Ascii);
     }
 
-    /// Apply a C0/C1 shift byte (`SO`/`SI` lock GL, `SS2`/`SS3` shift once);
+    /// Applies a C0/C1 shift byte (`SO`/`SI` lock GL, `SS2`/`SS3` shift once);
     /// any other byte is a no-op.
     #[inline]
     pub const fn apply_shift(&mut self, byte: u8) {
@@ -220,8 +228,10 @@ impl Scs {
         }
     }
 
-    /// The active charset: an `SS2`/`SS3` single shift wins for one char, then the
-    /// GL locking shift, otherwise G0.
+    /// The active charset.
+    ///
+    /// An `SS2`/`SS3` single shift wins for one char, then the GL locking
+    /// shift, otherwise G0.
     pub const fn active(&self) -> Charset {
         let gl = match self.single_shift {
             Some(value) => value,
@@ -246,8 +256,10 @@ impl Scs {
         charset.map(c)
     }
 
-    /// Translate a char through the locked charset only: the bulk path, where the
-    /// caller already checked `single_shift` is `None`.
+    /// Translate a char through the locked charset only.
+    ///
+    /// The bulk path, where the caller already checked `single_shift` is
+    /// `None`.
     #[inline]
     pub const fn map_locked(&self, c: char) -> char {
         let charset = self.charsets.get(self.gl as usize);

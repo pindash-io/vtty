@@ -1,7 +1,7 @@
 [package]
 name = "vtty_codec"
 version.workspace = true
-description = "Compact, `no_std`, panic-free binary serialization."
+description = "Compact no_std binary Encode and Decode."
 keywords = ["serialization", "codec", "binary", "no-std"]
 categories = ["encoding"]
 edition.workspace = true

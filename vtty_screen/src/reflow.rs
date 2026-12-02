@@ -11,7 +11,7 @@ use vtty_width::cell_width;
 use crate::cell::{CONTINUATION, Cell};
 use crate::render::trailing_blanks;
 
-/// Build a `(row, continuation)` list from a flat grid.
+/// Builds a `(row, continuation)` list from a flat grid.
 pub(crate) fn rows_from(
     cells: &[Cell],
     continuation: &[bool],

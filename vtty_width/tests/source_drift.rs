@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The `Bytes` and `Codepoints` sources must agree: decoded on the fly or fed
-//! pre-decoded, the same text yields identical per-char widths.
+//! The `Bytes` and `Codepoints` sources must agree.
+//!
+//! Decoded on the fly or fed pre-decoded, the same text yields identical
+//! per-char widths.
 
 use vtty_width::{cell_widths, cell_widths_from_codepoints};
 
@@ -28,8 +30,9 @@ fn every_bmp_char_matches_between_sources() {
     }
 }
 
-/// Multi-char sequences a lone-char sweep cannot see: the emoji DFA, Hangul,
-/// combining marks and the printable-ASCII fast path.
+/// Multi-char sequences a lone-char sweep cannot see.
+///
+/// The emoji DFA, Hangul, combining marks and the printable-ASCII fast path.
 #[test]
 fn sequences_match_between_sources() {
     for s in [

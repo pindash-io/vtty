@@ -36,11 +36,15 @@ bitflags::bitflags! {
 }
 
 impl ScreenFlags {
-    /// Power-on modes: DECAWM autowrap + DECTCEM cursor visible.
+    /// Power-on modes.
+    ///
+    /// DECAWM autowrap + DECTCEM cursor visible.
     pub const DEFAULT: Self = Self::WRAP.union(Self::CURSOR_VISIBLE);
 }
 
-/// A single screen cell: glyph + SGR attributes.
+/// A single screen cell.
+///
+/// Glyph + SGR attributes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     /// The base glyph. `' '` is blank; `CONTINUATION` marks the trailing
@@ -52,8 +56,9 @@ pub struct Cell {
     pub fg: ColorId,
     /// Background color.
     pub bg: ColorId,
-    /// DECSCA protect attribute: selective erase (DECSED/DECSEL) skips
-    /// protected cells.
+    /// DECSCA protect attribute.
+    ///
+    /// Selective erase (DECSED/DECSEL) skips protected cells.
     pub protected: bool,
     /// Trailing zero-width or ZWJ-joined glyphs (combining marks, variation
     /// selectors, skin tones, emoji family members), inline up to eight.
@@ -100,7 +105,9 @@ impl Cell {
     }
 }
 
-/// Default DEC tab stops: every 8th column, starting at column 8 (0-based).
+/// Default DEC tab stops.
+///
+/// Every 8th column, starting at column 8 (0-based).
 pub(crate) fn default_tabs(cols: u32) -> Vec<bool> {
     (0..cols).map(|c| c != 0 && c.is_multiple_of(8)).collect()
 }

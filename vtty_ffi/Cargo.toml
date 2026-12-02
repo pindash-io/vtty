@@ -2,7 +2,7 @@
 name = "vtty_ffi"
 version.workspace = true
 edition.workspace = true
-description.workspace = true
+description = "C ABI over the vtty parser."
 keywords.workspace = true
 categories.workspace = true
 rust-version.workspace = true

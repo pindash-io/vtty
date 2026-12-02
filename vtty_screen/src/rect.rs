@@ -37,7 +37,9 @@ impl Screen {
         (c0, c1)
     }
 
-    /// DECFRA (`CSI Pc;Pl;Pr;Pt;Pb $ x`): fill a rectangle with `ch`.
+    /// DECFRA (`CSI Pc;Pl;Pr;Pt;Pb $ x`).
+    ///
+    /// Fill a rectangle with `ch`.
     pub(crate) fn decfra(&mut self, params: &[i32]) {
         let Some((r0, c0, r1, c1)) = self.rect(
             coord(params, 3),
@@ -60,7 +62,9 @@ impl Screen {
         }
     }
 
-    /// DECERA (`CSI Pl;Pr;Pt;Pb $ z`): blank a rectangle.
+    /// DECERA (`CSI Pl;Pr;Pt;Pb $ z`).
+    ///
+    /// Blank a rectangle.
     pub(crate) fn decera(&mut self, params: &[i32]) {
         let Some((r0, c0, r1, c1)) = self.rect(
             coord(params, 2),
@@ -77,7 +81,9 @@ impl Screen {
         }
     }
 
-    /// DECSERA (`CSI Pl;Pr;Pt;Pb $ {`): blank non-protected cells.
+    /// DECSERA (`CSI Pl;Pr;Pt;Pb $ {`).
+    ///
+    /// Blank non-protected cells.
     pub(crate) fn decsera(&mut self, params: &[i32]) {
         let Some((r0, c0, r1, c1)) = self.rect(
             coord(params, 2),
@@ -98,8 +104,10 @@ impl Screen {
         }
     }
 
-    /// DECCRA (`CSI Pts;Pl;Pr;Pt;Pb;Pp $ v`): copy a source rectangle to a
-    /// destination top-left corner, clipping to the screen.
+    /// DECCRA (`CSI Pts;Pl;Pr;Pt;Pb;Pp $ v`).
+    ///
+    /// Copy a source rectangle to a destination top-left corner, clipping to
+    /// the screen.
     pub(crate) fn deccra(&mut self, params: &[i32]) {
         let Some((r0, c0, r1, c1)) = self.rect(
             coord(params, 3),
@@ -171,7 +179,9 @@ fn coord(params: &[i32], i: usize) -> i32 {
     params.get(i).copied().unwrap_or(1).max(1)
 }
 
-/// DECRARA's "reverse": toggle SGR flags and swap foreground/background.
+/// DECRARA's "reverse".
+///
+/// Toggle SGR flags and swap foreground/background.
 fn reverse_sgr_to(params: &[i32], sgr: &mut SgrFlags, fg: &mut ColorId, bg: &mut ColorId) {
     let mut i = 0;
     while i < params.len() {

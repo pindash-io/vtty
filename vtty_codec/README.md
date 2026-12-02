@@ -2,10 +2,21 @@
 
 <!-- cargo-rdme start -->
 
-Compact, `no_std`, panic-free binary serialization.
+Compact `no_std` binary `Encode` and `Decode`.
 
-[`Encode`](https://docs.rs/vtty_codec/latest/vtty_codec/traits/trait.Encode.html) turns a value into a canonical byte stream and
-[`Decode`](https://docs.rs/vtty_codec/latest/vtty_codec/traits/trait.Decode.html) turns that stream back into a value.
+[`Encode`](https://docs.rs/vtty_codec/latest/vtty_codec/traits/trait.Encode.html) turns a value into a canonical byte stream and [`Decode`](https://docs.rs/vtty_codec/latest/vtty_codec/traits/trait.Decode.html) turns
+that stream back into a value. The codec is generic: any type that
+implements the two traits round-trips, including the `vtty_core` model
+types and `VTState` when its feature is on.
+
+## Usage
+
+```rust
+use vtty_codec::{decode_from_slice, encode_to_vec};
+
+let bytes = encode_to_vec(&vec![1u32, 2, 3])?;
+assert_eq!(decode_from_slice::<Vec<u32>>(&bytes)?, vec![1, 2, 3]);
+```
 
 ## Wire format
 
@@ -18,11 +29,11 @@ Compact, `no_std`, panic-free binary serialization.
   the items.
 - Enums: one discriminant byte followed by the variant payload.
 
-## Safety
+## Guarantees
 
-Encoding never allocates or panics. Decoding allocates only in proportion
-to the bytes actually read, so a bogus length prefix cannot force a large
-allocation; it fails with [`DecodeError::UnexpectedEof`](https://docs.rs/vtty_codec/latest/vtty_codec/error/enum.DecodeError.html#variant.UnexpectedEof) instead.
+Encoding never allocates or panics. Decoding allocates only in proportion to
+the bytes actually read, so a bogus length prefix cannot force a large
+allocation: it fails with [`DecodeError::UnexpectedEof`](https://docs.rs/vtty_codec/latest/vtty_codec/error/enum.DecodeError.html#variant.UnexpectedEof) instead.
 
 <!-- cargo-rdme end -->
 

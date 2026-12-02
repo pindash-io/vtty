@@ -1,7 +1,7 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Display cell width and emoji-sequence handling.
+//! Display cell widths and emoji segmentation for terminals.
 //!
 //! [`_documentation::width_model`] carries the whole document: Layers 1–3, the
 //! symbol-to-code binding, the invariants, and the Unicode conformance counts
@@ -49,9 +49,7 @@
 //!
 //! ## Credits
 //!
-//! The emoji DFA is provided by [`parley_emoji`] (MIT).
-//!
-//! [`parley_emoji`]: https://github.com/linebender/parley
+//! The emoji DFA is [`parley_emoji`](https://github.com/linebender/parley) (MIT).
 
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
@@ -97,11 +95,13 @@ pub use write_order::{
     EmojiTrace, SplitBoundaries, classify_cell, splice_offset, split_widths, wrap_width,
 };
 
-/// CJK width mode: East Asian Width "Ambiguous" chars become 2 cells, as
-/// `wcwidth` does under a CJK locale.
+/// CJK width mode.
+///
+/// East Asian Width "Ambiguous" chars become 2 cells, as `wcwidth` does under
+/// a CJK locale.
 static CJK_WIDTH: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
-/// Set whether Ambiguous chars are 2 cells wide.
+/// Sets whether Ambiguous chars are 2 cells wide.
 #[inline]
 pub fn set_cjk_width(wide: bool) {
     CJK_WIDTH.store(wide, core::sync::atomic::Ordering::Relaxed);

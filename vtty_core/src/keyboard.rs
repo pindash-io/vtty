@@ -1,10 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Kitty keyboard protocol flags (`CSI > flags u` / `CSI < count u`), plus
-//! the winit-free key-encoding model.
+//! Kitty keyboard protocol flags (`CSI > flags u` / `CSI < count u`), plus the
+//! winit-free key-encoding model.
 //!
-//! Reference: [kitty keyboard protocol].
+//! See the [kitty keyboard protocol] for the details.
 //!
 //! [kitty keyboard protocol]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/
 
@@ -43,7 +43,8 @@ pub enum KeyEncoding {
     /// xterm modifyOtherKeys. Carries the mode: 1 is `CSI 1;mod A`, 2 is
     /// `CSI 27;mod;code~`.
     ModifyOtherKeys(u8),
-    /// kitty keyboard protocol, `CSI code:mods u`. Carries the progressive-enhancement flags.
+    /// A kitty keyboard protocol key, `CSI code:mods u`, carrying the
+    /// progressive-enhancement flags.
     Kitty(u8),
 }
 
@@ -80,16 +81,20 @@ pub enum KeyLocation {
 pub struct KeyModes {
     /// DECKPAM/DECNKM (`ESC =` / `CSI ?66h`) application keypad.
     pub application_keypad: bool,
-    /// DEC 1035 (`CSI ?1035h`): ignore numlock, the keypad is always
-    /// numeric, never application.
+    /// DEC 1035 (`CSI ?1035h`).
+    ///
+    /// Ignore numlock, the keypad is always numeric, never application.
     pub numlock_ignored: bool,
-    /// DECBKM (`CSI ?67h`): Backspace sends `\x08` instead of `\x7f`.
+    /// DECBKM (`CSI ?67h`).
+    ///
+    /// Backspace sends `\x08` instead of `\x7f`.
     pub backarrow: bool,
 }
 
 impl KeyModes {
-    /// The effective application-keypad state: DECNKM on and numlock not
-    /// ignored.
+    /// The effective application-keypad state.
+    ///
+    /// DECNKM on and numlock not ignored.
     pub const fn keypad_application(&self) -> bool {
         self.application_keypad && !self.numlock_ignored
     }
@@ -148,8 +153,9 @@ bitflags::bitflags! {
 }
 
 impl Modifiers {
-    /// The xterm/kitty modifier bitfield: 1 = none, then shift = +1,
-    /// alt = +2, ctrl = +4, super = +8.
+    /// The xterm/kitty modifier bitfield.
+    ///
+    /// 1 = none, then shift = +1, alt = +2, ctrl = +4, super = +8.
     #[must_use]
     pub const fn encoded(self) -> u8 {
         1 + self.bits()
@@ -176,7 +182,9 @@ impl Modifiers {
     }
 }
 
-/// A terminal key, winit-free: the single representation the encoders need.
+/// A terminal key, winit-free.
+///
+/// The single representation the encoders need.
 #[derive(Clone, Copy, Debug)]
 pub enum Key {
     /// A character key; the legacy encoder sends its UTF-8.
@@ -187,7 +195,8 @@ pub enum Key {
     Tab,
     /// A functional key.
     Named(KeySpec),
-    /// A keypad key. `legacy` is `Some` for the keys the legacy encoder sends as keypad.
+    /// A keypad key. `legacy` is `Some` for the keys the legacy encoder sends
+    /// as keypad.
     Keypad {
         /// Kitty key code.
         kitty: u32,
@@ -197,7 +206,8 @@ pub enum Key {
         /// Legacy fallback spec for functional keypad keys (arrows/editing).
         spec: Option<KeySpec>,
     },
-    /// A modifier key under `report_all_keys`. `legacy` carries the bytes for keys that have them.
+    /// A modifier key under `report_all_keys`. `legacy` carries the bytes for
+    /// keys that have them.
     Modifier {
         /// Kitty key code.
         kitty: u32,
@@ -222,7 +232,7 @@ impl Key {
 /// [`KeyEncoding`]. The host maps its native keys into [`Key`] + [`Modifiers`]
 /// first.
 ///
-/// # Example
+/// # Examples
 ///
 /// ```
 /// use vtty_core::{Key, KeyEncoding, KeyEventKind, KeyModes, Modifiers, encode_key};
@@ -278,8 +288,10 @@ pub fn encode_key(
     }
 }
 
-/// The kitty fallback form for Enter/Tab/Backspace/Space: the raw byte unless
-/// a modifier, an event field, or `report_all_keys` forces the CSI-u form.
+/// The kitty fallback form for Enter/Tab/Backspace/Space.
+///
+/// The raw byte unless a modifier, an event field, or `report_all_keys`
+/// forces the CSI-u form.
 fn kitty_fallback(
     code: u32,
     bytes: &'static str,
@@ -422,14 +434,17 @@ fn encode_kitty_text(
     Some(b)
 }
 
-/// The shifted character of a Shift+key: the event `text`'s first char, else
-/// the uppercase base.
+/// The shifted character of a Shift+key.
+///
+/// The event `text`'s first char, else the uppercase base.
 fn shifted_char(ch: char, text: Option<&str>) -> Option<char> {
     text.and_then(|t| t.chars().next())
         .or_else(|| ch.to_uppercase().next())
 }
 
-/// The shifted text of a Shift+key: the shifted char, else the base itself.
+/// The shifted text of a Shift+key.
+///
+/// The shifted char, else the base itself.
 fn shifted_text(ch: char, text: Option<&str>) -> CompactString {
     shifted_char(ch, text).unwrap_or(ch).to_compact_string()
 }
@@ -447,8 +462,10 @@ const fn kitty_form(spec: KeySpec) -> Option<(u32, char)> {
     })
 }
 
-/// Encode a numeric-keypad key: SS3 `ESC O [<mod>]<sym>` in application mode,
-/// the plain char in numerical mode.
+/// Encode a numeric-keypad key.
+///
+/// SS3 `ESC O [<mod>]<sym>` in application mode, the plain char in numerical
+/// mode.
 fn encode_keypad(
     sym: char,
     plain: char,
@@ -518,7 +535,7 @@ const fn cursor_key_letter(key: &Key) -> Option<char> {
     }
 }
 
-/// Map an ASCII byte to its Ctrl control character (0x00-0x1F), if any.
+/// Maps an ASCII byte to its Ctrl control character (0x00-0x1F), if any.
 /// Follows vt100.net Table 3-5.
 #[must_use]
 pub const fn legacy_ctrl(byte: u8) -> Option<char> {
@@ -546,7 +563,7 @@ fn legacy_arrow(letter: char, app_cursor: bool) -> CompactString {
     }
 }
 
-/// Apply legacy modifiers (Shift/Alt/Ctrl) to an unmodified base sequence.
+/// Applies legacy modifiers (Shift/Alt/Ctrl) to an unmodified base sequence.
 fn legacy_modified(base: CompactString, key: &Key, mods: Modifiers) -> Option<CompactString> {
     let ctrl = mods.ctrl();
     let alt = mods.alt();
@@ -600,8 +617,9 @@ fn legacy_modified(base: CompactString, key: &Key, mods: Modifiers) -> Option<Co
     Some(out)
 }
 
-/// Legacy encoding (DECCKM-aware): arrows, named keys, Ctrl → control chars,
-/// Alt → ESC prefix.
+/// Legacy encoding (DECCKM-aware).
+///
+/// Arrows, named keys, Ctrl → control chars, Alt → ESC prefix.
 fn encode_legacy(
     key: &Key,
     app_cursor: bool,

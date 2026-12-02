@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Shared helpers for the differential tests: recorders mapping each reference
-//! parser's `Perform` callbacks onto `vtty::Event`, plus the corpus builder.
+//! Recorders and corpus shared by the differential tests.
+//!
+//! Each reference parser's `Perform` callbacks map onto [`vtty::Event`], so the
+//! streams can be compared directly.
 
 // Each test crate uses a different subset of these helpers.
 #![allow(
@@ -14,8 +16,8 @@ use smallvec::SmallVec;
 
 use vtty::Event;
 
-/// Flatten a params object (vte/rio-vt's nested sub-param iterator) into the
-/// flat `i32` vector [`Event`] uses.
+/// Flattens a nested sub-param iterator into the flat `i32` vector [`Event`]
+/// uses.
 macro_rules! flat_params {
     ($params:expr) => {
         $params
@@ -26,10 +28,10 @@ macro_rules! flat_params {
     };
 }
 
-/// Run vtty (scalar path) and normalize to the vte-family convention:
-/// - the `-1` empty-colon and `-2` empty-semicolon sentinels become 0
-///   (vte uses 0 for an empty param);
-/// - a param-less CSI/DCS dispatches `[]` in vtty but `[0]` in vte/rio-vt.
+/// Runs vtty's scalar path, normalized to the vte-family convention.
+///
+/// - The `-1` empty-colon and `-2` empty-semicolon sentinels become `0`.
+/// - A param-less CSI/DCS dispatches `[]`, where vte and rio-vt dispatch `[0]`.
 pub(crate) fn run_vtty(bytes: &[u8]) -> Vec<Event> {
     let mut p = vtty::Parser::new();
     let mut events = p.parse_events(bytes);
@@ -97,7 +99,7 @@ impl vte::Perform for VteRec {
     }
 }
 
-/// Run vte, mapping its `Perform` callbacks to `vtty::Event`.
+/// Runs vte, mapping its `Perform` callbacks to `vtty::Event`.
 pub(crate) fn run_vte(bytes: &[u8]) -> Vec<Event> {
     let mut rec = VteRec { acts: Vec::new() };
     let mut p = vte::Parser::new();
@@ -105,8 +107,8 @@ pub(crate) fn run_vte(bytes: &[u8]) -> Vec<Event> {
     rec.acts
 }
 
-/// Records rio-vt's `Perform` callbacks into `vtty::Event`. rio-vt is a fork
-/// of Alacritty's VTE, so the dispatch surface mirrors vte's.
+/// Records rio-vt's callbacks into [`vtty::Event`]; its dispatch surface
+/// mirrors vte's.
 struct RioRec {
     acts: Vec<Event>,
 }
@@ -175,7 +177,7 @@ impl rio_vt::performer::parser::Perform for RioRec {
     }
 }
 
-/// Run rio-vt, mapping its `Perform` callbacks to `vtty::Event`.
+/// Runs rio-vt, mapping its `Perform` callbacks to `vtty::Event`.
 pub(crate) fn run_rio(bytes: &[u8]) -> Vec<Event> {
     let mut rec = RioRec { acts: Vec::new() };
     let mut p = rio_vt::performer::parser::Parser::new();
@@ -183,9 +185,12 @@ pub(crate) fn run_rio(bytes: &[u8]) -> Vec<Event> {
     rec.acts
 }
 
-/// Build the corpus: all C0/C1 controls, `ESC`/`CSI`/`OSC`/`DCS` variants, UTF-8.
-/// `DEL` (`0x7f`), raw 8-bit C1, and `SOS`/`PM`/`APC` are excluded: vtty diverges
-/// from the vte family there on purpose (documented in `parser.rs`).
+/// Builds the corpus.
+///
+/// C0/C1 controls, `ESC`/`CSI`/`OSC`/`DCS` variants, UTF-8.
+///
+/// `DEL`, raw 8-bit C1 and `SOS`/`PM`/`APC` are excluded: vtty diverges from
+/// the vte family there on purpose, as `parser.rs` documents.
 pub(crate) fn corpus() -> Vec<Vec<u8>> {
     let mut v: Vec<Vec<u8>> = Vec::new();
 
@@ -518,8 +523,8 @@ pub(crate) fn has_osc_verbatim_divergence(data: &[u8]) -> bool {
     false
 }
 
-/// Build a human-readable difference report when two event streams differ.
-/// Normalize `Event`s for differential comparison against parsers that
+/// Builds a human-readable difference report when two event streams differ.
+/// Normalizes `Event`s for differential comparison against parsers that
 /// cannot express vtty's richer dispatch (`sep` colon bitfield, bulk
 /// `PrintBytes` runs). Expands `PrintBytes` into per-byte `Print` and zeroes
 /// `sep`, so only the semantic action stream is compared.
