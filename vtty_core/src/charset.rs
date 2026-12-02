@@ -3,14 +3,13 @@
 
 //! G0/G1 charset designation (`ESC ( 0` = DEC Special Graphics).
 //!
-//! SCS (Select Character Set) follows
-//! [ECMA-35] and [ISO 2022]; the GL/GR byte
-//! treatment follows the DEC parser state diagram
-//! (<https://vt100.net/emu/dec_ansi_parser>). The DEC Special Graphics glyph
-//! table is from EK-VT520-RM.
+//! SCS (Select Character Set) follows [ECMA-35] and [ISO 2022]; the GL/GR byte
+//! treatment follows the [DEC parser state diagram]. The DEC Special Graphics
+//! glyph table is from EK-VT520-RM.
 //!
 //! [ECMA-35]: https://www.ecma-international.org/publications-and-standards/standards/ecma-35/
 //! [ISO 2022]: https://en.wikipedia.org/wiki/ISO/IEC_2022
+//! [DEC parser state diagram]: https://vt100.net/emu/dec_ansi_parser
 
 /// A designated charset for G0/G1 (`ESC ( 0` = DEC Special Graphics).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

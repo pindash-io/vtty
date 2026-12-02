@@ -32,10 +32,10 @@ bitflags::bitflags! {
         const OVERLINE = 1 << 8;
         /// SGR 6 rapid blink (parse-only; screens store it as [`Self::BLINK`]).
         const BLINK_RAPID = 1 << 9;
-        /// Parse-time mark.
+        /// Marks an SGR "reset" code during parsing.
         ///
-        /// An SGR "reset" code clears the carried flags rather than setting
-        /// them (stripped before the flags reach state).
+        /// A reset clears the carried flags rather than setting them; the mark
+        /// is stripped before flags reach state.
         const RESET = 1 << 10;
     }
 }

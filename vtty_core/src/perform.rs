@@ -3,9 +3,11 @@
 
 //! Callback interface the byte parser dispatches to.
 //!
-//! Each method matches an action in the DEC parser state diagram
-//! (<https://vt100.net/emu/dec_ansi_parser>): `print`, `execute`,
-//! `esc_dispatch`, `csi_dispatch`, `hook`/`put`/`unhook`, `osc_dispatch`.
+//! Each method matches an action in the [DEC parser state diagram]: `print`,
+//! `execute`, `esc_dispatch`, `csi_dispatch`, `hook`/`put`/`unhook`,
+//! `osc_dispatch`.
+//!
+//! [DEC parser state diagram]: https://vt100.net/emu/dec_ansi_parser
 
 /// A sink for the byte parser's decoded output.
 ///

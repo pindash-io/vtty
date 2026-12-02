@@ -1,7 +1,7 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Display cell width and emoji-sequence handling.
+//! Display cell widths and emoji segmentation for terminals.
 //!
 //! [`_documentation::width_model`] carries the whole document: Layers 1–3, the
 //! symbol-to-code binding, the invariants, and the Unicode conformance counts

@@ -4,9 +4,10 @@
 //! Mouse event encoding (X10 / normal / SGR / urxvt / pixel).
 //!
 //! Mouse tracking is an xterm extension using DEC private modes
-//! 9/1000/1002/1003/1005/1006/1015/1016; see the
-//! [xterm ctlseqs](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html)
-//! Mouse Tracking section.
+//! 9/1000/1002/1003/1005/1006/1015/1016; see the "Mouse Tracking" section of
+//! the [xterm control sequences].
+//!
+//! [xterm control sequences]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html
 
 use compact_str::CompactString;
 use compact_str::format_compact;

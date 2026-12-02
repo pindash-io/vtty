@@ -147,10 +147,8 @@ pub struct Parser {
     /// present only with the `simd` feature.
     #[cfg(feature = "simd")]
     simd: bool,
-    /// Test-only.
-    ///
-    /// Route the escape states through the table instead of the inline
-    /// handlers, so tests can differential the two.
+    /// Routes the escape states through the table instead of the inline
+    /// handlers, so a test can differential the two. Test-only.
     #[cfg(test)]
     cold: bool,
 }
@@ -744,8 +742,9 @@ impl Parser {
     /// Raw 8-bit C1 → (action, next state).
     ///
     /// An introducer starts its sequence, `ST` (`0x9c`) is a no-op, and any
-    /// other control executes and returns to ground. See
-    /// <https://vt100.net/emu/dec_ansi_parser>.
+    /// other control executes and returns to ground.
+    ///
+    /// [DEC parser state diagram]: https://vt100.net/emu/dec_ansi_parser
     #[inline]
     const fn c1_transition(b: u8) -> (Action, ParseState) {
         match b {
@@ -1593,8 +1592,9 @@ mod tests {
     /// DEC's anywhere rule.
     ///
     /// An introducer re-enters, `ST` is a no-op, and any other C1 control
-    /// executes and returns to ground. See
-    /// <https://vt100.net/emu/dec_ansi_parser>.
+    /// executes and returns to ground.
+    ///
+    /// [DEC parser state diagram]: https://vt100.net/emu/dec_ansi_parser
     #[test]
     fn c1_transition_matches_dec_anywhere() {
         for b in 0x80..=0x9f {

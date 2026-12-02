@@ -1,7 +1,7 @@
 [package]
 name = "vtty_core"
 version.workspace = true
-description = "The irreducible core of vtty: the Perform contract, model types, and the State sink."
+description = "Perform contract, terminal model types and the State sink."
 keywords.workspace = true
 categories.workspace = true
 edition.workspace = true

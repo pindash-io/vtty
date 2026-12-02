@@ -4,7 +4,7 @@
 
 # vtty
 
-**Zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding and `no_std` support**
+**Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and no_std support.**
 
 [![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/vtty)
 [![docs.rs](https://docs.rs/vtty/badge.svg)](https://docs.rs/vtty)
@@ -16,24 +16,26 @@
 
 ## Crates
 
-| crate                              | purpose                                                 |
-| ---                                | ---                                                     |
-| [`vtty`](vtty)              | the parser (re-exports `vtty_core`)                     |
-| [`vtty_core`](vtty_core)         | terminal model types + `Perform`                        |
-| [`vtty_codec`](vtty_codec)       | `no_std` binary `Encode`/`Decode` codec for `vtty_core` |
-| [`vtty_width`](vtty_width)       | display cell width + emoji sequences                    |
-| [`vtty_grapheme`](vtty_grapheme) | UAX #29 grapheme cluster segmentation                   |
-| [`vtty_status`](vtty_status)     | `OSC 7501` Program Status Protocol                      |
-| [`vtty_screen`](vtty_screen)     | cell-grid terminal screen                               |
-| [`vtty_ffi`](vtty_ffi)           | raw C ABI                                               |
-| [`vtty_bench`](vtty_bench)       | throughput benchmarks                                   |
+| crate                            | purpose                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
+| [`vtty`](vtty)                   | Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and no_std support. |
+| [`vtty_core`](vtty_core)         | Perform contract, terminal model types and the State sink.                           |
+| [`vtty_codec`](vtty_codec)       | Compact no_std binary Encode and Decode.                                             |
+| [`vtty_width`](vtty_width)       | Display cell widths and emoji segmentation for terminals.                            |
+| [`vtty_grapheme`](vtty_grapheme) | UAX #29 grapheme cluster segmentation with terminal cell widths.                     |
+| [`vtty_status`](vtty_status)     | OSC 7501 Program Status Protocol codec and Perform hook.                             |
+| [`vtty_screen`](vtty_screen)     | Minimal cell-grid terminal screen driven by a Perform sink.                          |
+| [`vtty_ffi`](vtty_ffi)           | C ABI over the vtty parser.                                                          |
+| [`vtty_bench`](vtty_bench)       | Throughput benchmarks against other terminal parsers.                                |
+| [`vtty_fuzz`](fuzz)              | Differential fuzz targets for the vtty parsers.                                      |
 
 ## Features
 
-- **Safety**: `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic`.
-- **Zero-allocation**: bulk `print_bytes` / `print_codepoints`.
-- **`no_std`**: optional `simd` / `simd-transcode` features.
-- **UTF-8**: maximal-subpart substitution; 8-bit C1 controls.
+- **Safety**: `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic` in any library crate.
+- **Zero-allocation**: bulk `print_bytes` / `print_codepoints`; a parser is inline state plus one `OSC` payload buffer.
+- **`no_std`**: on by default. `simd` and `simd-transcode` opt into `std` (they pull in `fearless_simd`), selected per parser with `Parser::with_simd`.
+- **UTF-8**: maximal-subpart substitution; 8-bit C1 controls; a split code point or escape sequence carries across `advance` calls.
+- **Replies**: `reply` (default) formats DECRQSS/DECRQM answers; `termcap` adds the XTGETTCAP table; `status` adds the `OSC 7501` codec.
 - **Serialization**: compact, `no_std`, zero-allocation `Encode`/`Decode` codec (`vtty_codec`) for events, replies, and terminal state.
 
 ## Install
@@ -81,7 +83,7 @@ assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
 
 ## Benchmarks
 
-Throughput vs `vte`/`vt100`/`vtparse`/`rio-vt`; see [`vtty_bench`](vtty_bench) for the full table.
+Throughput vs `vte`/`vt100`/`vtparse`/`rio-vt`/`fux-vt`; see [`vtty_bench`](vtty_bench) for the full table.
 
 ## Documentation
 

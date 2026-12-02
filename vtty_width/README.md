@@ -2,7 +2,7 @@
 
 <!-- cargo-rdme start -->
 
-Display cell width and emoji-sequence handling.
+Display cell widths and emoji segmentation for terminals.
 
 [`_documentation::width_model`](https://docs.rs/vtty_width/latest/vtty_width/_documentation/width_model/) carries the whole document: Layers 1–3, the
 symbol-to-code binding, the invariants, and the Unicode conformance counts
@@ -47,9 +47,7 @@ back to one cluster per char.
 
 ## Credits
 
-The emoji DFA is provided by [`parley_emoji`] (MIT).
-
-[`parley_emoji`]: https://github.com/linebender/parley
+The emoji DFA is [`parley_emoji`](https://github.com/linebender/parley) (MIT).
 
 <!-- cargo-rdme end -->
 

@@ -4,7 +4,9 @@
 //! Kitty keyboard protocol flags (`CSI > flags u` / `CSI < count u`), plus the
 //! winit-free key-encoding model.
 //!
-//! See <https://sw.kovidgoyal.net/kitty/keyboard-protocol/> for the protocol.
+//! See the [kitty keyboard protocol] for the details.
+//!
+//! [kitty keyboard protocol]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/
 
 use alloc::string::ToString;
 

@@ -2,8 +2,8 @@
 
 <!-- cargo-rdme start -->
 
-A zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding
-and `no_std` support.
+Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and
+`no_std` support.
 
 `vtty` turns bytes into typed events via the `Perform` callback trait and
 re-exports the terminal model types (`ColorId`, `SgrFlags`, `Charset`, …)
@@ -11,7 +11,9 @@ from `vtty_core`. The companion `vtty_codec` crate provides the compact
 binary `Encode`/`Decode` implementations for the owned types.
 
 The parser implements the DEC VT500 state machine from Paul Flo Williams'
-[A parser for DEC's ANSI-compatible video terminals][dec-parser].
+[A parser for DEC's ANSI-compatible video terminals].
+
+[A parser for DEC's ANSI-compatible video terminals]: https://vt100.net/emu/dec_ansi_parser
 
 ## Usage
 
@@ -77,8 +79,6 @@ cargo test -p vtty
 cargo test -p vtty --test vt_differential -- --nocapture     # parity vs vte
 cargo test -p vtty --test vt_differential_rio -- --nocapture # parity vs rio-vt
 ```
-
-[dec-parser]: https://vt100.net/emu/dec_ansi_parser
 
 <!-- cargo-rdme end -->
 

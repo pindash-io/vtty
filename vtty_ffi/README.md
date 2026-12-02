@@ -2,8 +2,9 @@
 
 <!-- cargo-rdme start -->
 
-Raw C ABI over `vtty`'s byte-cursor state (`vtty::State`). Declared in
-`vtty_ffi.h`.
+C ABI over the `vtty` parser, declared in `vtty_ffi.h`.
+
+The state behind the opaque pointer is a [`vtty::State`](https://docs.rs/vtty_core/latest/vtty_core/state/struct.State.html) byte cursor.
 
 ## Usage
 
@@ -25,9 +26,11 @@ API: `vt_version` · `vt_new` · `vt_free` · `vt_reset` · `vt_advance` ·
 `vt_flush` · `vt_text` · `vt_text_len` · `vt_cursor` · `vt_line_count` ·
 `vt_cursor_row` · `vt_cursor_col` · `vt_line_range`.
 
-Build: `cargo build -p vtty_ffi` (cdylib + staticlib).
+Build.
 
-## Example
+`cargo build -p vtty_ffi` (cdylib + staticlib).
+
+## Examples
 
 `examples/ffi/term_demo.c` spawns a shell on a pseudo-terminal and runs
 it as a minimal interactive terminal (keystrokes in, shell output out).

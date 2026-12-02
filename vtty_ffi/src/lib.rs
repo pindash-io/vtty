@@ -1,8 +1,9 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Raw C ABI over `vtty`'s byte-cursor state (`vtty::State`). Declared in
-//! `vtty_ffi.h`.
+//! C ABI over the `vtty` parser, declared in `vtty_ffi.h`.
+//!
+//! The state behind the opaque pointer is a [`vtty::State`] byte cursor.
 //!
 //! ## Usage
 //!
@@ -34,6 +35,7 @@
 //! it as a minimal interactive terminal (keystrokes in, shell output out).
 //! See the file's header for build instructions.
 
+#![deny(missing_docs)]
 #![deny(clippy::undocumented_unsafe_blocks)]
 #![expect(
     missing_debug_implementations,

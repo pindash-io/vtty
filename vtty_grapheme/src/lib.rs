@@ -1,11 +1,13 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! UAX #29 extended grapheme cluster segmentation, with per-cluster cell
-//! widths from [`vtty_width`]. Implements the GB1–GB13 rules over its [`Gcb`]
-//! property (`Extended_Pictographic` folded in as [`Gcb::ExtPict`]).
+//! UAX #29 grapheme cluster segmentation with terminal cell widths.
 //!
-//! ## Examples
+//! Per-cluster widths come from [`vtty_width`]. Implements the GB1–GB13 rules
+//! over its [`Gcb`] property (`Extended_Pictographic` folded in as
+//! [`Gcb::ExtPict`]).
+//!
+//! ## Usage
 //!
 //! ```
 //! use vtty_grapheme::{cluster_widths, graphemes};
@@ -19,6 +21,7 @@
 //! assert_eq!(widths, [2, 1, 1, 1, 2]);
 //! ```
 
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 use vtty_width::Gcb;

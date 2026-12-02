@@ -1,11 +1,33 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Core types and traits shared by the `vtty` crates.
+//! `Perform` contract, terminal model types and the `State` sink.
 //!
-//! The [`Perform`] callback contract, the owned [`Event`]/[`Recording`] API, the
-//! terminal model types (`ColorId`, `SgrFlags`, `Charset`, `TermFlags`, …), and
-//! the reference byte-cursor [`State`] sink.
+//! Every `vtty` crate speaks these types: the [`Perform`] callback contract a
+//! parser dispatches into, the owned [`Event`]/[`Recording`] mirror of it, the
+//! model enums and bitflags (`ColorId`, `SgrFlags`, `Charset`, `TermFlags`,
+//! `KittyFlags`, `MouseButton`, …), the reply formatters, and the reference
+//! byte-cursor [`State`] sink.
+//!
+//! There is no parser here: `vtty` supplies that.
+//!
+//! ## Usage
+//!
+//! [`Recording`] is a [`Perform`] sink that keeps the events instead of drawing
+//! them:
+//!
+//! ```
+//! use vtty_core::{Event, Perform, Recording};
+//!
+//! let mut rec = Recording::default();
+//! rec.print_bytes(b"hi");
+//! rec.execute(b'\n');
+//!
+//! assert_eq!(
+//!     rec.events,
+//!     vec![Event::PrintBytes(b"hi".to_vec()), Event::Execute(b'\n')],
+//! );
+//! ```
 //!
 //! ## Features
 //!

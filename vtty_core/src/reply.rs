@@ -5,8 +5,9 @@
 //!
 //! DECRQSS, DECRQM, XTGETTCAP and the `$`-family DCS reports.
 //!
-//! See the `DECronomicon` `CSI`/`DCS` tables
-//! (<https://vt100.net/emu/ctrlseq_dec.html>) and EK-VT520-RM §5.
+//! See the `DECronomicon` [CSI/DCS tables] and EK-VT520-RM §5.
+//!
+//! [CSI/DCS tables]: https://vt100.net/emu/ctrlseq_dec.html
 
 use alloc::string::ToString;
 use core::fmt::Write as _;

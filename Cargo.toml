@@ -14,7 +14,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-description = "Zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding and no_std support."
+description = "Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and no_std support."
 keywords = ["terminal", "vt", "ansi", "parser", "escape"]
 categories = ["parsing", "text-processing"]
 edition = "2024"

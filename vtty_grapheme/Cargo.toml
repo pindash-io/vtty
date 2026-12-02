@@ -2,7 +2,7 @@
 name = "vtty_grapheme"
 version.workspace = true
 edition.workspace = true
-description.workspace = true
+description = "UAX #29 grapheme cluster segmentation with terminal cell widths."
 keywords.workspace = true
 categories.workspace = true
 rust-version.workspace = true

@@ -2,15 +2,26 @@
 
 <!-- cargo-rdme start -->
 
-`OSC 7501` Program Status Protocol for `vtty`.
+`OSC 7501` Program Status Protocol codec and `Perform` hook.
 
-The optional status extension: the [`ProgramStatus`](https://docs.rs/vtty_status/latest/vtty_status/status/struct.ProgramStatus.html) codec (parse/encode)
-and the [`PerformProgramStatus`](https://docs.rs/vtty_status/latest/vtty_status/status/trait.PerformProgramStatus.html) hook, which a [`vtty_core::Perform`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html) sink
-implements to receive typed reports.
+The optional `OSC 7501` extension: the [`ProgramStatus`](https://docs.rs/vtty_status/latest/vtty_status/status/struct.ProgramStatus.html) codec (parse and
+encode) and the [`PerformProgramStatus`](https://docs.rs/vtty_status/latest/vtty_status/status/trait.PerformProgramStatus.html) hook, which a
+[`vtty_core::Perform`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html) sink implements to receive typed reports instead of
+parsing the escape sequence itself.
 
-Reference: [Program Status Protocol].
+## Usage
 
-[Program Status Protocol]: https://www.superlogical.com/rex/docs/build/program-status
+```rust
+use vtty_status::ProgramStatus;
+
+let status = ProgramStatus::parse(b"state=working:progress=42").unwrap();
+assert_eq!(status.progress, Some(42));
+
+let mut seq = Vec::new();
+status.write_osc(&mut seq);
+assert!(seq.starts_with(b"\x1b]7501;"));
+```
+See <https://www.superlogical.com/rex/docs/build/program-status>.
 
 <!-- cargo-rdme end -->
 

@@ -1,8 +1,8 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! A zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding
-//! and `no_std` support.
+//! Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and
+//! `no_std` support.
 //!
 //! `vtty` turns bytes into typed events via the `Perform` callback trait and
 //! re-exports the terminal model types (`ColorId`, `SgrFlags`, `Charset`, …)
@@ -10,8 +10,9 @@
 //! binary `Encode`/`Decode` implementations for the owned types.
 //!
 //! The parser implements the DEC VT500 state machine from Paul Flo Williams'
-//! [A parser for DEC's ANSI-compatible video terminals]
-//! (<https://vt100.net/emu/dec_ansi_parser>).
+//! [A parser for DEC's ANSI-compatible video terminals].
+//!
+//! [A parser for DEC's ANSI-compatible video terminals]: https://vt100.net/emu/dec_ansi_parser
 //!
 //! ## Usage
 //!

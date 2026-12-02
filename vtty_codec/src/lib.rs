@@ -1,10 +1,24 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Compact, `no_std`, panic-free binary serialization.
+//! Compact `no_std` binary `Encode` and `Decode`.
 //!
-//! [`Encode`] turns a value into a canonical byte stream and
-//! [`Decode`] turns that stream back into a value.
+//! [`Encode`] turns a value into a canonical byte stream and [`Decode`] turns
+//! that stream back into a value. The codec is generic: any type that
+//! implements the two traits round-trips, including the `vtty_core` model
+//! types and `VTState` when its feature is on.
+//!
+//! ## Usage
+//!
+//! ```
+//! use vtty_codec::{decode_from_slice, encode_to_vec};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let bytes = encode_to_vec(&vec![1u32, 2, 3])?;
+//! assert_eq!(decode_from_slice::<Vec<u32>>(&bytes)?, vec![1, 2, 3]);
+//! # Ok(())
+//! # }
+//! ```
 //!
 //! ## Wire format
 //!
@@ -24,6 +38,7 @@
 //! allocation: it fails with [`DecodeError::UnexpectedEof`] instead.
 
 #![no_std]
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 #![expect(
     clippy::cast_possible_truncation,

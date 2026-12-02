@@ -5,8 +5,10 @@
 //!
 //! ANSI `CSI Ps h/l` (SM/RM) and DEC private `CSI ? Pm h/l` (DECSET/DECRST),
 //! plus `CSI ? Ps $ p` (DECRQM). Private-mode numbers follow the
-//! [DECronomicon table](https://vt100.net/emu/dec_private_modes.html) and
-//! [xterm's ctlseqs](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
+//! [DECronomicon mode table] and the [xterm control sequences].
+//!
+//! [DECronomicon mode table]: https://vt100.net/emu/dec_private_modes.html
+//! [xterm control sequences]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html
 
 /// Define the DEC private-mode mapping from `Flag => number` pairs, together
 /// with both lookups.
