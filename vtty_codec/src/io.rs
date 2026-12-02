@@ -10,9 +10,17 @@ use crate::error::{DecodeError, EncodeError};
 /// A minimal byte sink for encoding (a `no_std` subset of `std::io::Write`).
 pub trait Write {
     /// Appends `buf` to the sink.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EncodeError`] when the sink cannot accept the bytes.
     fn write(&mut self, buf: &[u8]) -> Result<(), EncodeError>;
 
     /// Appends a single byte to the sink.
+    ///
+    /// # Errors
+    ///
+    /// As [`Write::write`].
     #[inline]
     fn write_byte(&mut self, byte: u8) -> Result<(), EncodeError> {
         self.write(&[byte])
@@ -21,8 +29,13 @@ pub trait Write {
 
 /// A minimal byte source for decoding (a `no_std` subset of `std::io::Read`).
 pub trait Read {
-    /// Copies up to `buf.len()` bytes into `buf`, returning how many; `Ok(0)`
-    /// is end of input.
+    /// Copies up to `buf.len()` bytes into `buf`, returning how many.
+    ///
+    /// `Ok(0)` is end of input.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DecodeError`] when the source cannot be read.
     fn read(&mut self, buf: &mut [u8]) -> Result<usize, DecodeError>;
 
     /// The total input length remaining, if known up front. Slice readers
@@ -33,6 +46,10 @@ pub trait Read {
     }
 
     /// Reads a single byte.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DecodeError::UnexpectedEof`] at end of input.
     #[inline]
     fn read_byte(&mut self) -> Result<u8, DecodeError> {
         let mut byte = [0_u8; 1];
@@ -43,6 +60,10 @@ pub trait Read {
     }
 
     /// Reads exactly `buf.len()` bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DecodeError::UnexpectedEof`] when the input ends early.
     #[inline]
     fn read_exact(&mut self, buf: &mut [u8]) -> Result<(), DecodeError> {
         let mut filled = 0;
