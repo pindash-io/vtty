@@ -1,8 +1,9 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! VT input throughput across parsers: vtty, vte, vt100, vtparse, rio-vt and
-//! fux-vt.
+//! VT input throughput across parsers.
+//!
+//! Vtty, vte, vt100, vtparse, rio-vt and fux-vt.
 //!
 //! Every parser feeds the same byte corpora into a counting sink, so this
 //! measures parser + dispatch cost, not grid mutation. vt100 and fux-vt expose
@@ -548,7 +549,9 @@ fn bench_vt_input(c: &mut Criterion) {
     group.finish();
 }
 
-/// Full pipeline: parser + `vtty_screen` cell grid.
+/// Full pipeline.
+///
+/// Parser + `vtty_screen` cell grid.
 fn bench_vt_screen(c: &mut Criterion) {
     const BYTES: usize = 2 * 1024 * 1024;
     let cases = [
@@ -725,10 +728,11 @@ fn bench_vt_parallel(c: &mut Criterion) {
     group.finish();
 }
 
-/// Real terminal input streams: alacritty's test recordings plus an
-/// asciinema cast. The `vt_test_*` entries are vttest recordings.
-/// Load the real terminal corpus from the `BENCH_CORPUS` directory; empty
-/// when unset.
+/// Real terminal input streams.
+///
+/// Alacritty's test recordings plus an asciinema cast. The `vt_test_*`
+/// entries are vttest recordings. Load the real terminal corpus from the
+/// `BENCH_CORPUS` directory; empty when unset.
 fn recordings() -> Vec<(String, Vec<u8>)> {
     let Some(dir) = std::env::var_os("BENCH_CORPUS") else {
         return Vec::new();

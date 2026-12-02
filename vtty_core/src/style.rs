@@ -32,8 +32,10 @@ bitflags::bitflags! {
         const OVERLINE = 1 << 8;
         /// SGR 6 rapid blink (parse-only; screens store it as [`Self::BLINK`]).
         const BLINK_RAPID = 1 << 9;
-        /// Parse-time mark: an SGR "reset" code clears the carried flags
-        /// rather than setting them (stripped before the flags reach state).
+        /// Parse-time mark.
+        ///
+        /// An SGR "reset" code clears the carried flags rather than setting
+        /// them (stripped before the flags reach state).
         const RESET = 1 << 10;
     }
 }
@@ -186,7 +188,7 @@ pub enum CursorStyle {
 }
 
 impl CursorStyle {
-    /// Parse a cursor-style name ("block"/"bar"/"underline"/"none"). Unknown → `Bar`.
+    /// Parses a cursor-style name ("block"/"bar"/"underline"/"none"). Unknown → `Bar`.
     pub fn parse(name: &str) -> Self {
         match name.trim().to_ascii_lowercase().as_str() {
             "block" => Self::Block,
@@ -197,7 +199,7 @@ impl CursorStyle {
         }
     }
 
-    /// Map a DECSCUSR parameter to a shape; unsupported codes → [`Self::None`]
+    /// Maps a DECSCUSR parameter to a shape; unsupported codes → [`Self::None`]
     /// (the caller leaves the cursor style unchanged).
     #[inline]
     pub const fn from_decscusr(param: i32) -> Self {
@@ -209,7 +211,7 @@ impl CursorStyle {
         }
     }
 
-    /// Map an `OSC 50` `CursorShape=N` parameter (0 = block, 1 = beam,
+    /// Maps an `OSC 50` `CursorShape=N` parameter (0 = block, 1 = beam,
     /// 2 = underline); unsupported codes → `None`.
     #[inline]
     pub const fn from_osc(param: i32) -> Self {
@@ -298,13 +300,15 @@ pub enum SgrEffect {
     ClearUnderlineColor,
 }
 
-/// A raw SGR (`CSI … m`) attribute sequence: the parameter values plus the
-/// colon-separator bitfield (bit `i` = parameter `i` followed by `:`).
+/// A raw SGR (`CSI … m`) attribute sequence.
+///
+/// The parameter values plus the colon-separator bitfield (bit `i` =
+/// parameter `i` followed by `:`).
 ///
 /// Params are inline-allocated, so the common one-to-eight param SGR sequence
 /// never touches the heap.
 ///
-/// # Example
+/// # Examples
 ///
 /// Raw params are usually turned into [`SgrEffect`]s with the
 /// [`single_effect`] or [`parse_effects`] fast paths:
@@ -329,7 +333,7 @@ pub struct Sgr {
 }
 
 impl Sgr {
-    /// Build an SGR sequence from raw CSI dispatch parts.
+    /// Builds an SGR sequence from raw CSI dispatch parts.
     pub const fn new(params: SmallVec<i32, 8>, sep: u16) -> Self {
         Self { params, sep }
     }
@@ -349,7 +353,7 @@ impl Sgr {
     }
 }
 
-/// Parse an SGR sequence into `out`, which the caller reuses. Colors stay
+/// Parses an SGR sequence into `out`, which the caller reuses. Colors stay
 /// unresolved [`ColorSpec`]s for the consumer's palette.
 pub fn parse_effects(params: &[i32], sep: u16, out: &mut SmallVec<SgrEffect, 8>) {
     out.extend(Effects::new(params, sep));
@@ -443,7 +447,7 @@ pub const fn single_effect(params: &[i32], sep: u16) -> Option<SgrEffect> {
 }
 
 /// The two-parameter form (`1;31`, `0;39`, `7;44`) where neither code is an
-/// extended colour: `None` falls back to [`Effects`].
+/// extended color: `None` falls back to [`Effects`].
 #[inline]
 pub const fn two_simple_effects(params: &[i32], sep: u16) -> Option<(SgrEffect, SgrEffect)> {
     if sep != 0 {
@@ -499,11 +503,13 @@ pub const fn single_code(code: i32) -> Option<SgrEffect> {
     Some(value)
 }
 
-/// Parse an extended color (38/48/58): `X;5;n` / `X;2;r;g;b` and the colon
-/// forms `X:5:n`, `X:2:r:g:b`, `X:2:cs:r:g:b` / `X:2::r:g:b` (the colorspace
-/// is skipped, since xterm reads the triplet as RGB rather than CMY).
-/// Returns `(spec, skip)` where `skip` is the number of params AFTER `i`
-/// consumed (so the caller does `i += skip`).
+/// Parses an extended color (38/48/58).
+///
+/// `X;5;n` / `X;2;r;g;b` and the colon forms `X:5:n`, `X:2:r:g:b`,
+/// `X:2:cs:r:g:b` / `X:2::r:g:b` (the colorspace is skipped, since xterm
+/// reads the triplet as RGB rather than CMY). Returns `(spec, skip)` where
+/// `skip` is the number of params AFTER `i` consumed (so the caller does `i
+/// += skip`).
 #[inline]
 pub const fn parse_extended(params: &[i32], sep: u16, i: usize) -> Option<(ColorSpec, usize)> {
     let len = params.len();

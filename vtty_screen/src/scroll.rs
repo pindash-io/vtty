@@ -31,7 +31,7 @@ impl Screen {
         self.active.continuation[row] = soft_wrap;
     }
 
-    /// Move the cursor down one line, scrolling within the margins if at the
+    /// Moves the cursor down one line, scrolling within the margins if at the
     /// bottom edge. Shared by LF (hard break) and autowrap (soft wrap).
     pub(crate) fn move_down(&mut self) {
         self.move_vertical(true);
@@ -43,7 +43,7 @@ impl Screen {
         self.move_vertical(false);
     }
 
-    /// Move the cursor one line, scrolling within the margins at the edge.
+    /// Moves the cursor one line, scrolling within the margins at the edge.
     pub(crate) fn move_vertical(&mut self, down: bool) {
         if down {
             if self.active.cursor.row >= self.active.margins.bottom {
@@ -74,8 +74,10 @@ impl Screen {
         self.scroll(true);
     }
 
-    /// Scroll the region one line: `down` inserts a blank row at the top, else
-    /// content moves up and a full-screen scroll pushes into scrollback.
+    /// Scroll the region one line.
+    ///
+    /// `down` inserts a blank row at the top, else content moves up and a
+    /// full-screen scroll pushes into scrollback.
     pub(crate) fn scroll(&mut self, down: bool) {
         let width = self.cols as usize;
         let top = self.active.margins.top as usize;
@@ -112,8 +114,10 @@ impl Screen {
         self.scroll_n(down, 1);
     }
 
-    /// Scroll the region `n` lines: a full-screen scroll rotates the ring `n` times
-    /// (already optimal), a region memmoves `n` lines in one pass.
+    /// Scroll the region `n` lines.
+    ///
+    /// A full-screen scroll rotates the ring `n` times (already optimal), a
+    /// region memmoves `n` lines in one pass.
     pub(crate) fn scroll_n(&mut self, down: bool, n: u32) {
         let top = self.active.margins.top as usize;
         let bottom = self.active.margins.bottom as usize;

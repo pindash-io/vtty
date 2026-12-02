@@ -1,13 +1,14 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Per-codepoint properties and single-char width, the lookup layer the emoji
+//! Per-code point properties and single-char width, the lookup layer the emoji
 //! segmentation and width model build on.
 
 use parley_emoji::EmojiSegmentationCategory;
 
-/// Composite per-codepoint properties: the emoji flags and the display width
-/// in one packed value.
+/// Composite per-code-point properties.
+///
+/// One packed value holding the emoji flags and the display width.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Properties(u16);
 
@@ -24,8 +25,10 @@ impl Properties {
     const WIDTH_SHIFT: u16 = 5;
     const WIDTH_MASK: u16 = 0b11;
 
-    /// Resolve a char's composite: the baked table, ICU4X runtime, or a
-    /// degenerate width 1 with no backend.
+    /// Resolves a char's composite from the active backend.
+    ///
+    /// The baked table, the ICU4X runtime, or a degenerate width 1 when no
+    /// backend is compiled in.
     #[inline]
     pub fn get(ch: char) -> Self {
         cfg_select! {
@@ -81,21 +84,25 @@ impl Properties {
         ((self.0 >> Self::WIDTH_SHIFT) & Self::WIDTH_MASK) as u8
     }
 
-    /// East Asian Width "Ambiguous" (A): 1 cell by default, 2 cells under
-    /// CJK width mode.
+    /// East Asian Width "Ambiguous" (`A`).
+    ///
+    /// One cell by default, two under CJK width mode.
     #[inline]
     pub const fn is_ambiguous(self) -> bool {
         self.0 & Self::AMBIGUOUS != 0
     }
 
-    /// The grapheme cluster break symbol (UAX #29, folded: see [`Gcb`]).
+    /// The grapheme cluster break symbol (UAX #29, folded.
+    ///
+    /// See [`Gcb`]).
     #[inline]
     pub const fn gcb(self) -> Gcb {
         Gcb::from_u8(((self.0 >> Self::GCB_SHIFT) & Self::GCB_MASK) as u8)
     }
 
-    /// Build the composite from ICU4X runtime data (feature `icu`): the
-    /// runtime counterpart of the baked [`Properties::get`].
+    /// Builds the composite from ICU4X runtime data (feature `icu`).
+    ///
+    /// The runtime counterpart of the baked [`Properties::get`].
     #[cfg(feature = "icu")]
     pub fn from_icu(ch: char) -> Self {
         use icu_properties::CodePointSetData;
@@ -141,9 +148,10 @@ impl Properties {
     }
 }
 
-/// Grapheme cluster break property (UAX #29), reduced to the symbols the
-/// classic GB rules need, with `Extended_Pictographic` folded in as its own
-/// symbol for GB11.
+/// Grapheme cluster break property (UAX #29).
+///
+/// Reduced to the symbols the classic GB rules need, with
+/// `Extended_Pictographic` folded in as its own symbol for GB11.
 ///
 /// The emoji-specific GCB values (`E_Base`, `E_Base_GAZ`, `E_Modifier`,
 /// `Glue_After_Zwj`) are folded into [`Gcb::Other`]: emoji sequences are the
@@ -246,8 +254,9 @@ pub(crate) const fn category_from(p: Properties, c: char) -> EmojiSegmentationCa
     )
 }
 
-/// Index of the first non-ASCII byte, or `bytes.len()`: a 16-byte vector scan
-/// with `simd`, a scalar fallback otherwise.
+/// Index of the first non-ASCII byte, or `bytes.len()`.
+///
+/// A 16-byte vector scan with `simd`, a scalar fallback otherwise.
 #[inline(always)]
 pub fn first_non_ascii(bytes: &[u8]) -> usize {
     cfg_select! {
@@ -275,8 +284,9 @@ pub fn is_printable_ascii(bytes: &[u8]) -> bool {
     first_non_printable_ascii(bytes) == bytes.len()
 }
 
-/// Whether a char takes no cell: a combining mark, selector, ZWJ, skin tone,
-/// tag char or control.
+/// Whether a char takes no cell.
+///
+/// A combining mark, selector, ZWJ, skin tone, tag char or control.
 #[inline]
 pub fn is_zero_width(c: char) -> bool {
     !matches!(cell_width(c), Some(1) | Some(2))
@@ -298,11 +308,11 @@ pub fn composes_precomposed(base: char, mark: char) -> bool {
             .is_some()
 }
 
-/// The display width a VS15/VS16 selector forces onto an emoji base: 2
-/// (emoji presentation, VS16), 1 (text presentation, VS15), or 0 (not a
-/// variation selector). Mirrors [`crate::EmojiDFA::presentation_style`]'s
-/// selector arms: the single source of truth for which selector means which
-/// presentation.
+/// The width a VS15/VS16 selector forces onto an emoji base.
+///
+/// `2` for emoji presentation (VS16), `1` for text presentation (VS15), `0`
+/// for anything else. Mirrors [`crate::EmojiDFA::presentation_style`], the
+/// single source of truth for which selector means which presentation.
 #[inline]
 pub const fn vs_width(selector: char) -> usize {
     match selector {
@@ -312,8 +322,10 @@ pub const fn vs_width(selector: char) -> usize {
     }
 }
 
-/// The common CJK/kana/fullwidth blocks: width 2, a standalone base, not an
-/// emoji starter, so the table lookup is pure overhead. Baked-table derived.
+/// The common CJK/kana/fullwidth blocks.
+///
+/// Width 2, a standalone base, not an emoji starter, so the table lookup is
+/// pure overhead. Baked-table derived.
 #[inline(always)]
 #[doc(hidden)]
 pub const fn cjk_fast_width(c: char) -> Option<usize> {
@@ -366,8 +378,10 @@ pub const fn cjk_fast_width(c: char) -> Option<usize> {
     }
 }
 
-/// The Private Use Areas: EAW ambiguous, never emoji or combining, a standalone
-/// base, so one range check replaces the table lookup.
+/// The Private Use Areas.
+///
+/// EAW ambiguous, never emoji or combining, a standalone base, so one range
+/// check replaces the table lookup.
 #[inline(always)]
 #[doc(hidden)]
 pub fn pua_fast_width(c: char) -> Option<usize> {
@@ -383,8 +397,10 @@ pub fn pua_fast_width(c: char) -> Option<usize> {
     None
 }
 
-/// The emoji-presentation blocks: width 2 and a starter, standalone unless a ZWJ
-/// or modifier follows. A 1-bit table replaces the composite lookup.
+/// The emoji-presentation blocks.
+///
+/// Width 2 and a starter, standalone unless a ZWJ or modifier follows. A
+/// 1-bit table replaces the composite lookup.
 #[inline(always)]
 #[doc(hidden)]
 pub fn emoji_fast_width(c: char) -> Option<usize> {
@@ -411,12 +427,17 @@ pub fn emoji_fast_width(c: char) -> Option<usize> {
     }
 }
 
-/// Display cell width of a char: `None` (control), `Some(0)` (combining),
-/// `Some(1)`/`Some(2)` (printable). Resolves ASCII, terminal overrides
-/// (skin tones, halfwidth katakana, tags), the baked composite width, then
-/// ICU4X `Emoji_Presentation` (width-1 emoji → 2). The broader `Emoji`
-/// property is deliberately unused (it covers text-default symbols the mono
-/// font owns at one cell).
+/// Display cell width of a `char`.
+///
+/// `None` for control, `Some(0)` for a combining mark, `Some(1)`/`Some(2)`
+/// for printable.
+///
+/// Resolution order.
+///
+/// ASCII, the terminal overrides (skin tones, halfwidth katakana, tags), the
+/// baked composite width, then ICU4X `Emoji_Presentation` (width-1 emoji →
+/// 2). The broader `Emoji` property is deliberately unused: it covers
+/// text-default symbols the mono font owns at one cell.
 #[inline]
 pub fn cell_width(c: char) -> Option<usize> {
     // ASCII fast path: printable = 1 cell, control = no width.
@@ -473,9 +494,10 @@ mod simd {
 
     static LEVEL: OnceLock<Level> = OnceLock::new();
 
-    /// Dispatch a kernel to the architecture baseline: on x86 these kernels use
-    /// `u8x16` only, so one SSE2 copy covers every level; other targets use
-    /// `fearless_simd::dispatch!`.
+    /// Dispatches a kernel to the architecture baseline.
+    ///
+    /// On x86 these kernels use `u8x16` only, so one SSE2 copy covers every
+    /// level; other targets use `fearless_simd::dispatch!`.
     macro_rules! dispatch {
         ($level:expr, $simd:pat => $op:expr) => {{
             cfg_select! {
@@ -509,8 +531,10 @@ mod simd {
         dispatch!(level, simd => scan_printable(simd, bytes))
     }
 
-    /// Shared SIMD scan: 16-byte chunks via `stop_mask(simd, v) -> u64`, then
-    /// a scalar `is_stop` tail. Returns the first stop index, or `bytes.len()`.
+    /// Shared SIMD scan.
+    ///
+    /// 16-byte chunks via `stop_mask(simd, v) -> u64`, then a scalar
+    /// `is_stop` tail. Returns the first stop index, or `bytes.len()`.
     #[inline(always)]
     fn scan_first<S: Simd>(
         simd: S,

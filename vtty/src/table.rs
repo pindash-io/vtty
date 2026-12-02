@@ -1,12 +1,15 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! DEC VT500 escape-sequence state machine: parser states, the `Action`
-//! table, and the `transition` lookup.
+//! Escape-sequence state machine for the DEC VT500 parser.
 //!
-//! Reference: Paul Flo Williams' [VT500 parser state diagram]; the "State
-//! Definitions" and "Action Definitions" sections map 1:1 to [`ParseState`]
-//! and [`Action`]. The grammar those states encode is [ECMA-48] §5.4/§8.3.
+//! [`ParseState`], the [`Action`] table and the [`transition`] lookup.
+//!
+//! Reference.
+//!
+//! Paul Flo Williams' [VT500 parser state diagram]; the "State Definitions"
+//! and "Action Definitions" sections map 1:1 to [`ParseState`] and
+//! [`Action`]. The grammar those states encode is [ECMA-48] §5.4/§8.3.
 //!
 //! [VT500 parser state diagram]: https://vt100.net/emu/dec_ansi_parser
 //! [ECMA-48]: https://ecma-international.org/wp-content/uploads/ECMA-48_5th_edition_june_1991.pdf
@@ -80,10 +83,11 @@ bitflags::bitflags! {
     }
 }
 
-/// The DEC VT500 transition table for the non-ground states (each `ParseState`
-/// arm maps to a "State Definitions" entry on the [state diagram]). This is
-/// the compile-time evaluator, expanded into the flat [`TABLE`]; runtime
-/// [`transition`] is one indexed load.
+/// The DEC VT500 transition table for the non-ground states.
+///
+/// Each `ParseState` arm maps to a "State Definitions" entry on the
+/// [state diagram]. This is the compile-time evaluator, expanded into the flat
+/// [`TABLE`]; runtime [`transition`] is one indexed load.
 ///
 /// [state diagram]: https://vt100.net/emu/dec_ansi_parser
 const fn transition_impl(state: ParseState, b: u8) -> (Action, ParseState) {
@@ -228,8 +232,9 @@ const fn build_table() -> [(Action, ParseState); 14 * 256] {
     t
 }
 
-/// Runtime transition: one indexed load into [`TABLE`], no per-byte match or
-/// unpacking.
+/// Runtime transition.
+///
+/// One indexed load into [`TABLE`], no per-byte match or unpacking.
 #[inline]
 pub(crate) fn transition(state: ParseState, b: u8) -> (Action, ParseState) {
     TABLE[(state as usize) << 8 | b as usize]
@@ -249,9 +254,11 @@ mod tests {
     ///
     /// [VT500 parser state diagram]: https://vt100.net/emu/dec_ansi_parser
     ///
-    /// This is *not* a copy of `transition_impl`: it is re-derived from the
-    /// state diagram's `event`/transition legend so a transcription error in
-    /// either this reference or the production table fails the comparison.
+    /// This is *not* a copy of `transition_impl`.
+    ///
+    /// It is re-derived from the state diagram's `event`/transition legend so
+    /// a transcription error in either this reference or the production table
+    /// fails the comparison.
     fn dec_step(state: ParseState, b: u8) -> (Action, ParseState) {
         match state {
             ParseState::Escape => match b {
@@ -425,7 +432,7 @@ mod tests {
         }
     }
 
-    /// Run the const builder at runtime so its arms are covered, and compare it entry
+    /// Runs the const builder at runtime so its arms are covered, and compares it entry
     /// for entry with `TABLE`.
     #[test]
     fn table_builder_matches_const_table() {

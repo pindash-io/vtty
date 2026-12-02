@@ -1,7 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The owned, trait-free event API: `Event` + `Recording`.
+//! Owned, trait-free event API.
+//!
+//! [`Event`] and [`Recording`] carry the parser's output without a
+//! [`Perform`](crate::Perform) implementation.
 
 use alloc::vec::Vec;
 
@@ -9,8 +12,9 @@ use smallvec::SmallVec;
 
 use crate::perform::Perform;
 
-/// A parsed escape-sequence event: the dispatch as data instead of a
-/// [`crate::Perform`] callback.
+/// A parsed escape-sequence event.
+///
+/// The dispatch as data instead of a [`crate::Perform`] callback.
 ///
 /// Each variant mirrors one `Perform` method. This is the owned counterpart to
 /// the trait: parse bytes into a `Vec<Event>` via `Parser::parse_events` (or
@@ -43,7 +47,9 @@ pub enum Event {
         /// Bit `i` is set when parameter `i` was followed by a colon (the
         /// `4:2` vs `4;2` distinction).
         sep: u16,
-        /// Intermediate bytes: private markers + `0x20..0x2f`.
+        /// Intermediate bytes.
+        ///
+        /// Private markers + `0x20..0x2f`.
         intermediates: SmallVec<u8, 2>,
         /// The final byte selecting the command.
         final_byte: u8,
@@ -59,7 +65,9 @@ pub enum Event {
     DcsHook {
         /// Collected numeric parameters (inline up to 8).
         params: SmallVec<i32, 8>,
-        /// Intermediate bytes: private markers + `0x20..0x2f`.
+        /// Intermediate bytes.
+        ///
+        /// Private markers + `0x20..0x2f`.
         intermediates: SmallVec<u8, 2>,
         /// The final byte selecting the command.
         final_byte: u8,
@@ -144,13 +152,14 @@ impl Event {
     }
 }
 
-/// Records parser events into a `Vec<Event>`: a [`crate::Perform`] sink that
-/// pushes one [`Event`](crate::Event) per dispatch into [`Recording::events`].
+/// Records parser events into a `Vec<Event>`.
 ///
-/// This allocates one `Event` per dispatch: use it for tests and tooling, not
-/// the hot path.
+/// A [`crate::Perform`] sink that pushes one [`Event`](crate::Event) per
+/// dispatch into [`Recording::events`], allocating one `Event` per dispatch.
 ///
-/// # Example
+/// Use it for tests and tooling, not the hot path.
+///
+/// # Examples
 ///
 /// ```
 /// use vtty_core::{Event, Recording};
@@ -205,22 +214,22 @@ impl Recording {
         self.events.drain(..)
     }
 
-    /// Record a single printable code point.
+    /// Records a single printable code point.
     pub fn print_char(&mut self, c: char) -> &mut Self {
         self.push(Event::Print(c))
     }
 
-    /// Record a printable ASCII run (the `print_bytes` bulk hot path).
+    /// Records a printable ASCII run (the `print_bytes` bulk hot path).
     pub fn print_ascii(&mut self, s: &[u8]) -> &mut Self {
         self.push(Event::PrintBytes(s.to_vec()))
     }
 
-    /// Record a C0 control byte.
+    /// Records a C0 control byte.
     pub fn control(&mut self, byte: u8) -> &mut Self {
         self.push(Event::Execute(byte))
     }
 
-    /// Record a raw CSI sequence.
+    /// Records a raw CSI sequence.
     pub fn csi(
         &mut self,
         params: &[i32],
@@ -236,7 +245,7 @@ impl Recording {
         })
     }
 
-    /// Record a raw ESC sequence.
+    /// Records a raw ESC sequence.
     pub fn esc(&mut self, intermediates: &[u8], byte: u8) -> &mut Self {
         self.push(Event::EscDispatch {
             intermediates: SmallVec::from(intermediates),
@@ -244,7 +253,7 @@ impl Recording {
         })
     }
 
-    /// Record a DCS header.
+    /// Records a DCS header.
     pub fn dcs_hook(&mut self, params: &[i32], intermediates: &[u8], final_byte: u8) -> &mut Self {
         self.push(Event::DcsHook {
             params: SmallVec::from(params),
@@ -253,17 +262,17 @@ impl Recording {
         })
     }
 
-    /// Record a DCS payload byte.
+    /// Records a DCS payload byte.
     pub fn dcs_put(&mut self, byte: u8) -> &mut Self {
         self.push(Event::DcsPut(byte))
     }
 
-    /// Record the end of a DCS string.
+    /// Records the end of a DCS string.
     pub fn dcs_unhook(&mut self) -> &mut Self {
         self.push(Event::DcsUnhook)
     }
 
-    /// Record a raw OSC command.
+    /// Records a raw OSC command.
     pub fn osc(&mut self, params: &[&[u8]], bell_terminated: bool) -> &mut Self {
         self.push(Event::OscDispatch {
             params: SmallVec::from_iter(params.iter().map(|p| p.to_vec())),
@@ -342,7 +351,7 @@ impl Perform for Recording {
     }
 }
 
-/// Split CSI/DCS intermediates into the prefix markers (`? > = <`, emitted
+/// Splits CSI/DCS intermediates into the prefix markers (`? > = <`, emitted
 /// before the params) and the suffix bytes (`0x20..0x2f`, emitted after).
 fn split_intermediates(ints: &[u8]) -> (&[u8], &[u8]) {
     // Markers (`? > = <`) lead; the `0x20..=0x2f` bytes trail.

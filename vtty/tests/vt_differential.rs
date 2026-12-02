@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Differential test: the same corpus through `vtty` and the `vte` crate, with
-//! both action streams normalized to `vtty::Event` and compared.
+//! Differential test against the `vte` crate.
+//!
+//! The same corpus runs through both parsers; the action streams are
+//! normalized to [`vtty::Event`] and compared.
 //!
 //! `cargo test --test vt_differential -- --nocapture` prints the divergences.
 

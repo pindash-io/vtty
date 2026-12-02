@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Profiling harness: run one corpus through the parser in a tight loop so
-//! `sample` (macOS) can attribute time to hot functions.
+//! Profiling harness.
+//!
+//! One corpus through the parser in a tight loop, so `sample` (macOS) can
+//! attribute time to hot functions.
 //!
 //! ```bash
 //! cargo build -p vtty_bench --release --example profile
@@ -10,7 +12,9 @@
 //! sample <pid> 8 -file /tmp/profile.txt
 //! ```
 //!
-//! Cases: `plain`, `utf8_mixed`, `sgr_churn`, `cursor_motion`.
+//! Cases.
+//!
+//! `plain`, `utf8_mixed`, `sgr_churn`, `cursor_motion`.
 
 use std::hint::black_box;
 use std::time::{Duration, Instant};

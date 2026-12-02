@@ -9,7 +9,7 @@
 //! (EK-VT520-RM). Render with [`Screen::render_line`]/[`Screen::lines`] for
 //! plain text or [`Screen::render_ansi`] for SGR-styled text.
 //!
-//! Covered: SGR, DECSC/DECRC, DECALN, the alternate screen (DEC
+//! It covers SGR, DECSC/DECRC, DECALN, the alternate screen (DEC
 //! 47/1046/1047/1049), scrollback with reflow, and tab stops (HTS/TBC).
 //! Combining marks and ZWJ families (up to eight glyphs) attach to their base
 //! cell. Sixel, `ReGIS` and soft fonts are out of scope: this is a text grid,
@@ -70,8 +70,10 @@ pub enum Progress {
     Error,
 }
 
-/// A cursor position: logical row and column. The column may be one past the
-/// last column to encode a pending autowrap.
+/// A cursor position.
+///
+/// Logical row and column. The column may be one past the last column to
+/// encode a pending autowrap.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Position {
     row: u32,
@@ -85,20 +87,26 @@ struct Margins {
     bottom: u32,
 }
 
-/// One screen buffer: the cell grid plus the per-buffer cursor, style and
-/// scroll state swapped in and out by the alternate-screen mode.
+/// One screen buffer.
+///
+/// The cell grid plus the per-buffer cursor, style and scroll state swapped
+/// in and out by the alternate-screen mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Buffer {
     cells: Vec<Cell>,
-    /// Ring-buffer offset: logical row `0` lives at physical row `scroll_top`.
+    /// Ring-buffer offset.
+    ///
+    /// Logical row `0` lives at physical row `scroll_top`.
     scroll_top: u32,
     cursor: Position,
     saved: Position,
     /// DECOM as it stood at DECSC time; DECRC puts it back, so a restored
     /// position keeps meaning what it meant when it was saved.
     saved_origin: bool,
-    /// The rendition and DECSCA protection DECSC stores: a restore brings
-    /// back the pen the program had, not just where the cursor was.
+    /// The rendition and DECSCA protection DECSC stores.
+    ///
+    /// A restore brings back the pen the program had, not just where the
+    /// cursor was.
     saved_sgr: SgrFlags,
     saved_fg: ColorId,
     saved_bg: ColorId,
@@ -108,7 +116,9 @@ struct Buffer {
     bg: ColorId,
     /// DECSCA protect attribute applied to subsequently written cells.
     protect: bool,
-    /// Per-buffer flags: DECOM origin.
+    /// Per-buffer flags.
+    ///
+    /// DECOM origin.
     flags: BufferFlags,
     margins: Margins,
     /// `continuation[r]` is true when row `r` continues row `r-1` (autowrap)
@@ -150,9 +160,13 @@ pub struct Screen {
     pub(crate) rows: u32,
     /// The displayed buffer.
     pub(crate) active: Buffer,
-    /// The other buffer: the alternate screen when `ALT_ACTIVE` is set.
+    /// The other buffer.
+    ///
+    /// The alternate screen when `ALT_ACTIVE` is set.
     pub(crate) inactive: Buffer,
-    /// Global modes: DECAWM autowrap, DECTCEM cursor, alt-screen active.
+    /// Global modes.
+    ///
+    /// DECAWM autowrap, DECTCEM cursor, alt-screen active.
     pub(crate) modes: ScreenFlags,
     /// Truecolor palette for `ColorId >= 258`.
     pub(crate) rgb: Vec<u32>,
@@ -195,7 +209,7 @@ impl Screen {
         }
     }
 
-    /// Home the cursor, clear SGR state, and reset the scroll margins (the
+    /// Homes the cursor, clears SGR state, and resets the scroll margins (the
     /// per-buffer part of `reset`, DECALN, and alt-screen entry).
     fn reset_cursor_style_margins(&mut self) {
         self.active.cursor.row = 0;
@@ -207,7 +221,7 @@ impl Screen {
         self.active.margins.bottom = self.rows - 1;
     }
 
-    /// Reset to a blank grid, default styles, margins and cursor (RIS).
+    /// Resets to a blank grid, default styles, margins and cursor (RIS).
     pub fn reset(&mut self) {
         self.active.cells.fill(Cell::default());
         self.active.scroll_top = 0;
@@ -250,8 +264,10 @@ impl Screen {
         self.inactive.continuation.fill(false);
     }
 
-    /// DECSTR (`CSI ! p`): soft reset of cursor, styles, margins and tab stops,
-    /// keeping the contents.
+    /// DECSTR (`CSI ! p`).
+    ///
+    /// Soft reset of cursor, styles, margins and tab stops, keeping the
+    /// contents.
     pub(crate) fn soft_reset(&mut self) {
         self.reset_cursor_style_margins();
         self.active.flags.remove(BufferFlags::ORIGIN);
@@ -264,7 +280,7 @@ impl Screen {
         self.tab_stops = default_tabs(self.cols);
     }
 
-    /// Handle an `OSC 9;4` progress-bar command, ignoring other `OSC 9`
+    /// Handles an `OSC 9;4` progress-bar command, ignoring other `OSC 9`
     /// sub-commands (notification, etc.).
     pub(crate) fn osc_progress(&mut self, params: &[&[u8]]) {
         if !matches!(params.get(1).copied(), Some(b"4")) {
@@ -490,7 +506,7 @@ impl Screen {
         }
     }
 
-    /// Resolve a [`ColorId`] to packed `0xRRGGBBAA` through the configured
+    /// Resolves a [`ColorId`] to packed `0xRRGGBBAA` through the configured
     /// defaults, palette, xterm table or dynamic palette.
     #[must_use]
     pub fn color_rgb(&self, id: ColorId) -> Option<u32> {
@@ -503,12 +519,12 @@ impl Screen {
         }
     }
 
-    /// Set the 16 ANSI colors (the theme's palette).
+    /// Sets the 16 ANSI colors (the theme's palette).
     pub const fn set_palette(&mut self, palette: [u32; 16]) {
         self.palette = palette;
     }
 
-    /// Set the default foreground and background colors.
+    /// Sets the default foreground and background colors.
     pub const fn set_default_colors(&mut self, fg: u32, bg: u32) {
         self.default_fg = fg;
         self.default_bg = bg;
@@ -591,8 +607,10 @@ impl Screen {
             .collect()
     }
 
-    /// Render every row to ANSI-styled text, for snapshots and tests: rows
-    /// `\r\n`-terminated, trailing blanks trimmed, each line closed with an SGR reset.
+    /// Render every row to ANSI-styled text, for snapshots and tests.
+    ///
+    /// Rows `\r\n`-terminated, trailing blanks trimmed, each line closed with
+    /// an SGR reset.
     #[must_use]
     pub fn render_ansi(&self) -> String {
         let mut out = String::new();
@@ -672,7 +690,7 @@ impl Screen {
         self.scrollback.max()
     }
 
-    /// Set the scrollback capacity, truncating the oldest lines if shrinking.
+    /// Sets the scrollback capacity, truncating the oldest lines if shrinking.
     /// `0` disables and clears.
     pub fn set_max_scrollback(&mut self, n: usize) {
         self.scrollback.set_max(n);

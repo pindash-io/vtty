@@ -1,25 +1,32 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! SWAR byte scanners for the hot paths: the ground-state printable-run
-//! scanner and the OSC/DCS payload-boundary scanners. Eight bytes per
-//! iteration, `no_std`, no allocation. Byte classes live in [`crate::utils`].
+//! SWAR byte scanners for the hot paths.
+//!
+//! Eight bytes per iteration, `no_std`, no allocation.
+//!
+//! The ground-state printable-run scanner and the OSC/DCS payload-boundary
+//! scanners. Byte classes live in [`crate::utils`].
 
 #[cfg(feature = "simd")]
 use crate::utils::is_esc;
 use crate::utils::{CAN, DEL, ESC, SEMICOLON, SUB};
 use crate::utils::{is_dcs_boundary, is_non_printable, is_osc_boundary};
 
-/// Byte-splat constants: byte `xx` repeated in every lane of a 64-bit word.
+/// Byte-splat constants.
+///
+/// Byte `xx` repeated in every lane of a 64-bit word.
 const SPLAT_01: u64 = 0x0101_0101_0101_0101;
 const SPLAT_SPACE: u64 = 0x2020_2020_2020_2020;
 const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
 const SPLAT_7F: u64 = 0x7f7f_7f7f_7f7f_7f7f;
 const SPLAT_80: u64 = 0x8080_8080_8080_8080;
 
-/// SWAR byte-equality mask: bits set where the little-endian word `w` holds
-/// `b`. The classic zero-byte detector (`x.wrapping_sub(SPLAT_01) & !x &
-/// SPLAT_80`) applied to the byte's splat.
+/// SWAR byte-equality mask.
+///
+/// Bits set where the little-endian word `w` holds `b`. The classic zero-byte
+/// detector (`x.wrapping_sub(SPLAT_01) & !x & SPLAT_80`) applied to the
+/// byte's splat.
 ///
 /// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
 /// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
@@ -35,7 +42,7 @@ const fn swar_byte_eq(w: u64, b: u8) -> u64 {
 #[cfg(feature = "simd")]
 const SIMD_MIN_RUN: usize = 16;
 
-/// Run the SWAR scan unless `simd` is on, the parser opted in, and the first
+/// Runs the SWAR scan unless `simd` is on, the parser opted in, and the first
 /// `SIMD_MIN_RUN` bytes hold no stop.
 macro_rules! scan_or_simd {
     ($bytes:expr, $simd:expr, $mask:expr, $scalar:expr, $vector:path) => {{
@@ -52,8 +59,10 @@ macro_rules! scan_or_simd {
     }};
 }
 
-/// SWAR scan over whole words: index of the first byte whose `stop_mask` bit
-/// is set, or `None` when every word is clear.
+/// SWAR scan over whole words.
+///
+/// Index of the first byte whose `stop_mask` bit is set, or `None` when every
+/// word is clear.
 #[inline(always)]
 fn first_stop_word(bytes: &[u8], stop_mask: impl Fn(u64) -> u64) -> Option<usize> {
     for (i, chunk) in bytes.as_chunks::<8>().0.iter().enumerate() {
@@ -66,8 +75,10 @@ fn first_stop_word(bytes: &[u8], stop_mask: impl Fn(u64) -> u64) -> Option<usize
     None
 }
 
-/// SWAR scan: [`first_stop_word`] over the whole words of `bytes`, then the
-/// <8-byte tail with the scalar `is_stop`, or `bytes.len()` when nothing hits.
+/// SWAR scan.
+///
+/// [`first_stop_word`] over the whole words of `bytes`, then the <8-byte tail
+/// with the scalar `is_stop`, or `bytes.len()` when nothing hits.
 #[inline(always)]
 fn first_where(
     bytes: &[u8],
@@ -82,8 +93,10 @@ fn first_where(
     whole + tail.iter().position(is_stop).unwrap_or(tail.len())
 }
 
-/// Index of the first ESC in the first `limit` bytes, or `limit`: the probe that
-/// bounds a decode window. SWAR, since SIMD setup loses on a short window.
+/// Index of the first ESC in the first `limit` bytes, or `limit`.
+///
+/// The probe that bounds a decode window. SWAR, since SIMD setup loses on a
+/// short window.
 #[cfg(feature = "simd")]
 #[inline(always)]
 pub(crate) fn first_esc_bounded(bytes: &[u8], limit: usize) -> usize {
@@ -107,9 +120,10 @@ const fn non_printable_mask(w: u64) -> u64 {
     lt_20 | gt_del | eq_7f
 }
 
-/// SWAR probe of the first `N` bytes (a multiple of 8): `Some(index)` of the
-/// first stop byte when the buffer holds all `N` bytes and the mask hits
-/// inside them, `None` otherwise.
+/// SWAR probe of the first `N` bytes (a multiple of 8).
+///
+/// `Some(index)` of the first stop byte when the buffer holds all `N` bytes
+/// and the mask hits inside them, `None` otherwise.
 ///
 /// `N = 8` is the scalar short-run fast path; a longer window gates the vector
 /// dispatch, which only pays once the run is known to reach that far.
@@ -154,7 +168,9 @@ pub(crate) fn first_non_printable(bytes: &[u8], simd: bool) -> usize {
     )
 }
 
-/// SWAR mask for OSC boundaries: C0/C1 (`(b & 0x60) == 0`) or `;`.
+/// SWAR mask for OSC boundaries.
+///
+/// C0/C1 (`(b & 0x60) == 0`) or `;`.
 #[inline(always)]
 const fn osc_stop_mask(w: u64) -> u64 {
     swar_byte_eq(w & SPLAT_C0_C1, 0) | swar_byte_eq(w, SEMICOLON)
@@ -176,7 +192,9 @@ pub(crate) fn first_osc_boundary(bytes: &[u8], simd: bool) -> usize {
     )
 }
 
-/// SWAR mask for DCS boundaries: `> DEL`, `CAN`, `SUB`, `ESC`, `DEL`.
+/// SWAR mask for DCS boundaries.
+///
+/// `> DEL`, `CAN`, `SUB`, `ESC`, `DEL`.
 #[inline(always)]
 const fn dcs_stop_mask(w: u64) -> u64 {
     (w & SPLAT_80)

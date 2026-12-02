@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Browser demo: feed bytes to [`vtty::Parser`], drive a
-//! [`vtty_screen::Screen`] grid, and render the styled cells as HTML.
+//! Browser demo.
+//!
+//! Feed bytes to [`vtty::Parser`], drive a [`vtty_screen::Screen`] grid, and
+//! render the styled cells as HTML.
 
 use std::fmt::Write as _;
 
@@ -24,7 +26,7 @@ pub struct Terminal {
 
 #[wasm_bindgen]
 impl Terminal {
-    /// Create an empty 80×24 terminal.
+    /// Creates an empty 80×24 terminal.
     #[wasm_bindgen(constructor)]
     pub fn new() -> Terminal {
         Terminal {
@@ -33,7 +35,7 @@ impl Terminal {
         }
     }
 
-    /// Feed a UTF-8 string, which may contain ANSI/VT escape sequences.
+    /// Feeds a UTF-8 string, which may contain ANSI/VT escape sequences.
     pub fn feed(&mut self, text: &str) {
         let mut parser = std::mem::take(&mut self.parser);
         // Mimic a PTY's ONLCR: translate LF to CRLF (normalizing any existing
@@ -44,7 +46,7 @@ impl Terminal {
         self.parser = parser;
     }
 
-    /// Reset to a blank screen, keeping the current size and theme.
+    /// Resets to a blank screen, keeping the current size and theme.
     pub fn clear(&mut self) {
         self.parser = Parser::with_simd();
         self.screen.reset();
@@ -55,9 +57,10 @@ impl Terminal {
         self.screen.resize(cols, rows);
     }
 
-    /// Apply terminal colors derived from a highlight theme: the default
-    /// fg/bg plus the three ANSI primaries (red, green, blue). The rest of
-    /// the 16-color palette is derived by 50% mixing.
+    /// Applies terminal colors derived from a highlight theme.
+    ///
+    /// The default fg/bg plus the three ANSI primaries (red, green, blue).
+    /// The rest of the 16-color palette is derived by 50% mixing.
     pub fn set_theme(&mut self, fg: u32, bg: u32, red: u32, green: u32, blue: u32) {
         let yellow = vtty::blend_faint(red, green);
         let magenta = vtty::blend_faint(red, blue);

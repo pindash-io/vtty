@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Property test: curated and pseudo-random VT bytes through the parser into a
-//! `Screen`, asserting its structural invariants after every chunk.
+//! Property test.
+//!
+//! Curated and pseudo-random VT bytes through the parser into a `Screen`,
+//! asserting its structural invariants after every chunk.
 
 #![allow(
     clippy::cast_possible_truncation,
@@ -26,10 +28,12 @@ impl Rng {
     }
 }
 
-/// A structured-random VT-ish byte chunk: biased toward escape introducers,
-/// CSI/OSC/DCS punctuation, params, mode/set letters, and printable ASCII,
-/// with multi-byte UTF-8 leads and continuation bytes so the UTF-8 partial
-/// and malformed-substitution paths are exercised too.
+/// A structured-random VT-ish byte chunk.
+///
+/// Biased toward escape introducers, CSI/OSC/DCS punctuation, params,
+/// mode/set letters, and printable ASCII, with multi-byte UTF-8 leads and
+/// continuation bytes so the UTF-8 partial and malformed-substitution paths
+/// are exercised too.
 fn random_chunk(rng: &mut Rng) -> Vec<u8> {
     let len = 1 + (rng.next() % 64) as usize;
     let mut buf = Vec::with_capacity(len);

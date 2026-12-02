@@ -3,13 +3,13 @@
 
 //! `OSC 7501` Program Status Protocol for `vtty`.
 //!
-//! The optional status extension: the [`ProgramStatus`] codec (parse/encode)
-//! and the [`PerformProgramStatus`] hook, which a [`vtty_core::Perform`] sink
+//! An optional extension.
+//!
+//! The [`ProgramStatus`] codec (parse and encode) and the
+//! [`PerformProgramStatus`] hook, which a [`vtty_core::Perform`] sink
 //! implements to receive typed reports.
 //!
-//! Reference: [Program Status Protocol].
-//!
-//! [Program Status Protocol]: https://www.superlogical.com/rex/docs/build/program-status
+//! See <https://www.superlogical.com/rex/docs/build/program-status>.
 #![forbid(unsafe_code)]
 #![no_std]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

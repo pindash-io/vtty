@@ -1,10 +1,11 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The irreducible core of `vtty`: the [`Perform`] callback contract, the
-//! owned [`Event`]/[`Recording`] API, the terminal model types (`ColorId`,
-//! `SgrFlags`, `Charset`, `TermFlags`, …), and the reference byte-cursor
-//! [`State`] sink.
+//! Core types and traits shared by the `vtty` crates.
+//!
+//! The [`Perform`] callback contract, the owned [`Event`]/[`Recording`] API, the
+//! terminal model types (`ColorId`, `SgrFlags`, `Charset`, `TermFlags`, …), and
+//! the reference byte-cursor [`State`] sink.
 //!
 //! ## Features
 //!

@@ -1,7 +1,7 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Parser end-to-end tests (ported from the old `vt` crate's parser suite).
+//! Parser end-to-end tests, ported from the old `vt` crate's suite.
 
 use vtty::{Event, Parser, Perform};
 
@@ -89,8 +89,8 @@ fn simd_and_scalar_paths_agree() {
     assert_eq!(a.esc, b.esc);
 }
 
-/// Sink that records `print_codepoints` batches and lone `print` calls
-/// separately, so the bulk non-ASCII path can be asserted.
+/// Records `print_codepoints` batches apart from lone `print` calls, so the
+/// bulk non-ASCII path can be asserted.
 #[cfg(feature = "simd")]
 #[derive(Default)]
 struct CodepointBatches {

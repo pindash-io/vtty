@@ -1,9 +1,11 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Differential test against `rio-vt`'s standalone parser, a fork of
-//! Alacritty's VTE. It diverges from `vte` in two ways: up to four
-//! intermediates, and some OSC payloads kept verbatim.
+//! Differential test against `rio-vt`, a fork of Alacritty's VTE.
+//!
+//! It differs from `vte` in two ways.
+//!
+//! Up to four intermediates, and some OSC payloads kept verbatim.
 
 mod common;
 

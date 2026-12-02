@@ -1,9 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Per-sequence CSI cost: a few dozen KiB of one repeated sequence, so a change
-//! to the CSI fast path can be checked in seconds instead of running the whole
-//! corpus suite.
+//! Per-sequence CSI cost.
+//!
+//! A few dozen KiB of one repeated sequence, so a change to the CSI fast path
+//! can be checked in seconds instead of running the whole corpus suite.
 //!
 //! ```text
 //! cargo bench -p vtty_bench --bench csi_units                     # ~30 s
@@ -44,7 +45,9 @@ const UNITS: &[(&str, &[u8])] = &[
     ("cup_5A", b"\x1b[5A"),
 ];
 
-/// Counting sink: only the consuming callbacks overridden.
+/// Counting sink.
+///
+/// Only the consuming callbacks overridden.
 #[derive(Default)]
 struct Sink {
     units: u64,

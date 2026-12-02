@@ -17,11 +17,11 @@
 //!   the items.
 //! - Enums: one discriminant byte followed by the variant payload.
 //!
-//! ## Safety
+//! ## Guarantees
 //!
-//! Encoding never allocates or panics. Decoding allocates only in proportion
-//! to the bytes actually read, so a bogus length prefix cannot force a large
-//! allocation; it fails with [`DecodeError::UnexpectedEof`] instead.
+//! Encoding never allocates or panics. Decoding allocates only in proportion to
+//! the bytes actually read, so a bogus length prefix cannot force a large
+//! allocation: it fails with [`DecodeError::UnexpectedEof`] instead.
 
 #![no_std]
 #![forbid(unsafe_code)]

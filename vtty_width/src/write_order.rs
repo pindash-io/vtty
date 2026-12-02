@@ -1,13 +1,18 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Layer 3 of the width model: cell width derived from write order. A
-//! control resets the whole-text [`crate::cell_widths`] DFA's scope, so the
-//! same text can carry different widths. See §3.2/§3.3 of the
+//! Layer 3 of the width model.
+//!
+//! Cell width from write order.
+//!
+//! A control resets the scope of the whole-text [`crate::cell_widths`] DFA, so
+//! the same text can carry different widths. See §3.2/§3.3 of the
 //! [width model](crate::_documentation::width_model).
 
-/// Write-order boundary data for the split DFA (§3.3): the restart flags `B`
-/// (`fb`) and the flushed-base offsets `F` (`zwj_flushes`).
+/// Write-order boundary data for the split DFA (§3.3).
+///
+/// The restart flags `B` (`fb`) and the flushed-base offsets `F`
+/// (`zwj_flushes`).
 #[derive(Debug, Default)]
 pub struct SplitBoundaries {
     /// Sparse `(byte_offset, flags)` entries (bit 0 = fresh base, bit 1 =
@@ -21,8 +26,10 @@ pub struct SplitBoundaries {
 /// [`SplitBoundaries`] that [`split_widths`] consumes.
 #[derive(Debug, Default)]
 pub struct EmojiTrace {
-    /// A grapheme is open: the previous print was its base, so a following
-    /// VS16/VS15 or mark attaches there, not at the cursor.
+    /// A grapheme is open.
+    ///
+    /// The previous print was its base, so a following VS16/VS15 or mark
+    /// attaches there, not at the cursor.
     pub grapheme_open: bool,
     /// The previous printed char was a width-2 emoji.
     pub prev_emoji: bool,
@@ -32,8 +39,10 @@ pub struct EmojiTrace {
     /// A wide ZWJ base was dropped at the right margin, so its continuations
     /// have no base and are dropped too.
     pub drop_next_zwj: bool,
-    /// A control closed an open ZWJ: the next width-consuming char is fresh
-    /// (its byte offset is recorded when it is written).
+    /// A control closed an open ZWJ.
+    ///
+    /// The next width-consuming char is fresh (its byte offset is recorded
+    /// when it is written).
     pub fresh_pending: bool,
     /// Byte offset just past the open trailing ZWJ. Transient (set and read
     /// within one print run, before any control/scroll can intervene).
@@ -50,14 +59,15 @@ impl EmojiTrace {
     const FB_REOPEN: u8 = 0x02;
     const FB_ICH: u8 = 0x04;
 
-    /// Record a fresh base at byte offset `abs` (bit 0 of the sparse trace).
+    /// Records a fresh base at byte offset `abs` (bit 0 of the sparse trace).
     #[inline]
     pub fn mark_fresh(&mut self, abs: usize) {
         self.mark_bit(abs, Self::FB_FRESH);
     }
 
-    /// Move a fresh-base flag from `pos` to `pos + diff`: an ICH shifts the content, so
-    /// the flag moves past the inserted blanks.
+    /// Moves a fresh-base flag from `pos` to `pos + diff`.
+    ///
+    /// An ICH shifts the content, so the flag moves past the inserted blanks.
     pub fn shift_fresh_over_insert(&mut self, pos: usize, diff: usize) {
         if diff == 0 {
             return;
@@ -78,14 +88,14 @@ impl EmojiTrace {
         self.mark_bit(pos + diff, Self::FB_ICH);
     }
 
-    /// Record a ZWJ re-open boundary at byte offset `abs` (bit 1 of the
+    /// Records a ZWJ re-open boundary at byte offset `abs` (bit 1 of the
     /// sparse trace, print-time only).
     #[inline]
     pub fn mark_reopen(&mut self, abs: usize) {
         self.mark_bit(abs, Self::FB_REOPEN);
     }
 
-    /// Set `bit` at `abs`; a byte past the current end is a future marker.
+    /// Sets `bit` at `abs`; a byte past the current end is a future marker.
     #[inline]
     pub fn mark_bit(&mut self, abs: usize, bit: u8) {
         let fb = &mut self.boundaries.fb;
@@ -165,10 +175,12 @@ impl EmojiTrace {
     }
 }
 
-/// Relative byte offsets where the DFA restarts: markers strictly inside the
-/// slice that split a ZWJ from a following non-zero-width char, or a fresh
-/// base from what precedes it. `fb` is the sparse flag set; `start` is the
-/// logical offset of `text`.
+/// Relative byte offsets where the DFA restarts.
+///
+/// Those that split a ZWJ from a following non-zero-width char, or a fresh
+/// base from what precedes it.
+///
+/// `fb` is the sparse flag set; `start` is the logical offset of `text`.
 pub(crate) fn split_offsets(text: &str, fb: &[(usize, u8)], start: usize) -> Vec<usize> {
     if text.is_empty() {
         return Vec::new();
@@ -268,8 +280,9 @@ pub(crate) fn override_flush_width<T: Copy + Into<usize>>(
     }
 }
 
-/// Splice the sorted offsets through a `[pos, end) -> diff` byte edit: keep `t < pos`,
-/// drop `[pos, end)`, shift the rest by `diff`.
+/// Splice the sorted offsets through a `[pos, end) -> diff` byte edit.
+///
+/// Keep `t < pos`, drop `[pos, end)`, shift the rest by `diff`.
 #[inline]
 pub fn splice_offset(t: usize, pos: usize, end: usize, diff: isize) -> Option<usize> {
     if t < pos {
@@ -281,9 +294,12 @@ pub fn splice_offset(t: usize, pos: usize, end: usize, diff: isize) -> Option<us
     None
 }
 
-/// The Layer-3 derived width: `correct_F(seg(split(text)))`. Pure in the
-/// text and boundary data, so the spec's non-compositionality cases are
-/// testable.
+/// Layer-3 derived width.
+///
+/// `correct_F(seg(split(text)))`.
+///
+/// Pure in the text and the boundary data, so the spec's non-compositionality
+/// cases are testable.
 pub fn split_widths(text: &str, b: &SplitBoundaries, start: usize) -> Vec<usize> {
     if crate::first_non_ascii(text.as_bytes()) == text.len() {
         return vec![1; text.len()];
@@ -331,7 +347,9 @@ pub const fn classify_cell(
     }
 }
 
-/// Row-wrap width of one printed char: `max(cell, dfa_w)`.
+/// Row-wrap width of one printed char.
+///
+/// `max(cell, dfa_w)`.
 #[inline]
 pub fn wrap_width(cell: usize, dfa_w: Option<usize>) -> usize {
     dfa_w.map_or(cell, |w| cell.max(w))

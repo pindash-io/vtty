@@ -22,7 +22,9 @@ pub(crate) const MAX_OSC_PARAMS: usize = 16;
 /// Maximum number of CSI/DCS parameters; extras are dropped.
 pub(crate) const MAX_PARAM_COUNT: usize = 32;
 
-/// Maximum CSI/DCS parameter value: DEC's 16-bit range plus the `-1` sentinel.
+/// Maximum CSI/DCS parameter value.
+///
+/// DEC's 16-bit range plus the `-1` sentinel.
 pub(crate) const MAX_PARAM_VALUE: i32 = 65535;
 
 /// Maximum CSI/DCS intermediates; DEC caps them at two, extras are dropped.
@@ -46,7 +48,8 @@ mod tests {
 
     use super::*;
 
-    /// The `ARCHITECTURE.md` "Resource limits" table must match this module; every value
+    /// The `ARCHITECTURE.md` "Resource limits" table must match this module.
+    /// Every value
     /// is derived from a constant here.
     #[test]
     fn resource_limits_match_architecture_table() {

@@ -1,19 +1,20 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Chunking-invariance: a byte stream parses to the same canonical bytes no
-//! matter how it is split across `advance` calls.
+//! Chunking-invariance tests.
 //!
-//! Concatenated `Event::write_bytes` sidesteps `PrintBytes` runs being
-//! coalesced differently when a chunk boundary splits them.
+//! A byte stream parses to the same canonical bytes however it is split across
+//! `advance` calls. Concatenated `Event::write_bytes` sidesteps `PrintBytes`
+//! runs being coalesced differently at a chunk boundary.
 
 use smallvec::SmallVec;
 
 use vtty::{Event, Parser};
 
-/// The corpus: plain text, multi-byte UTF-8, malformed UTF-8, C0/C1 controls,
-/// every escape-sequence family, and payloads long enough to cross the OSC
-/// inline buffer (`SmallVec<u8, 56>`) and force deferred→accumulated copy.
+/// The corpus.
+///
+/// Plain and malformed UTF-8, C0/C1 controls, every escape family, and
+/// payloads long enough to cross the 56-byte OSC inline buffer.
 fn corpus() -> Vec<Vec<u8>> {
     let mut corpus = vec![
         b"".to_vec(),
@@ -38,8 +39,8 @@ fn corpus() -> Vec<Vec<u8>> {
         b"\xf0\x9f".to_vec(),
     ];
 
-    // OSC past the 56-byte inline threshold: forces the deferred payload to be
-    // flushed into `osc` when a chunk boundary lands inside it.
+    // An OSC past the 56-byte inline buffer, so a boundary inside it forces
+    // the deferred payload into `osc`.
     let mut long_osc = b"\x1b]0;".to_vec();
     long_osc.extend(core::iter::repeat_n(b'a', 60));
     long_osc.push(0x07);
@@ -63,7 +64,7 @@ fn to_bytes(events: &[Event]) -> Vec<u8> {
     out.to_vec()
 }
 
-/// Feed one chunk, appending its events' wire bytes to `out`.
+/// Feeds one chunk, appending its events' wire bytes to `out`.
 fn feed(p: &mut Parser, out: &mut SmallVec<u8, 64>, chunk: &[u8]) {
     for event in p.parse_events(chunk) {
         event.write_bytes(out);
@@ -118,9 +119,9 @@ fn chunking_invariance_simd() {
     chunking_check(Parser::with_simd);
 }
 
-/// A chunk that starts mid-CSI and ends with a split multi-byte char must
-/// still carry the partial over: the trailing bytes are in the ground state
-/// even though the chunk entered mid-sequence.
+/// A chunk that starts mid-CSI and ends on a split multi-byte character still
+/// carries the partial over: its tail is ground state even though the chunk
+/// entered mid-sequence.
 #[test]
 fn trailing_partial_after_mid_chunk_csi_survives() {
     // Split: chunk A ends mid-CSI, chunk B completes it and ends on the lead.

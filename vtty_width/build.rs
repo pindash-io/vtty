@@ -3,7 +3,7 @@
 
 //! Build-time baked emoji+width property table generator.
 //!
-//! Reads the Unicode properties from ICU4X, packs the per-codepoint values
+//! Reads the Unicode properties from ICU4X, packs the per-code-point values
 //! with the `packtab` crate, and writes the generated Rust to `OUT_DIR`
 //! (included by `src/baked.rs`). `unicode-width` is not used here; it is the
 //! benchmark/reference table only.
@@ -64,7 +64,7 @@ fn main() {
         .and_then(|v| v.parse::<f64>().ok())
         .unwrap_or(5.0);
 
-    // Pack each codepoint's emoji flags, width and GCB into one u16 (bits
+    // Pack each code point's emoji flags, width and GCB into one u16 (bits
     // below).
     let emoji = CodePointSetData::new::<Emoji>();
     let presentation = CodePointSetData::new::<EmojiPresentation>();
@@ -184,7 +184,7 @@ fn main() {
     fs::write(out_dir.join("emoji_packtab.rs"), wrappers).unwrap();
 
     // A 1-bit emoji-presentation table for the mixed-width fast path: ~1400
-    // codepoints, far smaller and faster than the 5-level composite.
+    // code points, far smaller and faster than the 5-level composite.
     let mut data_ep = vec![0_i64; N];
     for (cp, slot) in data_ep.iter_mut().enumerate() {
         if (0xD800..=0xDFFF).contains(&(cp as u32)) {
@@ -225,7 +225,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=VTTY_EMOJI_COMPRESSION");
 }
 
-/// Deduplicate 64-codepoint blocks into a `(index, data)` pair in the
+/// Deduplicate 64-code-point blocks into a `(index, data)` pair in the
 /// `CodePointTrie` shape: `data[index[cp >> 6] + (cp & 0x3f)]`.
 fn dedup_trie(data: &[i64]) -> (Vec<u16>, Vec<u16>) {
     const BLOCK: usize = 64;
@@ -249,9 +249,11 @@ fn dedup_trie(data: &[i64]) -> (Vec<u16>, Vec<u16>) {
     (trie_index, trie_data)
 }
 
-/// Generate the two-level lookups: `composite_get_trie` (u16 values) and
-/// `ep_get_trie` (u8 values), each BMP/supplementary split so the `u16` index
-/// stays within range and the BMP hot path keeps a small, L1-resident index.
+/// Generate the two-level lookups.
+///
+/// `composite_get_trie` (u16 values) and `ep_get_trie` (u8 values), each
+/// BMP/supplementary split so the `u16` index stays within range and the BMP
+/// hot path keeps a small, L1-resident index.
 fn gen_trie_tables(composite_name: &str, composite: &[i64], ep_name: &str, ep: &[i64]) -> String {
     const BMP_BLOCKS: usize = 0x10000 / 64;
     let (cidx, cdata) = dedup_trie(composite);

@@ -70,7 +70,7 @@ const fn codepoint_count(mask: u32) -> u8 {
     n
 }
 
-/// Classify a 12-bit mask into `(shuffle index, consumed bytes)`.
+/// Classifies a 12-bit mask into `(shuffle index, consumed bytes)`.
 const fn classify(mask: u32) -> (u8, u8) {
     let sizes = codepoint_sizes(mask);
     let len = codepoint_count(mask);
@@ -96,8 +96,10 @@ const fn classify(mask: u32) -> (u8, u8) {
     (209, 12)
 }
 
-/// Write one code point's shuffle entry: its `n` bytes reversed into the
-/// first `n` lanes, `0xff` padding the rest, then advance `pos` by `n`.
+/// Writes one code point's shuffle entry.
+///
+/// Its `n` bytes reversed into the first `n` lanes, `0xff` padding the rest,
+/// then advance `pos` by `n`.
 const fn put(out: &mut [u8; 16], o: usize, lane: usize, n: u8, pos: &mut u8) {
     let size = n as usize;
     let mut j = 0_usize;
@@ -166,8 +168,10 @@ const fn digit(code: usize, radix: usize, place: usize) -> u8 {
     (v % radix) as u8 + 1
 }
 
-/// Build `SHUFUTF8`: 64 case12 + 81 case123 + 64 case1234 patterns, each in
-/// lexicographic order.
+/// Builds `SHUFUTF8`.
+///
+/// 64 case12 + 81 case123 + 64 case1234 patterns, each in lexicographic
+/// order.
 const fn build_shufutf8() -> [[u8; 16]; 209] {
     let mut table = [[0_u8; 16]; 209];
     let mut idx = 0_usize;
@@ -211,7 +215,9 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     table
 }
 
-/// Build `UTF8BIGINDEX`: classify every 12-bit mask.
+/// Builds `UTF8BIGINDEX`.
+///
+/// Classify every 12-bit mask.
 const fn build_utf8bigindex() -> [[u8; 2]; 4096] {
     let mut table = [[0_u8; 2]; 4096];
     let mut mask = 0_u32;
@@ -227,8 +233,10 @@ const fn build_utf8bigindex() -> [[u8; 2]; 4096] {
 mod tests {
     use super::*;
 
-    /// Independent reference: the Python generator's algorithm with the
-    /// dedup + sort done by a `BTreeSet` instead of const-fn ranking.
+    /// Independent reference.
+    ///
+    /// The Python generator's algorithm with the dedup + sort done by a
+    /// `BTreeSet` instead of const-fn ranking.
     fn ref_sizes(mask: u32) -> Vec<usize> {
         let mut sizes = Vec::new();
         let mut prev: Option<i32> = None;
@@ -241,8 +249,10 @@ mod tests {
         sizes
     }
 
-    /// Reference shuffle: `sizes` code points into `lane`-byte lanes
-    /// (reversed bytes, `0xff`-padded).
+    /// Reference shuffle.
+    ///
+    /// `sizes` code points into `lane`-byte lanes (reversed bytes,
+    /// `0xff`-padded).
     fn ref_shuf(sizes: &[usize], lane: usize) -> [u8; 16] {
         let mut out = [0_u8; 16];
         let mut pos: u8 = 0;
@@ -310,7 +320,7 @@ mod tests {
         }
     }
 
-    /// Run the const builders at runtime so their arms are covered, and compare them
+    /// Runs the const builders at runtime so their arms are covered, and compares them
     /// with the compile-time tables.
     #[test]
     fn builders_reproduce_the_const_tables() {

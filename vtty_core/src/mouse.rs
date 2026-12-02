@@ -4,9 +4,9 @@
 //! Mouse event encoding (X10 / normal / SGR / urxvt / pixel).
 //!
 //! Mouse tracking is an xterm extension using DEC private modes
-//! 9/1000/1002/1003/1005/1006/1015/1016; see [xterm ctlseqs, Mouse Tracking].
-//!
-//! [xterm ctlseqs, Mouse Tracking]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h2-Mouse-Tracking
+//! 9/1000/1002/1003/1005/1006/1015/1016; see the
+//! [xterm ctlseqs](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html)
+//! Mouse Tracking section.
 
 use compact_str::CompactString;
 use compact_str::format_compact;
@@ -20,7 +20,9 @@ bitflags::bitflags! {
     /// screens map their flags into this and delegate to [`MouseButton::encode`].
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub struct MouseTracking: u8 {
-        /// Any tracking enabled: X10, 1000, 1002 or 1003.
+        /// Any tracking enabled.
+        ///
+        /// X10, 1000, 1002 or 1003.
         const ENABLED = 1 << 0;
         /// DEC 9, press-only reporting.
         const X10 = 1 << 1;
@@ -68,7 +70,9 @@ pub enum MouseButton {
 }
 
 impl MouseButton {
-    /// X10 `Cb`/`Cx`/`Cy`: button code + 32, and 1-based coordinates + 32.
+    /// X10 `Cb`/`Cx`/`Cy`.
+    ///
+    /// Button code + 32, and 1-based coordinates + 32.
     #[inline]
     const fn x10_bytes(self, x: u16, y: u16) -> (u8, u16, u16) {
         (
@@ -98,8 +102,9 @@ impl MouseButton {
         SmallVec::from([0x1b, b'[', b'M', cb, cx as u8, cy as u8])
     }
 
-    /// Encode in DEC 1005 style: X10's `CSI M Cb` prefix with UTF-8
-    /// `Cx`/`Cy`, built inline.
+    /// Encode in DEC 1005 style.
+    ///
+    /// X10's `CSI M Cb` prefix with UTF-8 `Cx`/`Cy`, built inline.
     #[inline]
     #[must_use]
     pub fn encode_utf8(self, x: u16, y: u16) -> CompactString {

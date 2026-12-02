@@ -1,8 +1,9 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The `Perform` adapter: the parser's event stream translated into `Screen`
-//! mutations.
+//! The `Perform` adapter.
+//!
+//! The parser's event stream translated into `Screen` mutations.
 
 use alloc::string::String;
 

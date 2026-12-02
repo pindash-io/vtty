@@ -15,7 +15,7 @@ use crate::perform::Perform;
 /// cell grid. `line_start <= cursor <= text.len()` holds after every dispatch;
 /// the accessors clamp when it does not.
 ///
-/// # Example
+/// # Examples
 ///
 /// ```
 /// use vtty_core::{Perform, State};

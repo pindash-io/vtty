@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! CJK width-mode tests, in their own process: the global `CJK_WIDTH` toggle
-//! is process-local, so mutating it here cannot race the parallel unit tests.
+//! CJK width-mode tests, in their own process.
+//!
+//! The global `CJK_WIDTH` toggle is process-local, so mutating it here cannot
+//! race the parallel unit tests.
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]

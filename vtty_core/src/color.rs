@@ -14,10 +14,12 @@ pub const DEFAULT_FG_ID: ColorId = ColorId(256);
 /// Reserved palette index for the default background (SGR 49).
 pub const DEFAULT_BG_ID: ColorId = ColorId(257);
 
-/// A palette index: `0..=255` the 256-color table, `256`/`257` default
-/// fg/bg, `258+` RGB truecolors inserted on demand.
+/// A palette index.
 ///
-/// # Example
+/// `0..=255` the 256-color table, `256`/`257` default fg/bg, `258+` RGB
+/// truecolors inserted on demand.
+///
+/// # Examples
 ///
 /// ```
 /// use vtty_core::{ColorId, DEFAULT_BG_ID, DEFAULT_FG_ID, indexed_rgb};
@@ -42,7 +44,7 @@ impl ColorId {
         self.0
     }
 
-    /// Clamp `n` to the xterm 256-colour range.
+    /// Clamp `n` to the xterm 256-color range.
     #[inline]
     pub const fn from_index(n: i32) -> Self {
         Self(clamp_channel(n) as u16)
@@ -166,7 +168,9 @@ pub const fn blend_faint(a: u32, b: u32) -> u32 {
     )
 }
 
-/// Resolve an xterm 256-color index to packed `0xRRGGBBAA`: ANSI, cube, ramp.
+/// Resolves an xterm 256-color index to packed `0xRRGGBBAA`.
+///
+/// ANSI, cube, ramp.
 #[inline]
 pub const fn indexed_rgb(n: u8) -> u32 {
     match n {
@@ -204,8 +208,10 @@ pub const fn indexed_rgb(n: u8) -> u32 {
     }
 }
 
-/// Parse a CSS hex color into `[R, G, B, A]` bytes: `RGB`, `RGBA`, `RRGGBB` or
-/// `RRGGBBAA`, with or without `#`, shorthand repeating each nibble.
+/// Parses a CSS hex color into `[R, G, B, A]` bytes.
+///
+/// `RGB`, `RGBA`, `RRGGBB` or `RRGGBBAA`, with or without `#`, shorthand
+/// repeating each nibble.
 #[inline]
 pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
     let hex = match s.as_bytes() {
@@ -237,8 +243,9 @@ pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
     Some(rgba)
 }
 
-/// Decode a CSS hex color into `[R, G, B]`, dropping any alpha: the shapes are
-/// those of [`hex_to_rgba_array`].
+/// Decode a CSS hex color into `[R, G, B]`, dropping any alpha.
+///
+/// The shapes are those of [`hex_to_rgba_array`].
 #[inline]
 pub const fn hex_to_rgb_array(s: &str) -> Option<[u8; 3]> {
     let Some([r, g, b, _]) = hex_to_rgba_array(s) else {
@@ -247,7 +254,7 @@ pub const fn hex_to_rgb_array(s: &str) -> Option<[u8; 3]> {
     Some([r, g, b])
 }
 
-/// Parse a CSS hex color into packed `0xRRGGBBAA`; the shapes are those of
+/// Parses a CSS hex color into packed `0xRRGGBBAA`; the shapes are those of
 /// [`hex_to_rgba_array`].
 ///
 /// ```
@@ -265,7 +272,7 @@ pub const fn hex_to_rgba_u32(s: &str) -> Option<u32> {
     Some(u32::from_be_bytes(rgba))
 }
 
-/// Parse a CSS hex color into `[R, G, B, A]`; the shapes are those of
+/// Parses a CSS hex color into `[R, G, B, A]`; the shapes are those of
 /// [`hex_to_rgba_u32`].
 #[inline]
 pub const fn hex_to_rgba(s: &str) -> Option<[f32; 4]> {
@@ -275,7 +282,7 @@ pub const fn hex_to_rgba(s: &str) -> Option<[f32; 4]> {
     Some(u32_to_rgba(color))
 }
 
-/// Parse an OSC color parameter into a packed `0xRRGGBBAA` `u32`.
+/// Parses an OSC color parameter into a packed `0xRRGGBBAA` `u32`.
 ///
 /// Accepts the X11 `rgb:R/G/B` form, whose channels of 1..4 hex digits are
 /// scaled to 8 bits, and the CSS hex forms of [`hex_to_rgba_u32`].
@@ -289,7 +296,7 @@ pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
         let Some((b, c)) = split_channel(rest) else {
             return None;
         };
-        // A fourth channel is not an X11 colour.
+        // A fourth channel is not an X11 color.
         let mut i = 0;
         while i < c.len() {
             if c[i] == b'/' {
@@ -303,7 +310,7 @@ pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
         };
         return Some(rgb_to_u32(a as i32, b as i32, c as i32));
     }
-    // A hex colour is the same text CSS accepts.
+    // A hex color is the same text CSS accepts.
     let Ok(hex) = core::str::from_utf8(s) else {
         return None;
     };
@@ -367,14 +374,16 @@ const fn round_channel(v: f32) -> u8 {
     (v + 0.5) as u8
 }
 
-/// One channel of the 6×6×6 color cube: level 0 is black, 1..=5 are
-/// `55 + level * 40` (the standard xterm ramp: 0, 95, 135, 175, 215, 255).
+/// One channel of the 6×6×6 color cube.
+///
+/// Level 0 is black, 1..=5 are `55 + level * 40` (the standard xterm ramp: 0,
+/// 95, 135, 175, 215, 255).
 #[inline]
 const fn cube_level(v: u8) -> u8 {
     if v == 0 { 0 } else { 55 + v * 40 }
 }
 
-/// Split a byte slice at its first `/`, returning the two halves.
+/// Splits a byte slice at its first `/`, returning the two halves.
 const fn split_channel(part: &[u8]) -> Option<(&[u8], &[u8])> {
     let mut i = 0;
     while i < part.len() {
@@ -460,7 +469,7 @@ mod tests {
         assert_eq!(osc_to_rgba_u32(b"rgb:/00/00"), None);
         assert_eq!(osc_to_rgba_u32(b"rgb:gg/00/00"), None);
         assert_eq!(osc_to_rgba_u32(b"rgb:fffff/00/00"), None);
-        // Anything else is not an OSC colour.
+        // Anything else is not an OSC color.
         assert_eq!(osc_to_rgba_u32(b"nonsense"), None);
         assert_eq!(osc_to_rgba_u32(b""), None);
     }

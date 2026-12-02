@@ -1,7 +1,7 @@
-// Shared helpers for the differential fuzz targets.
-
-// The fuzz harness is internal test infrastructure (`publish = false`), not a
-// documented public API.
+//! Shared helpers for the differential fuzz targets.
+//!
+//! The harness is internal test infrastructure (`publish = false`), not a
+//! documented public API.
 #![allow(
     missing_docs,
     missing_debug_implementations,
@@ -59,7 +59,7 @@ impl vte::Perform for VteRec {
     }
 }
 
-/// Run vte, mapping its `Perform` callbacks to `vtty::Event`.
+/// Runs vte, mapping its `Perform` callbacks to `vtty::Event`.
 pub fn run_vte(bytes: &[u8]) -> Vec<Event> {
     let mut rec = VteRec { acts: Vec::new() };
     let mut p = vte::Parser::new();
@@ -67,17 +67,17 @@ pub fn run_vte(bytes: &[u8]) -> Vec<Event> {
     rec.acts
 }
 
-/// Run vtty (scalar path) and normalize to the vte-family convention.
+/// Runs vtty (scalar path) and normalizes to the vte-family convention.
 pub fn run_vtty(bytes: &[u8]) -> Vec<Event> {
     run_vtty_parser(vtty::Parser::new(), bytes)
 }
 
-/// Run vtty (SIMD path) and normalize to the vte-family convention.
+/// Runs vtty (SIMD path) and normalizes to the vte-family convention.
 pub fn run_vtty_simd(bytes: &[u8]) -> Vec<Event> {
     run_vtty_parser(vtty::Parser::with_simd(), bytes)
 }
 
-/// Normalize vtty's representation to the vte-family convention:
+/// Normalizes vtty's representation to the vte-family convention:
 /// - bulk `PrintBytes` runs expand to per-byte `Print`;
 /// - the colon-separator `sep` bitfield zeroes (vte can't express it);
 /// - the `-1` empty-colon and `-2` empty-semicolon sentinels become 0
@@ -145,9 +145,10 @@ fn utf8_second_byte_valid(lead: u8, second: u8) -> bool {
 /// - `ESC X`/`ESC ^`/`ESC _` (`SOS`/`PM`/`APC`): vtty dispatches hook/put/unhook,
 ///   vte drops them.
 ///
-/// UTF-8 is deliberately *not* filtered: all three parsers share W3C
-/// maximal-subpart substitution (one U+FFFD per invalid subpart; standalone C1
-/// keeps `execute`).
+/// UTF-8 is deliberately *not* filtered.
+///
+/// All three parsers share W3C maximal-subpart substitution (one U+FFFD per
+/// invalid subpart; standalone C1 keeps `execute`).
 pub fn has_known_divergence(data: &[u8]) -> bool {
     if data.contains(&0x7f) {
         return true;
@@ -363,11 +364,12 @@ pub fn has_osc_verbatim_divergence(data: &[u8]) -> bool {
         }
     }
 
-    /// Bytes that leave rio-vt in the Escape state after `ESC`: the executed
-    /// C0 controls, the ignored `DEL`, high bytes (the C1 subset is already
-    /// filtered upstream), and a nested `ESC`. After any run of these, a `]`
-    /// still introduces an OSC sequence (`ESC <C0>... ]`); an intermediate
-    /// or final byte does not.
+    /// Bytes that leave rio-vt in the Escape state after `ESC`.
+    ///
+    /// The executed C0 controls, the ignored `DEL`, high bytes (the C1 subset
+    /// is already filtered upstream), and a nested `ESC`. After any run of
+    /// these, a `]` still introduces an OSC sequence (`ESC <C0>... ]`); an
+    /// intermediate or final byte does not.
     fn stays_in_escape(b: u8) -> bool {
         matches!(
             b,

@@ -10,7 +10,7 @@ use vtty_core::{ColorId, DEFAULT_BG_ID, DEFAULT_FG_ID, SgrFlags};
 
 use crate::cell::Cell;
 
-/// Emit an SGR sequence (`ESC [ 0 ; … m`) for a cell's attributes.
+/// Emits an SGR sequence (`ESC [ 0 ; … m`) for a cell's attributes.
 pub(crate) fn push_sgr(out: &mut String, sgr: SgrFlags, fg: ColorId, bg: ColorId, palette: &[u32]) {
     push_sgr_flags(out, sgr);
     push_ansi_color(out, 3, fg, palette);
@@ -18,7 +18,7 @@ pub(crate) fn push_sgr(out: &mut String, sgr: SgrFlags, fg: ColorId, bg: ColorId
     out.push('m');
 }
 
-/// Emit `ESC [ 0` and the attribute flag codes for `sgr`.
+/// Emits `ESC [ 0` and the attribute flag codes for `sgr`.
 fn push_sgr_flags(out: &mut String, sgr: SgrFlags) {
     out.push_str("\x1b[0");
     for (_, code) in [
@@ -39,7 +39,7 @@ fn push_sgr_flags(out: &mut String, sgr: SgrFlags) {
     }
 }
 
-/// Emit truecolor fg/bg SGR, already resolved to `0xRRGGBBAA`; reverse video
+/// Emits truecolor fg/bg SGR, already resolved to `0xRRGGBBAA`; reverse video
 /// needs that so defaults swap as real RGB.
 pub(crate) fn push_rgb_sgr(out: &mut String, sgr: SgrFlags, fg: u32, bg: u32) {
     push_sgr_flags(out, sgr);
@@ -50,7 +50,7 @@ pub(crate) fn push_rgb_sgr(out: &mut String, sgr: SgrFlags, fg: u32, bg: u32) {
     out.push('m');
 }
 
-/// Emit one SGR color (`;{base}8;5;n` or `;{base}8;2;r;g;b`); the default
+/// Emits one SGR color (`;{base}8;5;n` or `;{base}8;2;r;g;b`); the default
 /// emits nothing, since the leading reset selects it.
 pub(crate) fn push_ansi_color(out: &mut String, base: u8, id: ColorId, palette: &[u32]) {
     let default = if base == 3 {

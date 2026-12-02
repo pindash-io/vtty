@@ -1,7 +1,9 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Per-char and per-string cell widths: selectors, CJK, Hangul, marks, controls.
+//! Per-char and per-string cell widths.
+//!
+//! Selectors, CJK, Hangul, marks, controls.
 
 use super::cjk_guard;
 use crate::*;
@@ -73,7 +75,7 @@ fn combining_vs_spacing_acute() {
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cell_widths_from_codepoints_matches_str() {
-    // The codepoint path must agree with the `&str` path on every shape below.
+    // The code point path must agree with the `&str` path on every shape below.
     let samples = [
         "plain ascii",
         "中ab👍🏽x",
@@ -205,8 +207,10 @@ fn vs15_breaks_a_zwj_family() {
     );
 }
 
-/// The fuzz-minimized fixture prefix: halfwidth space, CJK, an emoji, a ZWJ
-/// family, a mahjong tile and `👍`, nine cells in all.
+/// The fuzz-minimized fixture prefix.
+///
+/// Halfwidth space, CJK, an emoji, a ZWJ family, a mahjong tile and `👍`, nine
+/// cells in all.
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn zwj_family_plus_mahjong_and_halfwidth_space_widths() {
@@ -215,7 +219,9 @@ fn zwj_family_plus_mahjong_and_halfwidth_space_widths() {
     assert_eq!(cell_width_sum(prefix), 9);
 }
 
-/// Hangul: L jamo is wide, V/T jamo are zero-width continuations, precomposed
+/// Hangul.
+///
+/// L jamo is wide, V/T jamo are zero-width continuations, precomposed
 /// syllables are 2 cells, and a lone V/T jamo keeps 1 cell.
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]

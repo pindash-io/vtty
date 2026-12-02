@@ -80,8 +80,10 @@ impl CapValue {
 #[derive(Clone, Copy, Debug)]
 pub struct Cap;
 
-/// The terminfo capability table: each entry generates its `Cap` const and
-/// `parse` arm, so the two cannot drift.
+/// The terminfo capability table.
+///
+/// Each entry generates its `Cap` const and `parse` arm, so the two cannot
+/// drift.
 macro_rules! caps {
     ($(
         $name:ident => $bytes:literal => $value:ident $(, [$($alias:ident => $abytes:literal),+ $(,)?])*
@@ -96,7 +98,7 @@ macro_rules! caps {
                 )+)*
             )+
 
-            /// Parse a query name into a capability, accepting the aliases;
+            /// Parses a query name into a capability, accepting the aliases;
             /// unknown names are [`CapValue::None`].
             pub const fn parse(query: &[u8]) -> (&'static [u8], CapValue) {
                 match query {
@@ -172,7 +174,7 @@ caps! {
 }
 
 impl crate::Reply {
-    /// Build an XTGETTCAP capability query answer (`DCS + q <hex cap> ST`).
+    /// Builds an XTGETTCAP capability query answer (`DCS + q <hex cap> ST`).
     #[must_use]
     pub fn termcap(
         cap: &[u8],

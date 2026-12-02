@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Memory probe: parser struct size + heap allocations during `advance`,
-//! vtty vs rio-vt.
+//! Memory probe.
+//!
+//! Parser struct size and heap allocations per `advance`, vtty against
+//! rio-vt.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::mem::size_of;

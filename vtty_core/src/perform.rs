@@ -1,11 +1,11 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The callback interface the byte parser dispatches to. Each method matches
-//! an action in the [DEC parser state diagram] (`print`, `execute`,
-//! `esc_dispatch`, `csi_dispatch`, `hook`/`put`/`unhook`, `osc_dispatch`).
+//! Callback interface the byte parser dispatches to.
 //!
-//! [DEC parser state diagram]: https://vt100.net/emu/dec_ansi_parser
+//! Each method matches an action in the DEC parser state diagram
+//! (<https://vt100.net/emu/dec_ansi_parser>): `print`, `execute`,
+//! `esc_dispatch`, `csi_dispatch`, `hook`/`put`/`unhook`, `osc_dispatch`.
 
 /// A sink for the byte parser's decoded output.
 ///
@@ -15,15 +15,17 @@
 ///
 /// # Fused callbacks
 ///
-/// [`print_line`](Perform::print_line) and
-/// [`print_crlf_line`](Perform::print_crlf_line) fuse a printable ASCII run with
-/// the `\n` or `\r\n` after it; [`print_cup`](Perform::print_cup) fuses a
-/// CUP/HVP cursor position with the printable run after it. The defaults
-/// delegate to [`print_bytes`](Perform::print_bytes),
-/// [`execute`](Perform::execute), and [`csi_dispatch`](Perform::csi_dispatch);
+/// Four callbacks carry a statement and the printable run after it, so a screen
+/// can apply both in one pass: [`print_line`](Perform::print_line) and
+/// [`print_crlf_line`](Perform::print_crlf_line) with the line ending,
+/// [`print_cup`](Perform::print_cup) with a CUP/HVP position, and
+/// [`print_sgr`](Perform::print_sgr) with an SGR.
+///
+/// The defaults delegate to [`print_bytes`](Perform::print_bytes),
+/// [`execute`](Perform::execute) and [`csi_dispatch`](Perform::csi_dispatch);
 /// override them to render the fused form.
 ///
-/// # Example
+/// # Examples
 ///
 /// ```
 /// use vtty_core::Perform;
@@ -50,15 +52,21 @@
 /// screen.print_cup(&[3, 7], b'H', b"x");
 /// ```
 pub trait Perform {
-    /// A single printable non-ASCII code point (UTF-8 decoded).
+    /// One printable non-ASCII code point, already UTF-8 decoded.
+    ///
+    /// Printable ASCII never arrives here; it goes through
+    /// [`print_bytes`](Perform::print_bytes). Ignored by default.
     fn print(&mut self, _c: char) {}
 
     /// A contiguous printable ASCII run (`0x20..=0x7e`), the bulk hot path.
-    /// Valid UTF-8 by construction, so no re-validation is needed.
+    ///
+    /// Valid UTF-8 by construction, so it needs no re-validation. Ignored by
+    /// default.
     fn print_bytes(&mut self, _s: &[u8]) {}
 
-    /// A run of pre-decoded printable code points; defaults to per-code-point
-    /// [`print`](Perform::print).
+    /// A run of pre-decoded printable code points.
+    ///
+    /// Defaults to [`print`](Perform::print) per code point.
     fn print_codepoints(&mut self, codepoints: &[u32]) {
         for &cp in codepoints {
             let c = char::from_u32(cp).unwrap_or(char::REPLACEMENT_CHARACTER);
@@ -66,70 +74,89 @@ pub trait Perform {
         }
     }
 
-    /// A C0/C1 control byte (e.g. `\n`, `\t`, `\x1b`).
+    /// One C0/C1 control byte (`\n`, `\t`, `\x1b`, …). Ignored by default.
     fn execute(&mut self, _byte: u8) {}
 
-    /// A printable ASCII run followed by a bare `\n`. Defaults to `print_bytes`
-    /// then `execute`; screens may fuse them when the result is identical.
+    /// A printable ASCII run followed by a bare `\n`.
+    ///
+    /// Defaults to [`print_bytes`](Perform::print_bytes) then
+    /// [`execute`](Perform::execute).
     fn print_line(&mut self, s: &[u8]) {
         self.print_bytes(s);
         self.execute(b'\n');
     }
 
-    /// A printable ASCII run followed by `\r\n`. Defaults to print, CR, LF.
+    /// A printable ASCII run followed by `\r\n`.
+    ///
+    /// Defaults to [`print_bytes`](Perform::print_bytes), then `\r` and `\n`.
     fn print_crlf_line(&mut self, s: &[u8]) {
         self.print_bytes(s);
         self.execute(b'\r');
         self.execute(b'\n');
     }
 
-    /// A CUP/HVP cursor position (`CSI r;c H`/`f`) immediately followed by a
-    /// printable ASCII run. Defaults to `csi_dispatch` then `print_bytes`;
-    /// screens override it to move-and-print in one pass.
+    /// A CUP/HVP position (`CSI r;c H`/`f`) and the printable run after it.
+    ///
+    /// Defaults to [`csi_dispatch`](Perform::csi_dispatch) then
+    /// [`print_bytes`](Perform::print_bytes).
     fn print_cup(&mut self, params: &[i32], final_byte: u8, bytes: &[u8]) {
         self.csi_dispatch(params, 0, &[], final_byte);
         self.print_bytes(bytes);
     }
 
-    /// An SGR (`CSI … m`) immediately followed by a printable ASCII run.
-    /// Defaults to `csi_dispatch` then `print_bytes`; screens override it to
-    /// set-the-pen-and-print in one pass.
+    /// An SGR (`CSI … m`) and the printable run after it.
+    ///
+    /// Defaults to [`csi_dispatch`](Perform::csi_dispatch) then
+    /// [`print_bytes`](Perform::print_bytes).
     fn print_sgr(&mut self, params: &[i32], bytes: &[u8]) {
         self.csi_dispatch(params, 0, &[], b'm');
         self.print_bytes(bytes);
     }
 
-    /// A CSI sequence's final byte, with parameters and intermediates
-    /// (private markers `?` `>` `=` `<` + `0x20..0x2f`). Params are `i32`
-    /// (clamped to `0..=65535`); an empty colon param is the `-1` sentinel.
-    /// `sep` marks colon-separated params: bit `i` = param `i` followed by
-    /// `:` (`4:2` vs `4;2`). Default: ignore.
+    /// A complete CSI.
+    ///
+    /// Its final byte, parameters, intermediates and `sep`.
+    ///
+    /// Parameters are `i32`, clamped to `0..=65535`; an empty colon parameter
+    /// is the `-1` sentinel. Intermediates hold private markers (`?`, `>`, `=`,
+    /// `<`) plus `0x20..=0x2f`. `sep` marks colon-separated parameters: bit `i`
+    /// set means parameter `i` was followed by `:` (`4:2`, not `4;2`). Ignored
+    /// by default.
     fn csi_dispatch(&mut self, _params: &[i32], _sep: u16, _intermediates: &[u8], _final_byte: u8) {
     }
 
-    /// An escape sequence's final byte. Default: ignore.
+    /// An escape sequence's final byte, with its intermediates. Ignored by
+    /// default.
     fn esc_dispatch(&mut self, _intermediates: &[u8], _byte: u8) {}
 
-    /// A device-control string header arrived. Parameters are `i32` (see
-    /// [`csi_dispatch`](Perform::csi_dispatch)). Default: ignore.
+    /// A device-control string header.
+    ///
+    /// Parameters, intermediates, final byte.
+    ///
+    /// The parameters follow [`csi_dispatch`](Perform::csi_dispatch)'s
+    /// convention. Ignored by default.
     fn hook(&mut self, _params: &[i32], _intermediates: &[u8], _final_byte: u8) {}
 
-    /// A DCS payload byte arrived: raw, not necessarily UTF-8. Ignored by
-    /// default.
+    /// One raw DCS payload byte, not necessarily UTF-8. Ignored by default.
     fn put(&mut self, _byte: u8) {}
 
-    /// A contiguous DCS payload run, raw bytes. Defaults to per-byte
-    /// [`put`](Perform::put); cross-byte decoders (e.g. sixel) can override.
+    /// A contiguous raw DCS payload run.
+    ///
+    /// Defaults to [`put`](Perform::put) per byte; cross-byte decoders (sixel)
+    /// override it.
     fn put_slice(&mut self, bytes: &[u8]) {
         for &byte in bytes {
             self.put(byte);
         }
     }
 
-    /// The device-control string ended. Default: ignore.
+    /// The device-control string ended. Ignored by default.
     fn unhook(&mut self) {}
 
-    /// An operating-system command ended (params split on `;`). Default: ignore.
+    /// A complete operating-system command, its parameters split on `;`.
+    ///
+    /// `bell_terminated` is `true` when BEL ended the string rather than `ST`.
+    /// Ignored by default.
     fn osc_dispatch(&mut self, _params: &[&[u8]], _bell_terminated: bool) {}
 }
 
@@ -167,7 +194,9 @@ mod tests {
         }
     }
 
-    /// An empty sink: exercises every no-op default body directly.
+    /// An empty sink.
+    ///
+    /// Exercises every no-op default body directly.
     struct Noop;
 
     impl Perform for Noop {}

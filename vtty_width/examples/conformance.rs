@@ -18,12 +18,14 @@
 //!   assets/emoji/emoji-variation-sequences.txt assets/emoji/emoji-sequences.txt
 //! ```
 
-/// A sequence collapses to one 2-cell grapheme: lead 2, every continuation 0.
+/// A sequence collapses to one 2-cell grapheme.
+///
+/// Lead 2, every continuation 0.
 fn collapse(w: &[usize]) -> bool {
     w.first() == Some(&2) && w.iter().skip(1).all(|&x| x == 0)
 }
 
-/// Parse a whitespace-separated codepoint field, expanding `CP..CP` ranges.
+/// Parses a whitespace-separated code point field, expanding `CP..CP` ranges.
 fn parse_cps(field: &str) -> Vec<char> {
     let mut out = Vec::new();
     for tok in field.split_whitespace() {

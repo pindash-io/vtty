@@ -10,7 +10,8 @@
 //! binary `Encode`/`Decode` implementations for the owned types.
 //!
 //! The parser implements the DEC VT500 state machine from Paul Flo Williams'
-//! [A parser for DEC's ANSI-compatible video terminals][dec-parser].
+//! [A parser for DEC's ANSI-compatible video terminals]
+//! (<https://vt100.net/emu/dec_ansi_parser>).
 //!
 //! ## Usage
 //!
@@ -80,7 +81,7 @@
 //! cargo test -p vtty --test vt_differential_rio -- --nocapture # parity vs rio-vt
 //! ```
 //!
-//! [dec-parser]: https://vt100.net/emu/dec_ansi_parser
+
 #![forbid(unsafe_code)]
 #![cfg_attr(not(feature = "simd"), no_std)]
 #![expect(
@@ -114,8 +115,10 @@ pub use vtty_status::*;
 
 pub use parser::Parser;
 
-/// Compile-time guarantee: the parser is `Send` + `Sync` (no interior
-/// mutability), so it can be owned by a dedicated input thread.
+/// Compile-time guarantee.
+///
+/// The parser is `Send` + `Sync` (no interior mutability), so it can be owned
+/// by a dedicated input thread.
 const _: () = {
     const fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<Parser>();

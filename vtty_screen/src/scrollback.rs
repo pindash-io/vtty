@@ -1,8 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Bounded scrollback history: scrolled-off lines, oldest first, each with
-//! its soft-wrap continuation flag so resize can reflow history too.
+//! Bounded scrollback history.
+//!
+//! Scrolled-off lines, oldest first, each with its soft-wrap continuation
+//! flag so resize can reflow history too.
 
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
@@ -12,7 +14,9 @@ use crate::cell::Cell;
 /// A bounded ring of scrolled-off lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Scrollback {
-    /// Oldest-first lines: `(cells, continues_previous_line)`.
+    /// Oldest-first lines.
+    ///
+    /// `(cells, continues_previous_line)`.
     lines: VecDeque<(Vec<Cell>, bool)>,
     /// Maximum capacity; `0` disables.
     max: usize,

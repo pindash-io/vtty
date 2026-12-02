@@ -1,15 +1,17 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Emoji segmentation, the UTS #51 rules for which chars merge into one
-//! terminal glyph.
+//! Emoji segmentation.
+//!
+//! The UTS #51 rules for which chars merge into one terminal glyph.
 
 use parley_emoji::{EmojiDFA, EmojiPresentationStyle, EmojiSegmentationCategory};
 
 use crate::properties::{Gcb, Properties, cjk_fast_width, emoji_category};
 
-/// A zero-width mark that modifies a base (UAX #29 GB9 + UTS #51): a variation
-/// selector or ZWJ. Combining marks are not selectors.
+/// A zero-width mark that modifies a base (UAX #29 GB9 + UTS #51).
+///
+/// A variation selector or a ZWJ; combining marks are not selectors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selector {
     /// VS16, emoji presentation.
@@ -18,12 +20,14 @@ pub enum Selector {
     Vs15,
     /// ZWJ, joins the next element.
     Zwj,
-    /// Not a selector: a combining mark (or any other char).
+    /// Not a selector.
+    ///
+    /// A combining mark, or any other char.
     None,
 }
 
 impl Selector {
-    /// Classify a zero-width mark; [`Self::None`] for combining marks.
+    /// Classifies a zero-width mark; [`Self::None`] for combining marks.
     #[inline]
     pub const fn from_char(c: char) -> Self {
         match c {
@@ -79,8 +83,12 @@ impl Selector {
     }
 }
 
-/// An open emoji run: the lead plus its continuations, whose width is known
-/// only once the run closes (a later VS16/ZWJ can change it).
+/// An open emoji run.
+///
+/// A lead plus its continuations.
+///
+/// The width is known only once the run closes, since a later VS16 or ZWJ can
+/// change it.
 pub(crate) struct Run {
     dfa: EmojiDFA,
     lead: char,
@@ -95,7 +103,7 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    /// Start a new run with lead `c` (already classified as `cat`).
+    /// Starts a run whose lead is `c`, already classified as `cat`.
     pub(crate) fn start(
         c: char,
         cat: EmojiSegmentationCategory,
@@ -121,7 +129,7 @@ impl Run {
         }
     }
 
-    /// Record `c` (already classified as `cat`) as a continuation.
+    /// Records `c`, already classified as `cat`, as a continuation.
     pub(crate) fn push(&mut self, cat: EmojiSegmentationCategory) {
         self.dfa.step_record(cat);
         self.len += 1;
@@ -134,49 +142,57 @@ impl Run {
         self.keycap_end |= cat == EmojiSegmentationCategory::KeycapEnd;
     }
 
-    /// The number of chars in this run (lead + continuations).
+    /// The number of chars in the run.
+    ///
+    /// The lead plus its continuations.
     pub(crate) const fn len(&self) -> usize {
         self.len
     }
 }
 
-/// Whether a zero-width mark may attach to `base`: a ZWJ needs an emoji ZWJ
-/// target, VS15/VS16 an emoji base, a combining mark any non-space base.
+/// Whether a zero-width `mark` may attach to `base`.
+///
+/// A ZWJ needs an emoji ZWJ target, VS15/VS16 an emoji base, and a combining
+/// mark any non-space base.
 #[inline]
 pub fn mark_attaches(mark: char, base: char) -> bool {
     Selector::from_char(mark).attaches_to(base)
 }
 
-/// Whether a char is a valid VS15/VS16 base: `Extended_Pictographic`, which
-/// excludes keycap bases.
+/// Whether `c` can carry a VS15/VS16 selector.
+///
+/// `Extended_Pictographic`, which excludes keycap bases.
 #[inline]
 pub fn is_vs_base(c: char) -> bool {
     Properties::get(c).is_extended_pictographic()
 }
 
-/// Whether a VS15/VS16 changes the width of `c`: the `Emoji` property minus
-/// keycap bases.
+/// Whether a VS15/VS16 changes the width of `c`.
+///
+/// The `Emoji` property minus keycap bases.
 #[inline]
 pub fn is_vs_target(c: char) -> bool {
     Properties::get(c).is_emoji() && emoji_category(c) != EmojiSegmentationCategory::KeycapBase
 }
 
-/// Whether a zero-width `mark` is a stray for `base`: the inverse of
-/// [`mark_attaches`] for the ZWJ/VS family.
+/// Whether a zero-width `mark` is a stray for `base`.
+///
+/// The inverse of [`mark_attaches`] for the ZWJ/VS family.
 #[inline]
 pub fn mark_is_stray(mark: char, base: char) -> bool {
     !mark_attaches(mark, base)
 }
 
-/// Whether a char is a keycap base (`#`, `*`, `0-9`): a buffered VS16/VS15
-/// after it attaches, but a lone one is dropped.
+/// Whether `c` is a keycap base (`#`, `*`, `0-9`).
+///
+/// A buffered VS16/VS15 after it attaches; a lone selector is dropped.
 #[inline]
 pub fn is_keycap_base(c: char) -> bool {
     emoji_category(c) == EmojiSegmentationCategory::KeycapBase
 }
 
-/// Whether a char can be the target of a preceding ZWJ (a ZWJ-sequence
-/// continuation).
+/// Whether `c` can be the target of a preceding ZWJ, i.e. continue a
+/// ZWJ sequence.
 #[inline]
 pub fn is_zwj_target(c: char) -> bool {
     // ASCII and the CJK/kana/fullwidth blocks are never emoji targets: skip
@@ -192,14 +208,16 @@ pub fn is_zwj_target(c: char) -> bool {
     )
 }
 
-/// U+FF9E/U+FF9F: `Grapheme_Extend`, but terminals render them as 1 halfwidth
-/// cell, so the DFA must not treat them as continuations.
+/// U+FF9E/U+FF9F, a halfwidth sound mark.
+///
+/// Both are `Grapheme_Extend`, but terminals render them in one halfwidth cell,
+/// so the DFA must not treat them as continuations.
 #[inline]
 const fn is_halfwidth_sound_mark(c: char) -> bool {
     matches!(c, '\u{FF9E}' | '\u{FF9F}')
 }
 
-/// A category that continues the current emoji run (zero cursor cells).
+/// A category that continues the current emoji run, costing zero cells.
 #[inline]
 const fn is_continuation(cat: EmojiSegmentationCategory) -> bool {
     use EmojiSegmentationCategory as C;
@@ -224,8 +242,9 @@ pub(crate) const fn is_emoji_starter(cat: EmojiSegmentationCategory) -> bool {
     )
 }
 
-/// Whether `c` can start an emoji sequence, from its packed properties: the
-/// hot form of `is_emoji_starter(category_from(p, c))`.
+/// Whether `c` can start an emoji sequence, from its packed properties.
+///
+/// The hot form of `is_emoji_starter(category_from(p, c))`.
 #[inline]
 pub(crate) const fn is_emoji_starter_from(p: Properties, c: char) -> bool {
     p.is_regional_indicator()
@@ -235,8 +254,9 @@ pub(crate) const fn is_emoji_starter_from(p: Properties, c: char) -> bool {
         || matches!(c as u32, 0x30..=0x39 | 0x23 | 0x2A | 0x1F3F4)
 }
 
-/// Whether `c` (with packed `p`) is an emoji continuation: the direct form
-/// of `is_continuation(category_from(p, c))`.
+/// Whether `c`, with the packed properties `p`, is an emoji continuation.
+///
+/// The direct form of `is_continuation(category_from(p, c))`.
 #[inline]
 pub(crate) const fn is_continuation_from(p: Properties, c: char) -> bool {
     p.is_emoji_modifier()
@@ -287,12 +307,15 @@ fn run_width(dfa: &EmojiDFA, lead: char, lead_ep: bool, keycap_end: bool) -> usi
     }
 }
 
-/// Whether `c` continues the open run `r`: the spec's `cont_t` predicate: the
-/// parley DFA's transition from the run's accumulated state (keycap/RI leads
-/// have no `→ ZWJ`, so a ZWJ after them is a stray) plus the deliberate
-/// combining-mark exception (`w₁ = 0` non-selector attaches to any emoji
-/// base). `next_is_vs15` is the one-char lookahead that implements UTS #51
-/// §2.7.1: a VS15 on the next char breaks the ZWJ sequence at `c`.
+/// Whether `c` continues the open run `r`.
+///
+/// The spec's `cont_t` predicate.
+///
+/// The parley DFA's transition from the run's accumulated state (a keycap or
+/// RI lead has no `→ ZWJ`, so a ZWJ after it is a stray), plus the deliberate
+/// combining-mark exception: a `w₁ = 0` non-selector attaches to any emoji
+/// base. `next_is_vs15` is the one-char lookahead for UTS #51 §2.7.1, where a
+/// VS15 on the next char breaks the ZWJ sequence at `c`.
 #[inline]
 pub(crate) fn run_continues(
     r: &Run,
@@ -328,8 +351,9 @@ pub(crate) fn run_continues(
     }
 }
 
-/// The run lead's final width, with the lone-mark fix: a lone 0-width mark
-/// takes its own cell unless it is a selector.
+/// The run lead's final width, with the lone-mark fix.
+///
+/// A lone zero-width mark takes its own cell unless it is a selector.
 #[inline]
 pub(crate) fn finalize_lead(
     r: &Run,
@@ -383,8 +407,8 @@ pub(crate) fn finalize_lead(
     w
 }
 
-/// The Hangul continuation bits after a syllable start: bit 0 = V may follow,
-/// bit 1 = T may follow (UAX #29 GB6/GB7/GB8).
+/// The Hangul continuation bits after a syllable start (UAX #29 GB6/GB7/GB8):
+/// bit 0 is "V may follow", bit 1 is "T may follow".
 #[inline]
 const fn hangul_after(gcb: Gcb) -> u8 {
     match gcb {
