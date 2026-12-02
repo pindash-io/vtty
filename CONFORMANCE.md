@@ -36,7 +36,7 @@ Modern protocol extensions that intentionally differ from the DEC diagram:
 | param clamp              | `>9999 → 9999` (DECSR: 0–16383)                  | `0..=65535` (16-bit)           | matches vte                                                    |
 | `DEL` (`0x7f`) in ground | `print` event (`20-7F`), ignored by 94-char sets | `execute` (C0 control)         | no glyph in a UTF-8 terminal; the screen ignores it either way |
 
-Both deviations are pinned by `vtty_deviation()` in the table test, so a new divergence cannot slip in unnoticed.
+The two *table* deviations (the `:` separator and the SOS/PM/APC content byte) are pinned by `vtty_deviation()` in the table test, so a new divergence in the state machine cannot slip in unnoticed. The other three are buffer and behaviour choices outside the table: the parameter array is sized by `MAX_PARAM_COUNT`, the clamp by `MAX_PARAM_VALUE`, and `DEL` is executed rather than printed.
 
 ## DEC private modes (DECRQM fidelity)
 
