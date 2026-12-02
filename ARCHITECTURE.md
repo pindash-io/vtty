@@ -81,7 +81,8 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 
 ### Parameters
 
-- Clamped to `0..=65535`; empty colon param is the `-1` sentinel; param-less CSI dispatches `[]` (not `[0]`); `sep: u16` records `:` vs `;` separators; `params: [i32; 32]` + `params_len` gives O(1) reset.
+- Clamped to `0..=65535`; an empty colon param is the `-1` sentinel; a param-less CSI dispatches `[]`, not `[0]`; `sep: u16` records `:` versus `;`.
+- `Params` is `values: [i32; 32]` plus a `len`, so clearing is O(1) and the hot path never allocates.
 
 ## UTF-8 & SIMD
 
