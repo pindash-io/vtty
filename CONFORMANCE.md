@@ -36,7 +36,7 @@ Modern protocol extensions that intentionally differ from the DEC diagram:
 | param clamp              | `>9999 → 9999` (DECSR: 0–16383)                  | `0..=65535` (16-bit)           | matches vte                                                    |
 | `DEL` (`0x7f`) in ground | `print` event (`20-7F`), ignored by 94-char sets | `execute` (C0 control)         | no glyph in a UTF-8 terminal; the screen ignores it either way |
 
-Both deviations are pinned by `vtty_deviation()` in the table test, so a new divergence cannot slip in unnoticed.
+The two *table* deviations (the `:` separator and the SOS/PM/APC content byte) are pinned by `vtty_deviation()` in the table test, so a new divergence in the state machine cannot slip in unnoticed. The other three are buffer and behaviour choices outside the table: the parameter array is sized by `MAX_PARAM_COUNT`, the clamp by `MAX_PARAM_VALUE`, and `DEL` is executed rather than printed.
 
 ## DEC private modes (DECRQM fidelity)
 
@@ -101,12 +101,7 @@ The parser recognizes every DCS header and dispatches `hook` → `put`/`put_slic
 | `DCS $ p … ST` | DECRSTS (restore)  | ✅        | ❌ restore is the screen's job       |
 | `DCS + q … ST` | XTGETTCAP          | ✅        | ✅ `Reply`                           |
 
-**Payload byte class.** A DCS payload is ASCII-printable (`0x20..=0x7e`); any
-other byte is ignored, and `0x9c` unhooks as `ST`. That is safe because no DCS
-consumer takes binary or UTF-8 (sixel is ASCII, the `Reply` strings are ASCII,
-kitty's `G` is dispatched from the header byte). It is deliberately *not* the
-OSC rule below, where the payload is raw bytes and `0x9c` may be a UTF-8
-continuation.
+**Payload byte class.** A DCS payload is ASCII-printable (`0x20..=0x7e`); any other byte is ignored, and `0x9c` unhooks as `ST`. That is safe because no DCS consumer takes binary or UTF-8 (sixel is ASCII, the `Reply` strings are ASCII, kitty's `G` is dispatched from the header byte). It is deliberately *not* the OSC rule below, where the payload is raw bytes and `0x9c` may be a UTF-8 continuation.
 
 ## OSC
 
@@ -116,11 +111,7 @@ continuation.
 | `OSC 8`, `OSC 52`, `OSC 133`, …   | hyperlink / clipboard / shell integration | ✅ dispatched generically                |
 | `OSC 7501`                        | Program Status Protocol                   | ✅ `vtty_status` codec (`ProgramStatus`) |
 
-**Payload byte class.** An OSC payload is raw bytes, so a title, URI or
-clipboard entry keeps whatever UTF-8 it carries. `0x9c` ends the string only
-when it is not part of a sequence: a payload byte at `0x80..=0x9f` continues one
-when the walk back to its lead (`utf8_lead_back`) leaves continuations owed, and
-the count crosses chunk boundaries in `Parser::osc_utf8`.
+**Payload byte class.** An OSC payload is raw bytes, so a title, URI or clipboard entry keeps whatever UTF-8 it carries. `0x9c` ends the string only when it is not part of a sequence: a payload byte at `0x80..=0x9f` continues one when the walk back to its lead (`utf8_lead_back`) leaves continuations owed, and the count crosses chunk boundaries in `Parser::osc_utf8`.
 
 ## Charsets (ISO 2022)
 
