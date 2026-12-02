@@ -406,7 +406,12 @@ impl Screen {
         col < self.cols && self.tab_stops[col as usize]
     }
 
-    /// Assert the screen's structural invariants, for tests and fuzzing.
+    /// Asserts the screen's structural invariants, for tests and fuzzing.
+    ///
+    /// # Panics
+    ///
+    /// Panics on the first violated invariant: an out-of-bounds cursor, saved
+    /// cursor, or margin, or a continuation flag without its lead cell.
     pub fn check_invariants(&self) {
         assert!(
             self.active.cursor.row < self.rows,

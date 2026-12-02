@@ -50,8 +50,14 @@ impl<T> Default for Decoder<T> {
 }
 
 impl<T: Decode> Decoder<T> {
-    /// Feeds `chunk`, returning the value once complete. `Ok(None)` needs more
-    /// bytes; `Err` is only an invalid encoding.
+    /// Feeds `chunk`, returning the value once complete.
+    ///
+    /// `Ok(None)` means more bytes are needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DecodeError`] when the buffered bytes are not a valid encoding
+    /// of `T`; a short buffer is not an error.
     pub fn advance(&mut self, chunk: &[u8]) -> Result<Option<T>, DecodeError> {
         self.buf.extend_from_slice(chunk);
         let mut reader = SliceReader::new(&self.buf);
@@ -65,7 +71,12 @@ impl<T: Decode> Decoder<T> {
         }
     }
 
-    /// Decodes the final buffered value, erroring on a truncated stream.
+    /// Decodes the final buffered value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DecodeError::UnexpectedEof`] when the buffer is truncated, and
+    /// any other [`DecodeError`] a malformed encoding produces.
     pub fn finish(self) -> Result<T, DecodeError> {
         let mut reader = SliceReader::new(&self.buf);
         let value = T::decode(&mut reader)?;
@@ -126,6 +137,11 @@ impl<T: Decode> Iterator for DecodeIter<'_, T> {
 }
 
 /// Encodes `value` into a freshly allocated `Vec<u8>`.
+///
+/// # Errors
+///
+/// Returns [`EncodeError`] when the encoding fails; the writer here is a `Vec`,
+/// so in practice only a value that rejects its own encoding does.
 pub fn encode_to_vec<T: Encode + ?Sized>(value: &T) -> Result<Vec<u8>, EncodeError> {
     let mut buf = Vec::with_capacity(value.encoded_len());
     value.encode(&mut VecWriter::new(&mut buf))?;
@@ -133,6 +149,10 @@ pub fn encode_to_vec<T: Encode + ?Sized>(value: &T) -> Result<Vec<u8>, EncodeErr
 }
 
 /// Decodes a value from `bytes`.
+///
+/// # Errors
+///
+/// Returns [`DecodeError`] when `bytes` is not a valid encoding of `T`.
 pub fn decode_from_slice<T: Decode>(bytes: &[u8]) -> Result<T, DecodeError> {
     T::decode(&mut SliceReader::new(bytes))
 }
