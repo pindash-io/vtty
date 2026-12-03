@@ -950,9 +950,9 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "smallvec"
-version = "2.0.0-beta.5"
+version = "2.0.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c352cc0c12c76bb9ef4462dfc91461598eaa5e31f40ac494f50dbfad4f12c106"
+checksum = "e3d021fcf0057090fef57c9807bd07e8fc22dfa0a6738ac1c3eff12ba580b500"
 
 [[package]]
 name = "stable_deref_trait"
@@ -1134,7 +1134,7 @@ dependencies = [
  "fearless_simd",
  "rio-vt",
  "simdutf8",
- "smallvec 2.0.0-beta.5",
+ "smallvec 2.0.0-rc.1",
  "utf8_iter",
  "vte",
  "vtty_codec",
@@ -1161,7 +1161,7 @@ name = "vtty_codec"
 version = "0.2.2"
 dependencies = [
  "compact_str",
- "smallvec 2.0.0-beta.5",
+ "smallvec 2.0.0-rc.1",
  "vtty_core",
  "vtty_status",
 ]
@@ -1173,7 +1173,7 @@ dependencies = [
  "bitflags",
  "compact_str",
  "const-hex",
- "smallvec 2.0.0-beta.5",
+ "smallvec 2.0.0-rc.1",
 ]
 
 [[package]]
@@ -1189,7 +1189,7 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "rio-vt",
- "smallvec 2.0.0-beta.5",
+ "smallvec 2.0.0-rc.1",
  "vt100",
  "vte",
  "vtparse",
