@@ -1446,3 +1446,23 @@ fn cursor_horizontal_forward_does_not_overflow() {
     s.cursor_horizontal(65535, false);
     assert_eq!(s.active.cursor.col, s.cols - 1);
 }
+
+#[test]
+fn decrqcra_checksum_sums_codepoints_and_blanks() {
+    let mut s = Screen::new(5, 2);
+    // Row 0: a(0) 中(1) continuation(2) b(3) blank(4).
+    run(&mut s, "a中b".as_bytes());
+    assert_eq!(s.decrqcra_checksum(0, 0, 0, 0), 0x61); // 'a'
+    assert_eq!(s.decrqcra_checksum(0, 1, 0, 1), 0x4e2d); // '中'
+    assert_eq!(s.decrqcra_checksum(0, 2, 0, 2), 0x20); // continuation = space
+    assert_eq!(s.decrqcra_checksum(0, 3, 0, 3), 0x62); // 'b'
+    assert_eq!(s.decrqcra_checksum(0, 4, 0, 4), 0x20); // blank
+    // Whole row 0, masked.
+    assert_eq!(
+        s.decrqcra_checksum(0, 0, 0, 4),
+        (0x61 + 0x4e2d + 0x20 + 0x62 + 0x20) & 0xffff
+    );
+    // Blank row 1 and out-of-range cells count as spaces.
+    assert_eq!(s.decrqcra_checksum(1, 0, 1, 4), 0x20 * 5);
+    assert_eq!(s.decrqcra_checksum(9, 9, 9, 9), 0x20);
+}

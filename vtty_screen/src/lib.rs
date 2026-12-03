@@ -406,6 +406,30 @@ impl Screen {
         col < self.cols && self.tab_stops[col as usize]
     }
 
+    /// DECRQCRA (`CSI … * y`) checksum over the visible screen's
+    /// `top..=bottom` rows and `left..=right` columns (0-based, inclusive).
+    ///
+    /// Blanks, wide-glyph continuations and out-of-range cells count as a
+    /// space (`0x20`); the sum is masked to 16 bits, matching xterm's DEC
+    /// VT520 algorithm.
+    #[must_use]
+    pub fn decrqcra_checksum(&self, top: u32, left: u32, bottom: u32, right: u32) -> u32 {
+        let top = top.min(self.rows.saturating_sub(1));
+        let bottom = bottom.min(self.rows.saturating_sub(1));
+        let left = left.min(self.cols.saturating_sub(1));
+        let right = right.min(self.cols.saturating_sub(1));
+        let mut sum = 0_u32;
+        for row in top..=bottom {
+            for col in left..=right {
+                let ch = self
+                    .cell(row, col)
+                    .map_or(' ', |c| if c.is_continuation() { ' ' } else { c.ch });
+                sum = sum.wrapping_add(ch as u32);
+            }
+        }
+        sum & 0xffff
+    }
+
     /// Asserts the screen's structural invariants, for tests and fuzzing.
     ///
     /// # Panics
