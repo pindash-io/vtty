@@ -8,7 +8,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "README.md"
 build = "build.rs"
 
 [package.metadata.docs.rs]
@@ -43,8 +42,7 @@ icu_properties.workspace = true
 packtab.workspace = true
 
 [dev-dependencies]
-# Differential oracle for the `icu`-feature width-derivation test.
-unicode-width = "=0.2.2"
+unicode-width.workspace = true
 
 [lints]
 workspace = true

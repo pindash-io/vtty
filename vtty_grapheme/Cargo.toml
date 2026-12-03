@@ -8,15 +8,12 @@ categories.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "README.md"
 
 [dependencies]
-# Per-char display width + baked grapheme cluster break property.
-vtty_width = { workspace = true }
+vtty_width.workspace = true
 
 [dev-dependencies]
-# Reference implementation for the benchmark example.
-icu_segmenter = { version = "2.3.0", default-features = false, features = ["compiled_data"] }
+icu_segmenter.workspace = true
 
 [lints]
 workspace = true

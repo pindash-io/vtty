@@ -9,12 +9,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-readme = "README.md"
 
 [dependencies]
-# `simd-transcode` enables the SIMD UTF-8 transcoder so both `Parser::new`
+# `simd_transcode` enables the SIMD UTF-8 transcoder so both `Parser::new`
 # and `Parser::with_simd` are available.
-vtty = { workspace = true, features = ["simd-transcode"] }
+vtty = { workspace = true, features = ["simd_transcode"] }
 
 [dev-dependencies]
 # The comparison parsers are only exercised by the `[[bench]]` target, so they

@@ -453,7 +453,7 @@ pub fn cell_widths(text: &str) -> Vec<usize> {
 }
 
 /// [`cell_widths`] from already-decoded code points: the no-re-decode path
-/// for callers that hold `u32` code points (the SIMD-transcoded parser path).
+/// for callers that hold `u32` code points (the `simd_transcoded` parser path).
 #[must_use]
 pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
     let mut widths = Vec::with_capacity(cps.len());

@@ -200,7 +200,7 @@ fn push_cp<P: Perform>(p: &mut P, buf: &mut [u32; 32], n: &mut usize, cp: u32) {
 /// Scalar mixed-window loop.
 ///
 /// ASCII runs via `print_bytes`, multi-byte via `print_codepoints`.
-#[cfg(all(feature = "simd", not(feature = "simd-transcode")))]
+#[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
 #[inline(always)]
 fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     let mut i = 0;
@@ -290,7 +290,7 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 }
 
 /// Decode validated UTF-8 in blocks, dispatching a control-free run with one call.
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 #[inline(always)]
 fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     // Worst case: a 64-byte block emits <= 54 and the scalar tail 1 per byte.
@@ -377,11 +377,11 @@ pub(crate) fn decode_utf8<P: Perform>(
             let s = s.as_bytes();
             // SIMD batches a mixed window into one `print_codepoints`; the scalar mixed
             // loop keeps the `print_bytes`/`print_codepoints` split.
-            #[cfg(feature = "simd-transcode")]
+            #[cfg(feature = "simd_transcode")]
             {
                 return transcode_dispatch(p, s).max(1);
             }
-            #[cfg(not(feature = "simd-transcode"))]
+            #[cfg(not(feature = "simd_transcode"))]
             {
                 return scalar_mixed_loop(p, s).max(1);
             }
@@ -421,7 +421,7 @@ pub(crate) fn decode_utf8<P: Perform>(
 mod tests {
     use super::*;
 
-    #[cfg(feature = "simd-transcode")]
+    #[cfg(feature = "simd_transcode")]
     #[test]
     fn decode_utf8_batches_short_mixed_window() {
         struct Sink {

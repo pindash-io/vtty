@@ -8,7 +8,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "README.md"
 
 [package.metadata.docs.rs]
 all-features = true
@@ -24,7 +23,7 @@ status = ["dep:vtty_status"]
 # SIMD-accelerated printable-run scanning + UTF-8 validation.
 simd = ["dep:fearless_simd", "fearless_simd/std", "dep:simdutf8"]
 # SIMD UTF-8→UTF-32 transcode (compile-time lookup tables). Implies `simd`.
-simd-transcode = ["simd"]
+simd_transcode = ["simd"]
 
 [dependencies]
 vtty_core = { workspace = true, default-features = false }
