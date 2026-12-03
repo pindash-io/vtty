@@ -140,6 +140,20 @@ bitflags::bitflags! {
         ///
         /// In-band resize, reported as `CSI 48;… t` instead of SIGWINCH.
         const IN_BAND_RESIZE = 1 << 29;
+        /// KAM (`CSI 2`) keyboard locked, tracked only.
+        const KEYBOARD_ACTION = 1 << 35;
+        /// SRM (`CSI 12`) local echo off, tracked only.
+        const SEND_RECEIVE = 1 << 36;
+        /// DECSCLM (`CSI ?4`) smooth scroll, tracked only.
+        const SMOOTH_SCROLL = 1 << 37;
+        /// DECPFF (`CSI ?18`) print form feed, tracked only.
+        const PRINT_FORM_FEED = 1 << 38;
+        /// DECPEX (`CSI ?19`) print extent, tracked only.
+        const PRINT_EXTENT = 1 << 39;
+        /// DECHEBM (`CSI ?35`) Hebrew keyboard mapping, tracked only.
+        const HEBREW_ENCODING = 1 << 40;
+        /// DECNRCM (`CSI ?42`) national replacement character set, tracked only.
+        const NATIONAL_REPLACEMENT = 1 << 41;
     }
 }
 
@@ -178,6 +192,11 @@ impl TermFlags {
         UNICODE_CORE => 2027,                // DEC 2027
         COLOR_SCHEME_UPDATES => 2031,        // XTCOLORMOD
         IN_BAND_RESIZE => 2048,              // DEC 2048
+        SMOOTH_SCROLL => 4,                   // DECSCLM
+        PRINT_FORM_FEED => 18,                // DECPFF
+        PRINT_EXTENT => 19,                   // DECPEX
+        HEBREW_ENCODING => 35,                // DECHEBM
+        NATIONAL_REPLACEMENT => 42,           // DECNRCM
     }
 
     /// Mouse-tracking + protocol modes; reset on alt-screen entry so pagers
@@ -199,7 +218,9 @@ impl TermFlags {
             return Self::from_private_param(code);
         }
         match code {
+            2 => Self::KEYBOARD_ACTION,
             4 => Self::INSERT,
+            12 => Self::SEND_RECEIVE,
             20 => Self::LINEFEED,
             _ => Self::NONE,
         }
@@ -209,7 +230,9 @@ impl TermFlags {
     #[inline]
     pub const fn mode_code(self) -> Option<(i32, bool)> {
         Some(match self {
+            Self::KEYBOARD_ACTION => (2, false),
             Self::INSERT => (4, false),
+            Self::SEND_RECEIVE => (12, false),
             Self::LINEFEED => (20, false),
             _ => {
                 let code = self.private_param();
@@ -222,14 +245,16 @@ impl TermFlags {
     }
 
     /// Looks up a mode by code regardless of the ANSI/DEC split
-    /// (DECRQM/XTSAVE/XTRESTORE).
+    /// (XTSAVE/XTRESTORE). These are `?`-prefixed, so the DEC private table
+    /// wins when a code is ambiguous (e.g. 4 = IRM and DECSCLM, 12 = SRM
+    /// and cursor blink).
     #[inline]
     pub const fn from_any_mode_code(code: i32) -> Self {
-        let ansi = Self::from_mode_code(code, false);
-        if !ansi.is_empty() {
-            return ansi;
+        let dec = Self::from_mode_code(code, true);
+        if !dec.is_empty() {
+            return dec;
         }
-        Self::from_mode_code(code, true)
+        Self::from_mode_code(code, false)
     }
 }
 
@@ -259,8 +284,21 @@ mod tests {
             TermFlags::BACKARROW_KEY_MODE
         );
         assert_eq!(TermFlags::from_private_param(1035), TermFlags::NUMLOCK);
-        // 4 (IRM) is an ANSI mode, not a DEC private mode.
-        assert_eq!(TermFlags::from_private_param(4), TermFlags::NONE);
+        // 4 is both IRM (ANSI) and DECSCLM (DEC private).
+        assert_eq!(TermFlags::from_private_param(4), TermFlags::SMOOTH_SCROLL);
+        assert_eq!(
+            TermFlags::from_private_param(18),
+            TermFlags::PRINT_FORM_FEED
+        );
+        assert_eq!(TermFlags::from_private_param(19), TermFlags::PRINT_EXTENT);
+        assert_eq!(
+            TermFlags::from_private_param(35),
+            TermFlags::HEBREW_ENCODING
+        );
+        assert_eq!(
+            TermFlags::from_private_param(42),
+            TermFlags::NATIONAL_REPLACEMENT
+        );
         assert_eq!(TermFlags::from_private_param(999), TermFlags::NONE);
     }
 
@@ -289,11 +327,23 @@ mod tests {
 
     #[test]
     fn mode_code_ansi_vs_private() {
-        // ANSI modes (no `?`): IRM 4 and LNM 20.
+        // ANSI modes (no `?`): KAM 2, IRM 4, SRM 12, LNM 20.
+        assert_eq!(
+            TermFlags::from_mode_code(2, false),
+            TermFlags::KEYBOARD_ACTION
+        );
         assert_eq!(TermFlags::from_mode_code(4, false), TermFlags::INSERT);
+        assert_eq!(
+            TermFlags::from_mode_code(12, false),
+            TermFlags::SEND_RECEIVE
+        );
         assert_eq!(TermFlags::from_mode_code(20, false), TermFlags::LINEFEED);
-        // They are not DEC private modes, so the `?` form is unknown.
-        assert_eq!(TermFlags::from_mode_code(4, true), TermFlags::NONE);
+        // They are not DEC private modes, so the `?` form is unknown (except
+        // 4 and 12, which are also DECSCLM and cursor-blink in the private
+        // namespace).
+        assert_eq!(TermFlags::from_mode_code(2, true), TermFlags::NONE);
+        assert_eq!(TermFlags::from_mode_code(4, true), TermFlags::SMOOTH_SCROLL);
+        assert_eq!(TermFlags::from_mode_code(12, true), TermFlags::CURSOR_BLINK);
         assert_eq!(TermFlags::from_mode_code(20, true), TermFlags::NONE);
         // DEC private modes only resolve in the `?` form.
         assert_eq!(
@@ -310,8 +360,10 @@ mod tests {
 
     #[test]
     fn mode_code_any_lookup() {
-        // DECRQM/XTSAVE/XTRESTORE look up any tracked mode by code, ANSI or DEC.
-        assert_eq!(TermFlags::from_any_mode_code(4), TermFlags::INSERT);
+        // XTSAVE/XTRESTORE look up any tracked mode by code, DEC private
+        // first (the sequences are `?`-prefixed). 4 is ambiguous: DECSCLM
+        // wins over IRM.
+        assert_eq!(TermFlags::from_any_mode_code(4), TermFlags::SMOOTH_SCROLL);
         assert_eq!(TermFlags::from_any_mode_code(20), TermFlags::LINEFEED);
         assert_eq!(TermFlags::from_any_mode_code(25), TermFlags::CURSOR_VISIBLE);
         assert_eq!(TermFlags::from_any_mode_code(1006), TermFlags::MOUSE_SGR);
