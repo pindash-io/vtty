@@ -65,7 +65,7 @@ assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
 - Safety: `#![forbid(unsafe_code)]`; malformed PTY input never crashes.
 - Zero-allocation: one `print_bytes` per ASCII run, one `print_codepoints`
   per non-ASCII run; CSI/OSC/DCS state is inline.
-- `no_std`: optional `simd` (scanning and validation) and `simd-transcode`
+- `no_std`: optional `simd` (scanning and validation) and `simd_transcode`
   (UTF-8 to UTF-32) features, enabled per parser.
 - UTF-8: maximal-subpart substitution; 8-bit C1 controls (DEC "anywhere").
 - Wire protocols (on by default, opt out with `default-features = false`):

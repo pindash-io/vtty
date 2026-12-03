@@ -20,7 +20,8 @@ fn width_icu_agrees_with_unicode_width() {
             c as u32
         );
     }
-    // Matches `unicode-width` except the 5 skin-tone modifiers and U+17D8
+    // Matches `unicode-width` except the 5 skin-tone modifiers, U+FF9E/U+FF9F
+    // (Grapheme_Extend in ICU4X 2.4, a terminal halfwidth cell), and U+17D8
     // (width 3).
     let mut diffs = 0_u32;
     for cp in 0..=0x10FFFF_u32 {
@@ -32,7 +33,7 @@ fn width_icu_agrees_with_unicode_width() {
         }
     }
     assert!(
-        diffs <= 6,
+        diffs <= 8,
         "ICU4X width derivation diverges from unicode-width for {diffs} codepoints"
     );
 }

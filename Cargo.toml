@@ -44,10 +44,12 @@ smallvec = { version = "2.0.0-beta.5", default-features = false }
 compact_str = { version = "0.10.0", default-features = false }
 utf8_iter = "1"
 
-icu_properties = { version = "=2.3.0", features = ["compiled_data", "alloc"] }
-icu_normalizer = { version = "=2.3.0", default-features = false, features = ["compiled_data"] }
-parley_emoji = "0.13.0"
+icu_properties = { version = "=2.4.0", features = ["compiled_data", "alloc"] }
+icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
+icu_segmenter = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
+parley_emoji = "0.14.0"
 packtab = "1.9.0"
+unicode-width = "=0.2.3"
 
 ## benchmark comparison crates
 vte = "0.15.0"

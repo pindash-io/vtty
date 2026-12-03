@@ -8,13 +8,12 @@ categories.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "README.md"
 
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
 
 [dependencies]
-vtty = { path = "../vtty", features = ["simd-transcode"] }
+vtty = { workspace = true, features = ["simd_transcode"] }
 
 [lints]
 workspace = true

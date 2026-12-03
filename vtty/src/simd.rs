@@ -4,13 +4,13 @@
 //! SIMD-accelerated byte-scan and UTF-8 decode helpers for the parser's hot
 //! path. Compiled only with the `simd` feature (which also implies `std`).
 
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 use fearless_simd::u16x8;
 use fearless_simd::{Level, Simd, mask8x16, prelude::*, u8x16, u32x4};
 
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 use crate::utf8::decode_utf8_n;
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 use crate::utf8_tables::{SHUFUTF8, UTF8BIGINDEX};
 use crate::utils::{
     C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB, is_dcs_boundary, is_esc, is_non_printable,
@@ -20,7 +20,7 @@ use crate::utils::{
 /// One UTF-8 byte's seven payload bits.
 ///
 /// The lead and continuation markers sit above them. Ungated — the 3-byte
-/// decode path is built without `simd-transcode`.
+/// decode path is built without `simd_transcode`.
 const PAYLOAD_MASK: u32 = 0x7f;
 
 /// What terminates the scan run.
@@ -202,7 +202,7 @@ fn decode_3byte<S: Simd>(simd: S, bytes: &[u8]) -> [u32; 4] {
 
 /// Decode four consecutive 3-byte code points (12 bytes) into `[u32; 4]` via
 /// the runtime-dispatched SIMD level (used by the scalar mixed loop).
-#[cfg(not(feature = "simd-transcode"))]
+#[cfg(not(feature = "simd_transcode"))]
 #[inline(always)]
 pub(crate) fn decode_3byte_dispatch(bytes: &[u8]) -> [u32; 4] {
     let level = Level::new();
@@ -213,7 +213,7 @@ pub(crate) fn decode_3byte_dispatch(bytes: &[u8]) -> [u32; 4] {
 /// `end_mask` (bit `i` = byte `i` ends a code point). Returns
 /// `(code_points_written, bytes_consumed)`. Mirrors simdutf's
 /// `convert_masked_utf8_to_utf32` (`0x924` 3-byte fast path, then the table).
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 #[inline(always)]
 fn decode_utf8_12<S: Simd>(
     simd: S,
@@ -278,7 +278,7 @@ fn decode_utf8_12<S: Simd>(
 /// Returns `(code_points_written, bytes_consumed)`. A full block consumes
 /// 52..=63 bytes (the trailing ≤12 overlap into the next call); a sub-76-byte
 /// input falls back to scalar decode.
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 #[inline(always)]
 fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let n = bytes.len();
@@ -320,7 +320,7 @@ fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usiz
 }
 
 /// Runtime-dispatched wrapper for [`decode_block`].
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 #[inline(always)]
 pub(crate) fn decode_block_dispatch(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let level = Level::new();
@@ -330,14 +330,14 @@ pub(crate) fn decode_block_dispatch(bytes: &[u8], out: &mut [u32]) -> (usize, us
 /// Whether any code point in `cps` is a control (`< 0x20`, `DEL`, or
 /// `0x80..=0x9f`) — the ones the dispatch loop must split out via `execute`
 /// instead of a single `print_codepoints` run.
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 #[inline(always)]
 pub(crate) fn any_control(cps: &[u32]) -> bool {
     let level = Level::new();
     dispatch!(level, simd => any_control_impl(simd, cps))
 }
 
-#[cfg(feature = "simd-transcode")]
+#[cfg(feature = "simd_transcode")]
 #[inline(always)]
 fn any_control_impl<S: Simd>(simd: S, cps: &[u32]) -> bool {
     let (chunks, tail) = cps.as_chunks::<4>();
@@ -380,7 +380,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "simd-transcode")]
+    #[cfg(feature = "simd_transcode")]
     fn decode_block_decodes_mixed_utf8() {
         // a日🚀e日 (ASCII + 3-byte + 4-byte + ASCII + 3-byte), plus padding to
         // reach the 64-byte block threshold.
