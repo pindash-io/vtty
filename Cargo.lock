@@ -336,9 +336,9 @@ dependencies = [
 
 [[package]]
 name = "fux-vt"
-version = "0.15.0"
+version = "0.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "290c55168537c7f1ddfcf2a5e2c0659b36b1ae6133eba98432d5a5aba9c484ca"
+checksum = "d2b2f0a9c6e2e3882cd30cc58195df984786c90df24e44b4a9b90e03800a0de8"
 
 [[package]]
 name = "getrandom"
