@@ -36,8 +36,7 @@ impl Screen {
         let start = c * width;
         let end = (b + 1) * width;
 
-        // Shift content and soft-wrap flags in one pass; `copy_within` handles
-        // the overlapping ranges, and the vacated rows go blank.
+        // `copy_within` handles the overlapping ranges; the vacated rows go blank.
         let (src, dst, blank, c_src, c_dst, c_blank) = if insert {
             (
                 start..end - n * width,

@@ -101,7 +101,7 @@ pub use write_order::{
 /// a CJK locale.
 static CJK_WIDTH: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
-/// Sets whether Ambiguous chars are 2 cells wide.
+/// Whether Ambiguous chars are 2 cells wide.
 #[inline]
 pub fn set_cjk_width(wide: bool) {
     CJK_WIDTH.store(wide, core::sync::atomic::Ordering::Relaxed);
