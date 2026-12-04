@@ -21,7 +21,6 @@ vtty = { workspace = true, features = ["simd_transcode"] }
 vtty_screen = { workspace = true }
 
 criterion.workspace = true
-fux-vt.workspace = true
 rio-vt.workspace = true
 vt100.workspace = true
 vte.workspace = true

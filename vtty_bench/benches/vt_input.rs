@@ -3,11 +3,11 @@
 
 //! VT input throughput across parsers.
 //!
-//! Vtty, vte, vt100, vtparse, rio-vt and fux-vt.
+//! vtty, vte, vt100, vtparse and rio-vt.
 //!
 //! Every parser feeds the same byte corpora into a counting sink, so this
-//! measures parser + dispatch cost, not grid mutation. vt100 and fux-vt expose
-//! no standalone parser, so their full screen emulators run as-is. Both vtty
+//! measures parser + dispatch cost, not grid mutation. vt100 expose no
+//! standalone parser, so their full screen emulators run as-is. Both vtty
 //! paths are measured in one run: the `simd` feature is on and each parser
 //! picks scalar or `Parser::with_simd` at runtime.
 //!
@@ -431,17 +431,6 @@ fn corpus() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-/// Feeds bytes to a fux-vt parser, dropping replies, until its budget runs.
-fn feed_fux_vt(parser: &mut fux_vt::Parser, bytes: &[u8]) {
-    struct Deaf;
-    impl fux_vt::Sink for Deaf {}
-    let mut sink = Deaf;
-    let mut rest = bytes;
-    while let Ok(Some((taken, _))) = parser.process_until_stop(rest, &mut sink) {
-        rest = rest.get(taken..).unwrap_or_default();
-    }
-}
-
 fn bench_vt_input(c: &mut Criterion) {
     let cases = corpus();
     let mut group = c.benchmark_group("vt_input");
@@ -505,27 +494,10 @@ fn bench_vt_input(c: &mut Criterion) {
             "rio-vt",
             case,
             bytes,
-            (rio_vt::performer::parser::Parser::new(), RioSink::default(),),
+            (rio_vt::performer::parser::Parser::new(), RioSink::default()),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink
-            }
-        );
-
-        bench_parser!(
-            group,
-            "fux-vt",
-            case,
-            bytes,
-            fux_vt::Parser::with_options(
-                fux_vt::Size::new(ROWS, COLS).expect("non-zero size"),
-                0,
-                fux_vt::Options::new(),
-            )
-            .expect("screen fits"),
-            |mut parser| {
-                feed_fux_vt(&mut parser, bytes);
-                parser
             }
         );
 

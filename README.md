@@ -83,7 +83,7 @@ assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
 
 ## Benchmarks
 
-Throughput vs `vte`/`vt100`/`vtparse`/`rio-vt`/`fux-vt`; see [`vtty_bench`](vtty_bench) for the full table.
+Throughput vs `vte`/`vt100`/`vtparse`/`rio-vt`; see [`vtty_bench`](vtty_bench) for the full table.
 
 ## Documentation
 
