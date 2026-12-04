@@ -74,7 +74,7 @@ struct Osc {
     /// Accumulated payload bytes. Inline up to 56: nvim's longest OSC is 54
     /// bytes (clipboard base64), so common OSC payloads stay inline.
     payload: SmallVec<u8, 56>,
-    /// Whether the payload overflowed [`MAX_OSC_PAYLOAD`]; the whole OSC is
+    /// Whether the payload overflowed the OSC cap; the whole OSC is
     /// then discarded.
     overflow: bool,
     /// Offset of each OSC parameter's start in `payload`; the extra slot holds the last
@@ -131,7 +131,7 @@ struct Osc {
 /// Truncated sequences, invalid UTF-8 and overlong payloads are handled by
 /// maximal-subpart substitution and hard caps.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Parser {
+pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
     state: ParseState,
     params: Params,
     intermediates: Intermediates,
@@ -175,38 +175,10 @@ impl OscBuffer {
 }
 
 impl Parser {
-    /// An empty parser in the ground state, usable in a `const` context.
-    pub const DEFAULT: Self = Self {
-        state: ParseState::Ground,
-        params: Params {
-            param: 0,
-            empty: true,
-            values: [0; MAX_PARAM_COUNT],
-            len: 0,
-            sep: 0,
-        },
-        intermediates: Intermediates {
-            bytes: [0; MAX_INTERMEDIATES],
-            len: 0,
-        },
-        osc: Osc {
-            payload: SmallVec::new(),
-            overflow: false,
-            starts: [0; MAX_OSC_PARAMS + 1],
-            num_starts: 0,
-            buffer: OscBuffer::Accumulated,
-        },
-        partial: PartialUtf8::new(),
-        osc_utf8: 0,
-        #[cfg(feature = "simd")]
-        simd: false,
-        #[cfg(test)]
-        cold: false,
-    };
-
-    /// Creates an empty parser in the ground state.
+    /// Creates an empty parser in the ground state with the default OSC
+    /// payload cap.
     ///
-    /// Equivalent to [`Parser::DEFAULT`], and never allocates. Use
+    /// Equivalent to [`DEFAULT`](Self::DEFAULT), and never allocates. Use
     /// `Parser::with_simd` for the SIMD fast paths.
     ///
     /// # Examples
@@ -243,6 +215,37 @@ impl Parser {
         p.simd = true;
         p
     }
+}
+
+impl<const OSC_CAP: usize> Parser<OSC_CAP> {
+    /// An empty parser in the ground state, usable in a `const` context.
+    pub const DEFAULT: Self = Self {
+        state: ParseState::Ground,
+        params: Params {
+            param: 0,
+            empty: true,
+            values: [0; MAX_PARAM_COUNT],
+            len: 0,
+            sep: 0,
+        },
+        intermediates: Intermediates {
+            bytes: [0; MAX_INTERMEDIATES],
+            len: 0,
+        },
+        osc: Osc {
+            payload: SmallVec::new(),
+            overflow: false,
+            starts: [0; MAX_OSC_PARAMS + 1],
+            num_starts: 0,
+            buffer: OscBuffer::Accumulated,
+        },
+        partial: PartialUtf8::new(),
+        osc_utf8: 0,
+        #[cfg(feature = "simd")]
+        simd: false,
+        #[cfg(test)]
+        cold: false,
+    };
 
     /// Whether the SIMD fast paths are enabled for this parser. Always `false`
     /// when the `simd` feature is not compiled in.
@@ -1019,14 +1022,14 @@ impl Parser {
         self.osc.num_starts += 1;
     }
 
-    /// Append an OSC payload run, capping at [`MAX_OSC_PAYLOAD`] and flagging
+    /// Append an OSC payload run, capping at [`OSC_CAP`] and flagging
     /// overflow when the run is truncated (or was already overflowed).
     #[inline(always)]
     fn osc_extend(&mut self, run: &[u8]) {
         if self.osc.overflow {
             return;
         }
-        let room = MAX_OSC_PAYLOAD - self.osc.payload.len();
+        let room = OSC_CAP.saturating_sub(self.osc.payload.len());
         let take = run.len().min(room);
         self.osc.payload.extend_from_slice_copy(&run[..take]);
         self.osc.overflow = take < run.len();
@@ -1043,7 +1046,7 @@ impl Parser {
             OscBuffer::Deferred { base } => end_pos - base - (n - 1),
             OscBuffer::Accumulated => self.osc.payload.len(),
         };
-        if self.osc.overflow || payload_len > MAX_OSC_PAYLOAD {
+        if self.osc.overflow || payload_len > OSC_CAP {
             self.osc_reset();
             return;
         }
@@ -1598,7 +1601,7 @@ mod tests {
     #[test]
     fn c1_transition_matches_dec_anywhere() {
         for b in 0x80..=0x9f {
-            let (action, next) = Parser::c1_transition(b);
+            let (action, next) = Parser::<MAX_OSC_PAYLOAD>::c1_transition(b);
             let expected = match b {
                 0x90 => (Action::NONE, ParseState::DcsEntry), // DCS
                 0x98 => (Action::NONE, ParseState::SosPmApcString), // SOS

@@ -14,7 +14,10 @@
 /// A hostile program can otherwise stream a gigabyte into `ESC ] … ST` and
 /// OOM the parser. 1 MiB comfortably fits the largest real OSC (`OSC 52`
 /// clipboard ≈ 128 KiB). On overflow the whole OSC is discarded.
-pub(crate) const MAX_OSC_PAYLOAD: usize = 1_048_576;
+///
+/// This is the default for [`Parser`](crate::Parser)'s `OSC_CAP` const
+/// generic; override it to tune the cap per parser.
+pub const MAX_OSC_PAYLOAD: usize = 1_048_576;
 
 /// Maximum number of OSC parameters; extras are dropped.
 pub(crate) const MAX_OSC_PARAMS: usize = 16;
