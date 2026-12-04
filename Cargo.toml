@@ -52,6 +52,7 @@ packtab = "1.9.0"
 unicode-width = "=0.2.3"
 
 ## benchmark comparison crates
+fux-vt = "0.21.0"
 vte = "0.15.0"
 vt100 = "0.18.1"
 vtparse = "0.7.0"
