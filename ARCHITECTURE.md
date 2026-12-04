@@ -12,7 +12,7 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 - `vtty_status`: `OSC 7501` Program Status Protocol.
 - `vtty_screen`: a minimal cell-grid terminal screen (`Screen` `Perform` sink).
 - `vtty_ffi`: raw C ABI over `vtty`.
-- `vtty_bench`: throughput benchmarks vs `vte`/`vt100`/`vtparse`/`rio-vt`/`fux-vt`.
+- `vtty_bench`: throughput benchmarks vs `vte`/`vt100`/`vtparse`/`rio-vt`.
 
 ## Design invariants
 

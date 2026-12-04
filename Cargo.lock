@@ -335,12 +335,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fux-vt"
-version = "0.21.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2b2f0a9c6e2e3882cd30cc58195df984786c90df24e44b4a9b90e03800a0de8"
-
-[[package]]
 name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1148,7 +1142,6 @@ name = "vtty_bench"
 version = "0.2.2"
 dependencies = [
  "criterion",
- "fux-vt",
  "rio-vt",
  "vt100",
  "vte",

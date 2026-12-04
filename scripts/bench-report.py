@@ -32,7 +32,6 @@ IMPL_ORDER = [
     "vte",
     "vtparse",
     "rio-vt",
-    "fux-vt",
     "vt100",
 ]
 
