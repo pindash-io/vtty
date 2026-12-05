@@ -154,7 +154,7 @@ fn first_matching_16<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     for chunk in chunks {
         let m = classify_scan(simd, u8x16::load_array_ref(simd, chunk), kind);
         if simd.any_true_mask8x16(m) {
-            return offset + first_set(m.into());
+            return offset + first_set(m);
         }
         offset += 16;
     }
@@ -175,9 +175,9 @@ fn first_matching_32<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
         let m1 = classify_scan(simd, u8x16::load_array(simd, subs[1]), kind);
         if simd.any_true_mask8x16(m0 | m1) {
             if simd.any_true_mask8x16(m0) {
-                return offset + first_set(m0.into());
+                return offset + first_set(m0);
             }
-            return offset + 16 + first_set(m1.into());
+            return offset + 16 + first_set(m1);
         }
         offset += 32;
     }
@@ -201,18 +201,18 @@ fn first_matching_64<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
         if simd.any_true_mask8x16(any01 | any23) {
             if simd.any_true_mask8x16(any01) {
                 if simd.any_true_mask8x16(m0) {
-                    return offset + first_set(m0.into());
+                    return offset + first_set(m0);
                 }
-                return offset + 16 + first_set(m1.into());
+                return offset + 16 + first_set(m1);
             }
             if simd.any_true_mask8x16(m2) {
-                return offset + 32 + first_set(m2.into());
+                return offset + 32 + first_set(m2);
             }
-            return offset + 48 + first_set(m3.into());
+            return offset + 48 + first_set(m3);
         }
         offset += 64;
     }
-    offset + first_matching_16(simd, remainder, kind)
+    offset + first_matching_32(simd, remainder, kind)
 }
 
 /// The scalar predicate for one byte.
@@ -230,8 +230,11 @@ const fn matches_kind(b: &u8, kind: ScanKind) -> bool {
 /// early-return — `to_bitmask`/`from_le_bytes` + `trailing_zeros` measured
 /// slower here.
 #[inline(always)]
-fn first_set(mask: [i8; 16]) -> usize {
-    mask.iter().position(|&m| m != 0).unwrap_or(16)
+fn first_set<S: Simd>(mask: mask8x16<S>) -> usize {
+    <[i8; 16]>::from(mask)
+        .iter()
+        .position(|&m| m != 0)
+        .unwrap_or(16)
 }
 
 /// Mask + shift + or a shuffled `u32x4` (the 3-byte `0x924` layout) into four
@@ -488,15 +491,14 @@ mod tests {
 
     #[test]
     fn first_set_finds_first_lane() {
-        for j in 0..16 {
-            let mut m = [0_i8; 16];
-            m[j] = -1;
-            assert_eq!(first_set(m), j, "lane {j}");
-        }
-        // Several set lanes: the first wins.
-        let mut m = [0_i8; 16];
-        m[3] = -1;
-        m[11] = -1;
-        assert_eq!(first_set(m), 3);
+        let level = Level::new();
+        dispatch!(level, simd => {
+            for j in 0..16 {
+                assert_eq!(first_set(mask8x16::from_bitmask(simd, 1 << j)), j, "lane {j}");
+            }
+            // Several set lanes: the first wins.
+            let mask = mask8x16::from_bitmask(simd, (1 << 3) | (1 << 11));
+            assert_eq!(first_set(mask), 3);
+        });
     }
 }
