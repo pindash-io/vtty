@@ -18,7 +18,7 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 
 - **Zero-allocation hot path**: `Parser::advance` dispatches to a `Perform` sink; the owned `Event` API (`parse_events`) is tests/tooling only.
 - **Panic-free**: `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic`.
-- **`no_std` by default**: optional `simd`/`simd_transcode` pull in `std`, selected per parser (`Parser::with_simd()`).
+- **`no_std` by default**: `std` (default) or `libm` enables SIMD; `transcode` adds the UTF-8→UTF-32 path, selected per parser (`Parser::with_simd()`).
 - **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional, so a build has one shape; the SIMD paths are the only per-parser choice.
 - **Byte-accurate UTF-8**: partial code points are carried across calls.
 
@@ -48,8 +48,8 @@ The parser is O(n) and bounds every buffer it owns:
 | `table.rs`       | compile-time DEC VT500 transition table                           |
 | `scan.rs`        | SWAR boundary scanners                                            |
 | `utf8.rs`        | incremental UTF-8 decoding                                        |
-| `simd.rs`        | SIMD byte scans + UTF-8 transcode (`simd`/`simd_transcode`)       |
-| `utf8_tables.rs` | compile-time SIMD transcode tables (`simd_transcode`)             |
+| `simd.rs`        | SIMD byte scans + UTF-8 transcode (`std`/`libm` + `transcode`) |
+| `utf8_tables.rs` | compile-time SIMD transcode tables (`transcode`)             |
 | `utils.rs`       | byte classes shared by the scalar and vector scanners             |
 
 `vtty_core` (contract + model + wire):
@@ -86,10 +86,10 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 
 ## UTF-8 & SIMD
 
-- `trailing_partial` detects a split code point; the partial is carried in `Parser`. `decode_utf8` dispatches multi-byte runs; with `simd` it validates a window via `simdutf8` and batch-dispatches (ASCII via `print_bytes`, non-ASCII via `print_codepoints`, C1 via `execute`).
+- `trailing_partial` detects a split code point; the partial is carried in `Parser`. `decode_utf8` dispatches multi-byte runs; with `std`/`libm` it validates a window via `simdutf8` and batch-dispatches (ASCII via `print_bytes`, non-ASCII via `print_codepoints`, C1 via `execute`).
 - Malformed input follows W3C "Substitution of Maximal Subparts": one `U+FFFD` per invalid maximal subpart; standalone C1 keeps `execute` semantics (same as `vte`, `rio-vt`, ghostty).
-- `simd`: `fearless_simd` runtime dispatch (SSE2/SSE4.2/AVX2/AVX-512/NEON); `first_non_printable`/`first_esc` scan 16 bytes at a time.
-- `simd_transcode`: `decode_block` transcodes a validated window in 64-byte blocks (one end-of-code-point mask per block, 12-byte chunk loop) via `decode_utf8_12` (the `0x924` 3-byte fast path + `utf8bigindex`/`shufutf8` tables, computed by `const fn` in `utf8_tables.rs`).
+- `std`/`libm`: `fearless_simd` runtime dispatch (SSE2/SSE4.2/AVX2/AVX-512/NEON); `first_non_printable`/`first_esc` scan 16 bytes at a time.
+- `transcode`: `decode_block` transcodes a validated window in 64-byte blocks (one end-of-code-point mask per block, 12-byte chunk loop) via `decode_utf8_12` (the `0x924` 3-byte fast path + `utf8bigindex`/`shufutf8` tables, computed by `const fn` in `utf8_tables.rs`).
 
 ## Public API
 

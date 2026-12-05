@@ -48,7 +48,7 @@ jobs:
         run: cargo fmt --check --all
 
       - name: Feature-powerset check
-        # Every feature combination compiles (catches e.g. simd × no_std
+        # Every feature combination compiles (catches e.g. libm × no_std
         # interactions that --all-features/--no-default-features miss).
         run: cargo hack check --workspace --feature-powerset --skip default
 

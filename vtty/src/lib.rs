@@ -36,7 +36,7 @@
 //! parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 //! ```
 //!
-//! With the `simd` feature enabled, `Parser::with_simd` opts into SIMD
+//! With `std` (default) or `libm`, `Parser::with_simd` opts into SIMD
 //! scanning and UTF-8 validation.
 //!
 //! Fused callbacks — [`print_line`](Perform::print_line),
@@ -67,8 +67,8 @@
 //! - Safety: `#![forbid(unsafe_code)]`; malformed PTY input never crashes.
 //! - Zero-allocation: one `print_bytes` per ASCII run, one `print_codepoints`
 //!   per non-ASCII run; CSI/OSC/DCS state is inline.
-//! - `no_std`: optional `simd` (scanning and validation) and `simd_transcode`
-//!   (UTF-8 to UTF-32) features, enabled per parser.
+//! - `no_std`: `std` (default) or `libm` enables SIMD scanning and UTF-8
+//!   validation; `transcode` adds the SIMD UTF-8→UTF-32 path.
 //! - UTF-8: maximal-subpart substitution; 8-bit C1 controls (DEC "anywhere").
 //! - Wire protocols (on by default, opt out with `default-features = false`):
 //!   `reply` (DECRQSS/DECRQM/XTGETTCAP), `termcap` (`Cap`/`CapValue`, implies
@@ -84,7 +84,8 @@
 //!
 
 #![forbid(unsafe_code)]
-#![cfg_attr(not(feature = "simd"), no_std)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![no_std]
 #![expect(
     clippy::cast_possible_truncation,
     reason = "Terminal cell/pixel math truncates to fixed-size types where the range is known-safe"
@@ -94,18 +95,20 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![warn(missing_debug_implementations)]
 #![deny(missing_docs)]
-#![cfg_attr(docsrs, feature(doc_cfg))]
 
 extern crate alloc;
+
+#[cfg(feature = "std")]
+extern crate std;
 
 mod limits;
 mod parser;
 mod scan;
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 mod simd;
 mod table;
 mod utf8;
-#[cfg(feature = "simd_transcode")]
+#[cfg(all(any(feature = "std", feature = "libm"), feature = "transcode"))]
 mod utf8_tables;
 mod utils;
 

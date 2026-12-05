@@ -79,7 +79,7 @@ const fn utf8_lead(lead: u8) -> (usize, u32) {
 
 /// Decode `N` validated UTF-8 bytes (lead + `N-1` continuations). `N` is
 /// 2/3/4; the `match N` folds to per-length shifts at compile time.
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 #[inline(always)]
 pub(crate) const fn decode_utf8_n<const N: usize>(b: &[u8; N]) -> u32 {
     debug_assert!(matches!(N, 2..=4), "decode length must be 2..=4");
@@ -201,7 +201,7 @@ fn push_cp<P: Perform>(p: &mut P, buf: &mut [u32; 32], n: &mut usize, cp: u32) {
 /// Scalar mixed-window loop.
 ///
 /// ASCII runs via `print_bytes`, multi-byte via `print_codepoints`.
-#[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
+#[cfg(all(any(feature = "std", feature = "libm"), not(feature = "transcode")))]
 #[inline(always)]
 fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     let mut i = 0;
@@ -298,7 +298,7 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 }
 
 /// Decode validated UTF-8 in blocks, dispatching a control-free run with one call.
-#[cfg(feature = "simd_transcode")]
+#[cfg(all(any(feature = "std", feature = "libm"), feature = "transcode"))]
 #[inline(always)]
 fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     // Worst case: a 64-byte block emits <= 54 and the scalar tail 1 per byte.
@@ -334,7 +334,8 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 /// Decode multi-byte UTF-8 starting at `bytes[pos]` (a lead byte `>= 0xA0`),
 /// returning bytes consumed (at least 1).
 ///
-/// With `simd`, a window is validated by `simdutf8` and dispatched in bulk;
+/// With `std`/`libm`, a window is validated by `simdutf8` and dispatched in
+/// bulk;
 /// scalar decodes one code point at a time. The window ends at the next `ESC`,
 /// which is never a continuation byte, so the escape state always sees it.
 ///
@@ -351,7 +352,7 @@ pub(crate) fn decode_utf8<P: Perform>(
     pos: usize,
     simd: bool,
 ) -> usize {
-    #[cfg(feature = "simd")]
+    #[cfg(any(feature = "std", feature = "libm"))]
     if simd {
         // Probe for a nearby ESC before paying for SIMD setup; the probe also
         // bounds `from_utf8` to `PROBE` bytes.
@@ -385,18 +386,18 @@ pub(crate) fn decode_utf8<P: Perform>(
             let s = s.as_bytes();
             // SIMD batches a mixed window into one `print_codepoints`; the scalar mixed
             // loop keeps the `print_bytes`/`print_codepoints` split.
-            #[cfg(feature = "simd_transcode")]
+            #[cfg(feature = "transcode")]
             {
                 return transcode_dispatch(p, s).max(1);
             }
-            #[cfg(not(feature = "simd_transcode"))]
+            #[cfg(not(feature = "transcode"))]
             {
                 return scalar_mixed_loop(p, s).max(1);
             }
         }
         // Fall through to the scalar path (invalid input).
     }
-    #[cfg(not(feature = "simd"))]
+    #[cfg(not(any(feature = "std", feature = "libm")))]
     let _ = simd;
     // Scalar: batch consecutive non-ASCII code points into one
     // `print_codepoints`; stop below `0xa0` for the caller's dispatch.
@@ -427,9 +428,12 @@ pub(crate) fn decode_utf8<P: Perform>(
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
+    use alloc::vec::Vec;
+
     use super::*;
 
-    #[cfg(feature = "simd_transcode")]
+    #[cfg(feature = "transcode")]
     #[test]
     fn decode_utf8_batches_short_mixed_window() {
         struct Sink {

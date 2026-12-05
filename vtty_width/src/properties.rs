@@ -111,24 +111,19 @@ impl Properties {
             Emoji, EmojiModifier, EmojiModifierBase, EmojiPresentation, ExtendedPictographic,
             RegionalIndicator,
         };
-        thread_local! {
-            static EMOJI: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<Emoji>() };
-            static PRES: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<EmojiPresentation>() };
-            static MOD: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<EmojiModifier>() };
-            static MOD_BASE: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<EmojiModifierBase>() };
-            static RI: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<RegionalIndicator>() };
-            static EXT_PICT: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<ExtendedPictographic>() };
-        }
+        const EMOJI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<Emoji>();
+        const PRES: CodePointSetDataBorrowed<'static> =
+            CodePointSetData::new::<EmojiPresentation>();
+        const MOD: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<EmojiModifier>();
+        const MOD_BASE: CodePointSetDataBorrowed<'static> =
+            CodePointSetData::new::<EmojiModifierBase>();
+        const RI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<RegionalIndicator>();
+        const EXT_PICT: CodePointSetDataBorrowed<'static> =
+            CodePointSetData::new::<ExtendedPictographic>();
         let mut b = 0_u16;
         macro_rules! set_flag {
             ($set:ident => $flag:ident) => {
-                if $set.with(|p| p.contains(ch)) {
+                if $set.contains(ch) {
                     b |= Self::$flag;
                 }
             };
@@ -256,11 +251,11 @@ pub(crate) const fn category_from(p: Properties, c: char) -> EmojiSegmentationCa
 
 /// Index of the first non-ASCII byte, or `bytes.len()`.
 ///
-/// A 16-byte vector scan with `simd`, a scalar fallback otherwise.
+/// A 16-byte vector scan with `std`/`libm`, a scalar fallback otherwise.
 #[inline(always)]
 pub fn first_non_ascii(bytes: &[u8]) -> usize {
     cfg_select! {
-        feature = "simd" => crate::simd::first_non_ascii(bytes),
+        any(feature = "std", feature = "libm") => crate::simd::first_non_ascii(bytes),
         _ => bytes.iter().position(|&b| b >= 0x80).unwrap_or(bytes.len()),
     }
 }
@@ -270,7 +265,7 @@ pub fn first_non_ascii(bytes: &[u8]) -> usize {
 #[inline(always)]
 pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
     cfg_select! {
-        feature = "simd" => crate::simd::first_non_printable_ascii(bytes),
+        any(feature = "std", feature = "libm") => crate::simd::first_non_printable_ascii(bytes),
         _ => bytes
             .iter()
             .position(|&b| !matches!(b, 0x20..=0x7e))

@@ -67,7 +67,7 @@ fn print_ascii_and_utf8() {
     assert_eq!(c.executed, vec![b'\n']);
 }
 
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 #[test]
 fn simd_and_scalar_paths_agree() {
     // `Parser::new()` (scalar) and `Parser::with_simd()` must produce the
@@ -91,14 +91,14 @@ fn simd_and_scalar_paths_agree() {
 
 /// Records `print_codepoints` batches apart from lone `print` calls, so the
 /// bulk non-ASCII path can be asserted.
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 #[derive(Default)]
 struct CodepointBatches {
     batches: Vec<Vec<u32>>,
     executed: Vec<u8>,
 }
 
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 impl Perform for CodepointBatches {
     fn print_codepoints(&mut self, codepoints: &[u32]) {
         self.batches.push(codepoints.to_vec());
@@ -111,7 +111,7 @@ impl Perform for CodepointBatches {
     }
 }
 
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 #[test]
 fn print_codepoints_batches_utf8_runs() {
     // 11 x 3 bytes of CJK, no ESC: long enough for the SIMD batch (32-byte
@@ -124,7 +124,7 @@ fn print_codepoints_batches_utf8_runs() {
 
     let flat: Vec<u32> = sink.batches.iter().flatten().copied().collect();
     assert_eq!(flat, text.chars().map(|c| c as u32).collect::<Vec<_>>());
-    #[cfg(feature = "simd")]
+    #[cfg(any(feature = "std", feature = "libm"))]
     assert!(
         sink.batches.iter().any(|b| b.len() > 1),
         "SIMD path should batch code points, got {:?}",

@@ -12,8 +12,15 @@ repository.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
 
+[features]
+default = ["std"]
+# `std` float fallback (default).
+std = ["vtty/std"]
+# `libm` float fallback (`no_std`).
+libm = ["vtty/libm"]
+
 [dependencies]
-vtty = { workspace = true, features = ["simd_transcode"] }
+vtty = { workspace = true, features = ["transcode"] }
 
 [lints]
 workspace = true

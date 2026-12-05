@@ -42,7 +42,7 @@ pub(crate) const MAX_UTF8_CONTINUATIONS: usize = 3;
 /// The window is additionally capped at the next `ESC` (a safe boundary that
 /// must reach the escape state rather than be dispatched as `execute`) and at
 /// a code-point boundary.
-#[cfg(any(feature = "simd", test))]
+#[cfg(any(feature = "std", feature = "libm", test))]
 pub(crate) const SIMD_UTF8_CHUNK: usize = 4096;
 
 #[cfg(test)]

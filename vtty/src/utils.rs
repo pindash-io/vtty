@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Byte classes shared by the scalar scanners in [`crate::scan`] and the vector
-//! ones in `crate::simd` (feature `simd`). Each class is defined once here so
+//! ones in `crate::simd` (feature `std`/`libm`). Each class is defined once here
+//! so
 //! the two paths cannot drift apart.
 
 /// `CAN`: cancels the sequence in progress.
@@ -32,7 +33,7 @@ pub(crate) const C0_C1_MASK: u8 = 0x60;
 pub(crate) const DEL: u8 = 0x7f;
 
 /// `ESC`.
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 #[inline(always)]
 pub(crate) const fn is_esc(&b: &u8) -> bool {
     b == ESC

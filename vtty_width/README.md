@@ -35,8 +35,8 @@ assert_eq!(cell_advance(16.0, 10.0), 20.0); // 1.6 cells snaps to 2 cells
   (produced by `build.rs`).
 - `icu`: runtime ICU4X property lookups, an alternative to `baked` (also
   used by the differential test).
-- `simd` (default): vectorized first-non-ASCII scan in the width fast
-  paths.
+- `std` (default) / `libm`: vectorized first-non-ASCII scan in the width
+  fast paths.
 - `trie`: experimental `CodePointTrie` two-level lookup (built alongside
   the packtab tables; not the default).
 

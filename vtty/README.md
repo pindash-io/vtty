@@ -37,7 +37,7 @@ let mut parser = Parser::new();
 parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 ```
 
-With the `simd` feature enabled, `Parser::with_simd` opts into SIMD
+With `std` (default) or `libm`, `Parser::with_simd` opts into SIMD
 scanning and UTF-8 validation.
 
 Fused callbacks — [`print_line`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_line),
@@ -65,8 +65,8 @@ assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
 - Safety: `#![forbid(unsafe_code)]`; malformed PTY input never crashes.
 - Zero-allocation: one `print_bytes` per ASCII run, one `print_codepoints`
   per non-ASCII run; CSI/OSC/DCS state is inline.
-- `no_std`: optional `simd` (scanning and validation) and `simd_transcode`
-  (UTF-8 to UTF-32) features, enabled per parser.
+- `no_std`: `std` (default) or `libm` enables SIMD scanning and UTF-8
+  validation; `transcode` adds the SIMD UTF-8→UTF-32 path.
 - UTF-8: maximal-subpart substitution; 8-bit C1 controls (DEC "anywhere").
 - Wire protocols (on by default, opt out with `default-features = false`):
   `reply` (DECRQSS/DECRQM/XTGETTCAP), `termcap` (`Cap`/`CapValue`, implies

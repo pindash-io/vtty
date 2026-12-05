@@ -16,7 +16,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # The parser (re-exports vtty_core's Perform / State / model types).
-vtty = { path = "../../vtty", default-features = false, features = ["simd_transcode"] }
+vtty = { path = "../../vtty", default-features = false, features = ["libm", "transcode"] }
 # The cell-grid terminal screen.
 vtty_screen = { path = "../../vtty_screen" }
 

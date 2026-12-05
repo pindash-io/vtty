@@ -144,8 +144,8 @@ pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
     /// `0x9c` is `ST`, but it is also the second byte of U+2700..=U+27BF.
     osc_utf8: u8,
     /// Runtime SIMD toggle for the printable-run scan and UTF-8 validation,
-    /// present only with the `simd` feature.
-    #[cfg(feature = "simd")]
+    /// present only with the `std` feature or `libm` feature.
+    #[cfg(any(feature = "std", feature = "libm"))]
     simd: bool,
     /// Routes the escape states through the table instead of the inline
     /// handlers, so a test can differential the two. Test-only.
@@ -197,7 +197,7 @@ impl Parser {
     /// Creates an empty parser with the SIMD fast paths enabled.
     ///
     /// The same as [`Parser::new`], except the printable-run scan and UTF-8
-    /// validation use SIMD. Requires the `simd` feature.
+    /// validation use SIMD. Requires the `std` feature or `libm` feature.
     ///
     /// # Examples
     ///
@@ -207,8 +207,8 @@ impl Parser {
     /// let mut parser = Parser::with_simd();
     /// parser.advance(&mut vtty::Recording::default(), b"\x1b[0m");
     /// ```
-    #[cfg(feature = "simd")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "simd")))]
+    #[cfg(any(feature = "std", feature = "libm"))]
+    #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "libm"))))]
     #[inline]
     pub const fn with_simd() -> Self {
         let mut p = Self::DEFAULT;
@@ -241,18 +241,18 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         },
         partial: PartialUtf8::new(),
         osc_utf8: 0,
-        #[cfg(feature = "simd")]
+        #[cfg(any(feature = "std", feature = "libm"))]
         simd: false,
         #[cfg(test)]
         cold: false,
     };
 
     /// Whether the SIMD fast paths are enabled for this parser. Always `false`
-    /// when the `simd` feature is not compiled in.
+    /// when neither `std` nor `libm` is enabled.
     #[inline]
     const fn simd_enabled(&self) -> bool {
         cfg_select! {
-            feature = "simd" => self.simd,
+            any(feature = "std", feature = "libm") => self.simd,
             _ => false,
         }
     }
@@ -422,10 +422,10 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     #[inline]
     pub fn reset(&mut self) {
         // The SIMD toggle is configuration, not parsing state.
-        #[cfg(feature = "simd")]
+        #[cfg(any(feature = "std", feature = "libm"))]
         let simd = self.simd;
         *self = Self::DEFAULT;
-        #[cfg(feature = "simd")]
+        #[cfg(any(feature = "std", feature = "libm"))]
         {
             self.simd = simd;
         }
@@ -1674,7 +1674,7 @@ mod tests {
         p.reset();
         assert!(!p.simd_enabled());
 
-        #[cfg(feature = "simd")]
+        #[cfg(any(feature = "std", feature = "libm"))]
         {
             let mut q = Parser::with_simd();
             assert!(q.simd_enabled());

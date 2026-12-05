@@ -9,7 +9,7 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
-vtty = { workspace = true, features = ["simd"] }
+vtty = { workspace = true, features = ["std", "transcode"] }
 vtty_codec.workspace = true
 vtty_screen.workspace = true
 

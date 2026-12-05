@@ -8,7 +8,7 @@
 //! The ground-state printable-run scanner and the OSC/DCS payload-boundary
 //! scanners. Byte classes live in [`crate::utils`].
 
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 use crate::utils::is_esc;
 use crate::utils::{CAN, DEL, ESC, SEMICOLON, SUB};
 use crate::utils::{is_dcs_boundary, is_non_printable, is_osc_boundary};
@@ -39,22 +39,27 @@ const fn swar_byte_eq(w: u64, b: u8) -> u64 {
 
 /// Minimum run length that pays for the SIMD dispatch; below it the SWAR path
 /// is faster, and ANSI-dense input produces runs this short.
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 const SIMD_MIN_RUN: usize = 16;
 
-/// Runs the SWAR scan unless `simd` is on, the parser opted in, and the first
+/// Runs the SWAR scan unless `std`/`libm` is on, the parser opted in, and the
+/// first
 /// `SIMD_MIN_RUN` bytes hold no stop.
 macro_rules! scan_or_simd {
     ($bytes:expr, $simd:expr, $mask:expr, $scalar:expr, $vector:path) => {{
-        #[cfg(feature = "simd")]
-        if $simd
-            && $bytes.len() >= SIMD_MIN_RUN
-            && first_stop_in_word::<SIMD_MIN_RUN>($bytes, $mask).is_none()
-        {
-            return $vector($bytes);
+        cfg_select! {
+            any(feature = "std", feature = "libm") => {
+                if $simd
+                    && $bytes.len() >= SIMD_MIN_RUN
+                    && first_stop_in_word::<SIMD_MIN_RUN>($bytes, $mask).is_none()
+                {
+                    return $vector($bytes);
+                }
+            }
+            _ => {
+                let _ = $simd;
+            }
         }
-        #[cfg(not(feature = "simd"))]
-        let _ = $simd;
         first_where($bytes, $mask, $scalar)
     }};
 }
@@ -97,7 +102,7 @@ fn first_where(
 ///
 /// The probe that bounds a decode window. SWAR, since SIMD setup loses on a
 /// short window.
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 #[inline(always)]
 pub(crate) fn first_esc_bounded(bytes: &[u8], limit: usize) -> usize {
     let n = bytes.len().min(limit);
@@ -105,7 +110,7 @@ pub(crate) fn first_esc_bounded(bytes: &[u8], limit: usize) -> usize {
 }
 
 /// SWAR mask for `ESC` bytes.
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 const fn esc_mask(w: u64) -> u64 {
     swar_byte_eq(w, ESC)
 }
@@ -227,13 +232,13 @@ mod tests {
     use super::{first_dcs_boundary, first_non_printable, first_osc_boundary};
 
     /// Scalar reference for the bounded ESC probe.
-    #[cfg(feature = "simd")]
+    #[cfg(any(feature = "std", feature = "libm"))]
     fn reference_esc(bytes: &[u8], limit: usize) -> usize {
         let n = bytes.len().min(limit);
         bytes[..n].iter().position(|&b| b == 0x1b).unwrap_or(n)
     }
 
-    #[cfg(feature = "simd")]
+    #[cfg(any(feature = "std", feature = "libm"))]
     #[test]
     fn first_esc_bounded_matches_scalar() {
         use super::first_esc_bounded;
@@ -402,7 +407,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "simd")]
+    #[cfg(any(feature = "std", feature = "libm"))]
     #[test]
     fn simd_boundaries_match_swar() {
         // Cross-check the SIMD 16-byte classifiers against the already-validated

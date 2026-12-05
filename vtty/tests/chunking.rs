@@ -113,7 +113,7 @@ fn chunking_invariance_scalar() {
     chunking_check(Parser::new);
 }
 
-#[cfg(feature = "simd")]
+#[cfg(any(feature = "std", feature = "libm"))]
 #[test]
 fn chunking_invariance_simd() {
     chunking_check(Parser::with_simd);
