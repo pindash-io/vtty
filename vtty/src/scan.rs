@@ -46,15 +46,19 @@ const SIMD_MIN_RUN: usize = 16;
 /// `SIMD_MIN_RUN` bytes hold no stop.
 macro_rules! scan_or_simd {
     ($bytes:expr, $simd:expr, $mask:expr, $scalar:expr, $vector:path) => {{
-        #[cfg(feature = "simd")]
-        if $simd
-            && $bytes.len() >= SIMD_MIN_RUN
-            && first_stop_in_word::<SIMD_MIN_RUN>($bytes, $mask).is_none()
-        {
-            return $vector($bytes);
+        cfg_select! {
+            feature = "simd" => {
+                if $simd
+                    && $bytes.len() >= SIMD_MIN_RUN
+                    && first_stop_in_word::<SIMD_MIN_RUN>($bytes, $mask).is_none()
+                {
+                    return $vector($bytes);
+                }
+            }
+            _ => {
+                let _ = $simd;
+            }
         }
-        #[cfg(not(feature = "simd"))]
-        let _ = $simd;
         first_where($bytes, $mask, $scalar)
     }};
 }

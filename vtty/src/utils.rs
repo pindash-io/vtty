@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Byte classes shared by the scalar scanners in [`crate::scan`] and the vector
-//! ones in `crate::simd` (feature `simd`). Each class is defined once here so
+//! ones in `crate::simd` (feature `simd`). Each class is defined once here
+//! so
 //! the two paths cannot drift apart.
 
 /// `CAN`: cancels the sequence in progress.

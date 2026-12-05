@@ -427,6 +427,9 @@ pub(crate) fn decode_utf8<P: Perform>(
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
+    use alloc::vec::Vec;
+
     use super::*;
 
     #[cfg(feature = "simd_transcode")]

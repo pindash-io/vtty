@@ -12,6 +12,13 @@ repository.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
 
+[features]
+default = ["simd"]
+# SIMD-accelerated parsing (forwarded to `vtty`).
+simd = ["vtty/simd"]
+# SIMD UTF-8→UTF-32 transcode (forwarded to `vtty`).
+simd_transcode = ["vtty/simd_transcode"]
+
 [dependencies]
 vtty = { workspace = true, features = ["simd_transcode"] }
 

@@ -248,7 +248,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     };
 
     /// Whether the SIMD fast paths are enabled for this parser. Always `false`
-    /// when the `simd` feature is not compiled in.
+    /// when `simd` is not enabled.
     #[inline]
     const fn simd_enabled(&self) -> bool {
         cfg_select! {
