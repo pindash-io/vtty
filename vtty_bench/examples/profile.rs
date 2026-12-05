@@ -116,8 +116,36 @@ fn corpus(case: &str) -> Vec<u8> {
             line += "\r\n";
             line.repeat(BYTES / line.len() + 1).into_bytes()
         }
+        "osc_heavy" => {
+            const B64: &str = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAxMjM0NTY3ODk";
+            let mut line = String::new();
+            for i in 0..20 {
+                line += &format!("\x1b]0;window {i}\x07");
+                line += &format!("\x1b]52;c;{B64}\x1b\\");
+                line += &format!("\x1b]1337;File=name={i};size=8:QUJDREVGR0g=\x07");
+                line += "text ";
+            }
+            line += "\r\n";
+            line.repeat(BYTES / line.len() + 1).into_bytes()
+        }
+        "dcs_sixel" => {
+            let mut line = String::new();
+            for i in 0..10 {
+                line += "\x1bPq";
+                line += &format!("#0;2;{i};{i};{i}");
+                for row in 0..8 {
+                    line += &format!("${row}:@ABCDEFGHIJKLMNOP");
+                }
+                line += "\x1b\\";
+                line += "sixel text ";
+            }
+            line += "\r\n";
+            line.repeat(BYTES / line.len() + 1).into_bytes()
+        }
         _ => {
-            eprintln!("unknown case {case}; try plain, utf8_mixed, sgr_churn, cursor_motion");
+            eprintln!(
+                "unknown case {case}; try plain, utf8_mixed, sgr_churn, cursor_motion, osc_heavy, dcs_sixel"
+            );
             std::process::exit(1);
         }
     }
