@@ -42,16 +42,17 @@ const fn swar_byte_eq(w: u64, b: u8) -> u64 {
 #[cfg(feature = "simd")]
 const SIMD_MIN_RUN: usize = 16;
 
-/// Runs the SWAR scan unless `simd` is on, the parser opted in, and the first
-/// `SIMD_MIN_RUN` bytes hold no stop.
+/// Vector gate: with `simd` and the parser opted in, the first
+/// `SIMD_MIN_RUN` bytes decide the path. A stop inside them is the answer; no
+/// stop dispatches the vector scan. Shorter runs stay on SWAR.
 macro_rules! scan_or_simd {
     ($bytes:expr, $simd:expr, $mask:expr, $scalar:expr, $vector:path) => {{
         cfg_select! {
             feature = "simd" => {
-                if $simd
-                    && $bytes.len() >= SIMD_MIN_RUN
-                    && first_stop_in_word::<SIMD_MIN_RUN>($bytes, $mask).is_none()
-                {
+                if $simd && $bytes.len() >= SIMD_MIN_RUN {
+                    if let Some(n) = first_stop_in_word::<SIMD_MIN_RUN>($bytes, $mask) {
+                        return n;
+                    }
                     return $vector($bytes);
                 }
             }
