@@ -196,11 +196,13 @@ fn first_matching_64<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
         let m1 = classify_scan(simd, u8x16::load_array(simd, subs[1]), kind);
         let m2 = classify_scan(simd, u8x16::load_array(simd, subs[2]), kind);
         let m3 = classify_scan(simd, u8x16::load_array(simd, subs[3]), kind);
-        if simd.any_true_mask8x16((m0 | m1) | (m2 | m3)) {
-            if simd.any_true_mask8x16(m0) {
-                return offset + first_set(m0.into());
-            }
-            if simd.any_true_mask8x16(m1) {
+        let any01 = m0 | m1;
+        let any23 = m2 | m3;
+        if simd.any_true_mask8x16(any01 | any23) {
+            if simd.any_true_mask8x16(any01) {
+                if simd.any_true_mask8x16(m0) {
+                    return offset + first_set(m0.into());
+                }
                 return offset + 16 + first_set(m1.into());
             }
             if simd.any_true_mask8x16(m2) {
@@ -277,7 +279,6 @@ fn decode_utf8_12<S: Simd>(
     end_mask: u64,
     out: &mut [u32],
 ) -> (usize, usize) {
-    let v = u8x16::load_array_ref(simd, bytes);
     let m12 = (end_mask & 0xfff) as usize;
 
     // 4 × 3-byte fast path.
@@ -287,12 +288,19 @@ fn decode_utf8_12<S: Simd>(
         return (4, 12);
     }
 
-    let idx = UTF8BIGINDEX[m12][0] as usize;
-    let consumed = UTF8BIGINDEX[m12][1] as usize;
+    let [idx, consumed] = UTF8BIGINDEX[m12];
+    let idx = idx as usize;
+    let consumed = consumed as usize;
+    if idx >= 209 {
+        return (0, consumed);
+    }
+
+    let v = u8x16::load_array_ref(simd, bytes);
+    let sh = u8x16::load_array(simd, SHUFUTF8[idx]);
+    let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
+
     if idx < 64 {
         // Six code points (1/2-byte mix): u16x8 → widen.
-        let sh = u8x16::load_array(simd, SHUFUTF8[idx]);
-        let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
         let p = perm.bitcast::<u16x8<S>>();
         let ascii = p & simd.splat_u16x8(PAYLOAD_MASK as u16);
         let high = simd.shr_u16x8(p & simd.splat_u16x8(0x1f00), 2);
@@ -305,15 +313,11 @@ fn decode_utf8_12<S: Simd>(
         (6, consumed)
     } else if idx < 145 {
         // Four code points (2/3-byte mix).
-        let sh = u8x16::load_array(simd, SHUFUTF8[idx]);
-        let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
         let arr = finish_u32x4_3byte(simd, perm.bitcast());
         out[..4].copy_from_slice(&arr);
         (4, consumed)
-    } else if idx < 209 {
-        // Three code points (4-byte involved).
-        let sh = u8x16::load_array(simd, SHUFUTF8[idx]);
-        let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
+    } else {
+        // Three code points (4-byte involved, 145 <= idx < 209).
         let p = perm.bitcast::<u32x4<S>>();
         let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
         let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
@@ -324,8 +328,6 @@ fn decode_utf8_12<S: Simd>(
         let arr: [u32; 4] = composed.into();
         out[..3].copy_from_slice(&arr[..3]);
         (3, consumed)
-    } else {
-        (0, consumed)
     }
 }
 
@@ -341,20 +343,34 @@ fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usiz
     let mut written = 0;
     let mut pos = 0;
     if n >= 76 {
-        // 64-bit continuation mask from the first 64 bytes.
-        let mut cont = 0_u64;
-        for (k, chunk) in bytes[..64].as_chunks::<16>().0.iter().enumerate() {
-            let v = u8x16::load_array_ref(simd, chunk);
-            let m = simd.simd_eq_u8x16(v & simd.splat_u8x16(0xc0), simd.splat_u8x16(0x80));
-            cont |= simd.to_bitmask_mask8x16(m) << (k * 16);
-        }
+        // 64-bit continuation mask from the first 64 bytes (4-way unrolled).
+        // A continuation byte is `10xxxxxx`: as a signed byte it is `< -64`.
+        let cont_mark = simd.splat_i8x16(-64);
+        let subs = bytes[..64].as_chunks::<16>().0;
+        let m0 = simd.to_bitmask_mask8x16(
+            simd.simd_lt_i8x16(u8x16::load_array(simd, subs[0]).bitcast(), cont_mark),
+        );
+        let m1 = simd.to_bitmask_mask8x16(
+            simd.simd_lt_i8x16(u8x16::load_array(simd, subs[1]).bitcast(), cont_mark),
+        );
+        let m2 = simd.to_bitmask_mask8x16(
+            simd.simd_lt_i8x16(u8x16::load_array(simd, subs[2]).bitcast(), cont_mark),
+        );
+        let m3 = simd.to_bitmask_mask8x16(
+            simd.simd_lt_i8x16(u8x16::load_array(simd, subs[3]).bitcast(), cont_mark),
+        );
+
+        let cont = (m0 | (m1 << 16)) | ((m2 << 32) | (m3 << 48));
         let mut end_mask = !(cont >> 1);
+
         // Process up to 52 bytes; the last 12 overlap into the next block.
-        while pos < 52 {
-            let Some(chunk) = bytes[pos..].first_chunk::<16>() else {
-                break;
-            };
+        while pos < 52
+            && let Some(chunk) = bytes[pos..].first_chunk::<16>()
+        {
             let (count, consumed) = decode_utf8_12(simd, chunk, end_mask, &mut out[written..]);
+            if count == 0 {
+                break;
+            }
             written += count;
             pos += consumed;
             end_mask >>= consumed;
@@ -366,9 +382,14 @@ fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usiz
         let b0 = bytes[pos];
         let (cp, len) = match b0 {
             0x00..=0x7f => (b0 as u32, 1),
-            0xe0..=0xef => (decode_utf8_n::<3>(&bytes[pos..]), 3),
-            0xf0..=0xf4 => (decode_utf8_n::<4>(&bytes[pos..]), 4),
-            _ => (decode_utf8_n::<2>(&bytes[pos..]), 2),
+            0xe0..=0xef if let Some(chunk) = bytes[pos..].first_chunk::<3>() => {
+                (decode_utf8_n(chunk), 3)
+            }
+            0xf0..=0xf4 if let Some(chunk) = bytes[pos..].first_chunk::<4>() => {
+                (decode_utf8_n(chunk), 4)
+            }
+            _ if let Some(chunk) = bytes[pos..].first_chunk::<2>() => (decode_utf8_n(chunk), 2),
+            _ => unreachable!("validated UTF-8"),
         };
         out[written] = cp;
         written += 1;
@@ -400,23 +421,27 @@ pub(crate) fn any_control(cps: &[u32]) -> bool {
 fn any_control_impl<S: Simd>(simd: S, cps: &[u32]) -> bool {
     let (chunks, tail) = cps.as_chunks::<4>();
     // A control is below SPACE, or DEL and the C1 range above it.
-    let space = SPACE as u32;
-    let del = DEL as u32;
+    let space_cp = SPACE as u32;
+    let del_cp = DEL as u32;
     let c1_end = 0x9f;
+
+    let space = simd.splat_u32x4(space_cp);
+    let del = simd.splat_u32x4(del_cp);
+    let c1_span = simd.splat_u32x4(c1_end - del_cp);
+
     // Return at the first chunk holding a control. Accumulating the masks and
     // branching once is slower: printable text scans every chunk either way,
     // and the accumulator adds a loop-carried dependency (2.2% on `utf8_mixed`).
     for chunk in chunks {
         let v = u32x4::load_array_ref(simd, chunk);
-        let c0 = simd.simd_lt_u32x4(v, simd.splat_u32x4(space));
-        let c1 = simd.simd_ge_u32x4(v, simd.splat_u32x4(del))
-            & simd.simd_le_u32x4(v, simd.splat_u32x4(c1_end));
+        let c0 = simd.simd_lt_u32x4(v, space);
+        let c1 = simd.simd_le_u32x4(v - del, c1_span);
         if simd.any_true_mask32x4(c0 | c1) {
             return true;
         }
     }
     for cp in tail {
-        if *cp < space || (del..=c1_end).contains(cp) {
+        if *cp < space_cp || (del_cp..=c1_end).contains(cp) {
             return true;
         }
     }

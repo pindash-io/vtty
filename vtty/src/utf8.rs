@@ -81,7 +81,8 @@ const fn utf8_lead(lead: u8) -> (usize, u32) {
 /// 2/3/4; the `match N` folds to per-length shifts at compile time.
 #[cfg(feature = "simd")]
 #[inline(always)]
-pub(crate) const fn decode_utf8_n<const N: usize>(b: &[u8]) -> u32 {
+pub(crate) const fn decode_utf8_n<const N: usize>(b: &[u8; N]) -> u32 {
+    debug_assert!(matches!(N, 2..=4), "decode length must be 2..=4");
     match N {
         2 => ((b[0] as u32 & 0x1f) << 6) | (b[1] as u32 & 0x3f),
         3 => ((b[0] as u32 & 0x0f) << 12) | ((b[1] as u32 & 0x3f) << 6) | (b[2] as u32 & 0x3f),
@@ -260,15 +261,22 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
                                 n = 0;
                             }
                             i += 12;
-                        } else {
-                            push_cp(p, &mut buf, &mut n, decode_utf8_n::<3>(&s[i..]));
+                        } else if let Some(chunk) = s[i..].first_chunk::<3>() {
+                            push_cp(p, &mut buf, &mut n, decode_utf8_n(chunk));
                             i += 3;
+                        } else {
+                            unreachable!("validated UTF-8");
                         }
                     } else {
                         // 2- or 4-byte lead.
                         let (cp, len) = match b0 {
-                            0xf0..=0xf4 => (decode_utf8_n::<4>(&s[i..]), 4),
-                            _ => (decode_utf8_n::<2>(&s[i..]), 2),
+                            0xf0..=0xf4 if let Some(chunk) = s[i..].first_chunk::<4>() => {
+                                (decode_utf8_n(chunk), 4)
+                            }
+                            _ if let Some(chunk) = s[i..].first_chunk::<2>() => {
+                                (decode_utf8_n(chunk), 2)
+                            }
+                            _ => unreachable!("validated UTF-8"),
                         };
                         if cp <= 0x9f {
                             flush_cps(p, &buf, &mut n);
