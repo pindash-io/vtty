@@ -74,7 +74,7 @@ impl Screen {
         };
     }
 
-    /// Sets the row from a 1-based row number (margin-relative in origin mode).
+    /// The row from a 1-based row number (margin-relative in origin mode).
     pub(crate) fn set_row_1based(&mut self, row: u32) {
         let row = row.saturating_sub(1);
         if self.active.flags.contains(BufferFlags::ORIGIN) {
@@ -85,7 +85,7 @@ impl Screen {
         }
     }
 
-    /// Sets the column from a 1-based column number.
+    /// The column from a 1-based column number.
     pub(crate) fn set_col_1based(&mut self, col: u32) {
         self.active.cursor.col = col.saturating_sub(1).min(self.cols - 1);
     }
@@ -154,7 +154,7 @@ impl Screen {
         self.apply_margins(top, bottom);
     }
 
-    /// Sets the scroll margins to `[top, bottom]` and home the cursor.
+    /// The scroll margins `[top, bottom]`, then homes the cursor.
     pub(crate) fn apply_margins(&mut self, top: u32, bottom: u32) {
         self.clear_wrap();
         self.active.margins.top = top;

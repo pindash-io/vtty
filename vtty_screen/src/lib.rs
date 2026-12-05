@@ -255,7 +255,6 @@ impl Screen {
         self.rgb.clear();
         self.title.clear();
         self.progress = Progress::default();
-        // Reset the alternate buffer too.
         self.inactive.cells.fill(Cell::default());
         self.inactive.scroll_top = 0;
         self.inactive.cursor.row = 0;
@@ -564,12 +563,12 @@ impl Screen {
         }
     }
 
-    /// Sets the 16 ANSI colors (the theme's palette).
+    /// The 16 ANSI colors (the theme's palette).
     pub const fn set_palette(&mut self, palette: [u32; 16]) {
         self.palette = palette;
     }
 
-    /// Sets the default foreground and background colors.
+    /// The default foreground and background colors.
     pub const fn set_default_colors(&mut self, fg: u32, bg: u32) {
         self.default_fg = fg;
         self.default_bg = bg;
@@ -735,8 +734,8 @@ impl Screen {
         self.scrollback.max()
     }
 
-    /// Sets the scrollback capacity, truncating the oldest lines if shrinking.
-    /// `0` disables and clears.
+    /// Truncates the oldest lines when the new capacity is smaller; `0`
+    /// disables and clears scrollback.
     pub fn set_max_scrollback(&mut self, n: usize) {
         self.scrollback.set_max(n);
     }

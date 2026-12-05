@@ -202,7 +202,7 @@ impl Scs {
         }
     }
 
-    /// Sets the GL locking-shift slot (LS0..=LS3).
+    /// The GL locking-shift slot (LS0..=LS3).
     pub const fn shift(&mut self, g: u8) {
         self.gl = Charsets::slot(g as usize) as u8;
         self.ascii_fast = self.single_shift.is_none()
