@@ -75,9 +75,9 @@ pub(crate) const fn is_osc_boundary(&b: &u8) -> bool {
 
 /// DCS passthrough boundary.
 ///
-/// A high-bit byte, or `CAN`/`SUB`/`ESC`/`DEL`. The put class is `0x00..=0x17
-/// | 0x19 | 0x1c..=0x7e`.
+/// `DEL` and above (DEL plus every high-bit byte), or `CAN`/`SUB`/`ESC`. The
+/// put class is `0x00..=0x17 | 0x19 | 0x1c..=0x7e`.
 #[inline(always)]
 pub(crate) const fn is_dcs_boundary(&b: &u8) -> bool {
-    b > DEL || matches!(b, CAN | SUB | ESC | DEL)
+    b >= DEL || matches!(b, CAN | SUB | ESC)
 }
