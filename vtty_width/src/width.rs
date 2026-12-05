@@ -5,6 +5,8 @@
 //! iterator merges emoji sequences through the UTS #51 DFA and yields one cell
 //! width per char.
 
+use alloc::vec::Vec;
+
 use crate::emoji::{
     Run, Selector, finalize_lead, fresh_emoji_continues_from, is_emoji_starter_from, run_continues,
 };

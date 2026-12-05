@@ -10,13 +10,11 @@ use icu_properties::CodePointMapData;
 use icu_properties::CodePointMapDataBorrowed;
 use icu_properties::CodePointSetData;
 use icu_properties::CodePointSetDataBorrowed;
-#[cfg(feature = "icu")]
 use icu_properties::props::ExtendedPictographic;
 use icu_properties::props::{
     DefaultIgnorableCodePoint, EastAsianWidth, GeneralCategory, GraphemeClusterBreak,
 };
 
-#[cfg(feature = "icu")]
 use crate::properties::Gcb;
 
 /// ICU4X-backed display width, an alternative to `unicode-width`.
@@ -91,7 +89,6 @@ const fn is_curated_zero_width(cp: u32) -> bool {
 /// ICU4X-backed grapheme cluster break lookup.
 ///
 /// The `icu` alternative to the baked table, also used by the drift test.
-#[cfg(feature = "icu")]
 pub(crate) fn gcb_icu(c: char) -> Gcb {
     thread_local! {
         static GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> =

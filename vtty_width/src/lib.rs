@@ -52,6 +52,7 @@
 //! The emoji DFA is [`parley_emoji`](https://github.com/linebender/parley) (MIT).
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(any(feature = "simd", feature = "icu")), no_std)]
 #![warn(missing_debug_implementations)]
 #![deny(missing_docs)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -59,6 +60,9 @@
     clippy::cast_possible_truncation,
     reason = "terminal cell/pixel math truncates to fixed-size types where the range is known-safe"
 )]
+
+extern crate alloc;
+
 #[cfg(feature = "baked")]
 #[rustfmt::skip]
 mod baked;

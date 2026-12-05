@@ -9,6 +9,9 @@
 //! the same text can carry different widths. See §3.2/§3.3 of the
 //! [width model](crate::_documentation::width_model).
 
+use alloc::vec;
+use alloc::vec::Vec;
+
 /// Write-order boundary data for the split DFA (§3.3).
 ///
 /// The restart flags `B` (`fb`) and the flushed-base offsets `F`
