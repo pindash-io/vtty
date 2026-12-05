@@ -260,7 +260,7 @@ pub(crate) const fn category_from(p: Properties, c: char) -> EmojiSegmentationCa
 #[inline(always)]
 pub fn first_non_ascii(bytes: &[u8]) -> usize {
     cfg_select! {
-        feature = "simd" => simd::first_non_ascii(bytes),
+        feature = "simd" => crate::simd::first_non_ascii(bytes),
         _ => bytes.iter().position(|&b| b >= 0x80).unwrap_or(bytes.len()),
     }
 }
@@ -270,7 +270,7 @@ pub fn first_non_ascii(bytes: &[u8]) -> usize {
 #[inline(always)]
 pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
     cfg_select! {
-        feature = "simd" => simd::first_non_printable_ascii(bytes),
+        feature = "simd" => crate::simd::first_non_printable_ascii(bytes),
         _ => bytes
             .iter()
             .position(|&b| !matches!(b, 0x20..=0x7e))
@@ -484,105 +484,4 @@ pub(crate) fn cell_width_from(p: Properties, c: char) -> Option<usize> {
         return Some(2);
     }
     Some(w)
-}
-
-#[cfg(feature = "simd")]
-mod simd {
-    use std::sync::OnceLock;
-
-    use fearless_simd::{Level, Simd, prelude::*, u8x16};
-
-    static LEVEL: OnceLock<Level> = OnceLock::new();
-
-    /// Dispatches a kernel to the architecture baseline.
-    ///
-    /// On x86 these kernels use `u8x16` only, so one SSE2 copy covers every
-    /// level; other targets use `fearless_simd::dispatch!`.
-    macro_rules! dispatch {
-        ($level:expr, $simd:pat => $op:expr) => {{
-            cfg_select! {
-                any(target_arch = "x86", target_arch = "x86_64") => {
-                    let level = $level;
-                    let token = match level.as_sse2() {
-                        Some(token) => token,
-                        None => unreachable!("`Level::new` returns an SSE2 level on x86"),
-                    };
-                    token.vectorize(|| {
-                        let $simd = token;
-                        $op
-                    })
-                },
-                _ => {
-                    fearless_simd::dispatch!($level, $simd => $op)
-                },
-            }
-        }};
-    }
-
-    #[inline(always)]
-    pub(crate) fn first_non_ascii(bytes: &[u8]) -> usize {
-        let level = *LEVEL.get_or_init(Level::new);
-        dispatch!(level, simd => scan(simd, bytes))
-    }
-
-    #[inline(always)]
-    pub(crate) fn first_non_printable_ascii(bytes: &[u8]) -> usize {
-        let level = *LEVEL.get_or_init(Level::new);
-        dispatch!(level, simd => scan_printable(simd, bytes))
-    }
-
-    /// Shared SIMD scan.
-    ///
-    /// 16-byte chunks via `stop_mask(simd, v) -> u64`, then a scalar
-    /// `is_stop` tail. Returns the first stop index, or `bytes.len()`.
-    #[inline(always)]
-    fn scan_first<S: Simd>(
-        simd: S,
-        bytes: &[u8],
-        stop_mask: impl Fn(S, u8x16<S>) -> u64,
-        is_stop: impl Fn(u8) -> bool,
-    ) -> usize {
-        let (chunks, tail) = bytes.as_chunks::<16>();
-        for (i, chunk) in chunks.iter().enumerate() {
-            let v = u8x16::from_slice(simd, chunk.as_slice());
-            let mask = stop_mask(simd, v);
-            if mask != 0 {
-                return i * 16 + mask.trailing_zeros() as usize;
-            }
-        }
-        // Scalar tail (< 16 bytes).
-        let off = bytes.len() - tail.len();
-        tail.iter()
-            .position(|&b| is_stop(b))
-            .map_or(bytes.len(), |p| off + p)
-    }
-
-    /// Non-ASCII ⇔ b >= 0x80 (the high bit is set).
-    #[inline(always)]
-    fn scan<S: Simd>(simd: S, bytes: &[u8]) -> usize {
-        scan_first(
-            simd,
-            bytes,
-            |simd, v| {
-                let high = simd.simd_gt_u8x16(v, simd.splat_u8x16(0x7f));
-                simd.to_bitmask_mask8x16(high)
-            },
-            |b| b >= 0x80,
-        )
-    }
-
-    /// Non-printable ASCII ⇔ b < 0x20 || b >= 0x7f.
-    #[inline(always)]
-    fn scan_printable<S: Simd>(simd: S, bytes: &[u8]) -> usize {
-        scan_first(
-            simd,
-            bytes,
-            |simd, v| {
-                let low = simd.simd_lt_u8x16(v, simd.splat_u8x16(0x20));
-                let high = simd.simd_ge_u8x16(v, simd.splat_u8x16(0x7f));
-                simd.to_bitmask_mask8x16(low | high)
-            },
-            |b| !(0x20..=0x7e).contains(&b),
-        )
-    }
 }

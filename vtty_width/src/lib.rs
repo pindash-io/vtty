@@ -62,10 +62,13 @@
 #[cfg(feature = "baked")]
 #[rustfmt::skip]
 mod baked;
+mod cjk;
 mod emoji;
 #[cfg(feature = "icu")]
 mod icu;
 mod properties;
+#[cfg(feature = "simd")]
+mod simd;
 mod width;
 mod write_order;
 
@@ -77,6 +80,7 @@ pub use parley_emoji::{EmojiDFA, EmojiPresentationStyle, EmojiSegmentationCatego
 #[cfg_attr(docsrs, doc(cfg(feature = "icu")))]
 pub use icu::width_icu;
 
+pub use cjk::{cjk_width, set_cjk_width};
 pub use emoji::{
     Selector, is_keycap_base, is_vs_base, is_vs_target, is_zwj_target, mark_attaches, mark_is_stray,
 };
@@ -94,24 +98,6 @@ pub use width::{
 pub use write_order::{
     EmojiTrace, SplitBoundaries, classify_cell, splice_offset, split_widths, wrap_width,
 };
-
-/// CJK width mode.
-///
-/// East Asian Width "Ambiguous" chars become 2 cells, as `wcwidth` does under
-/// a CJK locale.
-static CJK_WIDTH: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-
-/// Whether Ambiguous chars are 2 cells wide.
-#[inline]
-pub fn set_cjk_width(wide: bool) {
-    CJK_WIDTH.store(wide, core::sync::atomic::Ordering::Relaxed);
-}
-
-/// Whether Ambiguous chars are 2 cells wide.
-#[inline]
-pub fn cjk_width() -> bool {
-    CJK_WIDTH.load(core::sync::atomic::Ordering::Relaxed)
-}
 
 /// Repository docs mirrored onto docs.rs.
 #[allow(
