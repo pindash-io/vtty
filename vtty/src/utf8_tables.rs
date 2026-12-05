@@ -59,15 +59,7 @@ const fn codepoint_sizes(mask: u32) -> [u8; 12] {
 
 /// Number of set bits in the 12-bit mask.
 const fn codepoint_count(mask: u32) -> u8 {
-    let mut n = 0_u8;
-    let mut i = 0_u8;
-    while i < 12 {
-        if (mask >> i) & 1 == 1 {
-            n += 1;
-        }
-        i += 1;
-    }
-    n
+    (mask & 0xfff).count_ones() as u8
 }
 
 /// Classifies a 12-bit mask into `(shuffle index, consumed bytes)`.
