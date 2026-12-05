@@ -12,10 +12,8 @@ use fearless_simd::{Level, Simd, mask8x16, prelude::*, u8x16, u32x4};
 use crate::utf8::decode_utf8_n;
 #[cfg(feature = "simd_transcode")]
 use crate::utf8_tables::{SHUFUTF8, UTF8BIGINDEX};
-use crate::utils::{
-    C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB, is_dcs_boundary, is_esc, is_non_printable,
-    is_osc_boundary,
-};
+use crate::utils::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB};
+use crate::utils::{is_dcs_boundary, is_esc, is_non_printable, is_osc_boundary};
 
 /// One UTF-8 byte's seven payload bits.
 ///
@@ -136,14 +134,25 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
     }
 }
 
-/// Index of the first byte matching `kind`, or `bytes.len()` if none. Scans one
-/// 16-byte chunk per iteration; the final (<16) tail uses the scalar predicate.
+/// Index of the first byte matching `kind`, or `bytes.len()` if none. Scans
+/// 64-byte chunks for the DCS passthrough (Sixel raster is long), 32-byte for
+/// the OSC payload, and 16-byte for the short printable/ESC runs.
 #[inline(always)]
 fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
+    match kind {
+        ScanKind::NonPrintable | ScanKind::Esc => first_matching_16(simd, bytes, kind),
+        ScanKind::OscBoundary => first_matching_32(simd, bytes, kind),
+        ScanKind::DcsBoundary => first_matching_64(simd, bytes, kind),
+    }
+}
+
+/// 16-byte chunks, one vector per iteration. Also the tail for the wider scans.
+#[inline(always)]
+fn first_matching_16<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     let (chunks, remainder) = bytes.as_chunks::<16>();
     let mut offset = 0;
     for chunk in chunks {
-        let m = classify_scan(simd, u8x16::from_slice(simd, chunk), kind);
+        let m = classify_scan(simd, u8x16::load_array_ref(simd, chunk), kind);
         if simd.any_true_mask8x16(m) {
             return offset + first_set(m.into());
         }
@@ -153,6 +162,55 @@ fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
         Some(j) => offset + j,
         None => bytes.len(),
     }
+}
+
+/// 32-byte chunks, two vectors per iteration.
+#[inline(always)]
+fn first_matching_32<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
+    let (chunks, remainder) = bytes.as_chunks::<32>();
+    let mut offset = 0;
+    for chunk in chunks {
+        let subs = chunk.as_chunks::<16>().0;
+        let m0 = classify_scan(simd, u8x16::load_array(simd, subs[0]), kind);
+        let m1 = classify_scan(simd, u8x16::load_array(simd, subs[1]), kind);
+        if simd.any_true_mask8x16(m0 | m1) {
+            if simd.any_true_mask8x16(m0) {
+                return offset + first_set(m0.into());
+            }
+            return offset + 16 + first_set(m1.into());
+        }
+        offset += 32;
+    }
+    offset + first_matching_16(simd, remainder, kind)
+}
+
+/// 64-byte chunks, four vectors per iteration. The DCS passthrough (Sixel
+/// raster) is long enough to pay for the wide scan.
+#[inline(always)]
+fn first_matching_64<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
+    let (chunks, remainder) = bytes.as_chunks::<64>();
+    let mut offset = 0;
+    for chunk in chunks {
+        let subs = chunk.as_chunks::<16>().0;
+        let m0 = classify_scan(simd, u8x16::load_array(simd, subs[0]), kind);
+        let m1 = classify_scan(simd, u8x16::load_array(simd, subs[1]), kind);
+        let m2 = classify_scan(simd, u8x16::load_array(simd, subs[2]), kind);
+        let m3 = classify_scan(simd, u8x16::load_array(simd, subs[3]), kind);
+        if simd.any_true_mask8x16((m0 | m1) | (m2 | m3)) {
+            if simd.any_true_mask8x16(m0) {
+                return offset + first_set(m0.into());
+            }
+            if simd.any_true_mask8x16(m1) {
+                return offset + 16 + first_set(m1.into());
+            }
+            if simd.any_true_mask8x16(m2) {
+                return offset + 32 + first_set(m2.into());
+            }
+            return offset + 48 + first_set(m3.into());
+        }
+        offset += 64;
+    }
+    offset + first_matching_16(simd, remainder, kind)
 }
 
 /// The scalar predicate for one byte.
@@ -167,7 +225,8 @@ const fn matches_kind(b: &u8, kind: ScanKind) -> bool {
 }
 
 /// Index of the first non-zero lane in a 16-lane mask (`0`/`-1`). Scalar
-/// early-return — the bitmask + `trailing_zeros` alternative was slower here.
+/// early-return — `to_bitmask`/`from_le_bytes` + `trailing_zeros` measured
+/// slower here.
 #[inline(always)]
 fn first_set(mask: [i8; 16]) -> usize {
     mask.iter().position(|&m| m != 0).unwrap_or(16)
@@ -183,19 +242,17 @@ fn finish_u32x4_3byte<S: Simd>(simd: S, p: u32x4<S>) -> [u32; 4] {
     ((ascii | middle) | high).into()
 }
 
-/// Decode four consecutive 3-byte code points (12 bytes). The simdutf
-/// `0x924` fast path: one fixed shuffle gathers each 3-byte group into a u32
-/// lane, then mask + shift + or.
+/// Decode four consecutive 3-byte code points from 16 bytes (the last 4 are
+/// ignored). The simdutf `0x924` fast path: one fixed shuffle gathers each
+/// 3-byte group into a u32 lane, then mask + shift + or.
 #[inline(always)]
-fn decode_3byte<S: Simd>(simd: S, bytes: &[u8]) -> [u32; 4] {
-    let v = u8x16::from_slice(simd, bytes);
+fn decode_3byte<S: Simd>(simd: S, bytes: &[u8; 16]) -> [u32; 4] {
+    let v = u8x16::load_array_ref(simd, bytes);
     // Gather [2,1,0] [5,4,3] [8,7,6] [11,10,9] into four little-endian u32
-    // lanes (0xff pads the high byte of each lane).
-    let sh = u8x16::from_slice(
-        simd,
-        &[2, 1, 0, 0xff, 5, 4, 3, 0xff, 8, 7, 6, 0xff, 11, 10, 9, 0xff],
-    );
-    let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
+    // lanes. Index 0 pads the high byte of each lane; `finish_u32x4_3byte`
+    // ignores that byte, so every index is in range and `swizzle_dyn` suffices.
+    let sh = u8x16::load_array(simd, [2, 1, 0, 0, 5, 4, 3, 0, 8, 7, 6, 0, 11, 10, 9, 0]);
+    let perm = simd.swizzle_dyn_u8x16(v, sh);
     finish_u32x4_3byte(simd, perm.bitcast())
 }
 
@@ -203,7 +260,7 @@ fn decode_3byte<S: Simd>(simd: S, bytes: &[u8]) -> [u32; 4] {
 /// the runtime-dispatched SIMD level (used by the scalar mixed loop).
 #[cfg(not(feature = "simd_transcode"))]
 #[inline(always)]
-pub(crate) fn decode_3byte_dispatch(bytes: &[u8]) -> [u32; 4] {
+pub(crate) fn decode_3byte_dispatch(bytes: &[u8; 16]) -> [u32; 4] {
     let level = Level::new();
     dispatch!(level, simd => decode_3byte(simd, bytes))
 }
@@ -216,11 +273,11 @@ pub(crate) fn decode_3byte_dispatch(bytes: &[u8]) -> [u32; 4] {
 #[inline(always)]
 fn decode_utf8_12<S: Simd>(
     simd: S,
-    bytes: &[u8],
+    bytes: &[u8; 16],
     end_mask: u64,
     out: &mut [u32],
 ) -> (usize, usize) {
-    let v = u8x16::from_slice(simd, bytes);
+    let v = u8x16::load_array_ref(simd, bytes);
     let m12 = (end_mask & 0xfff) as usize;
 
     // 4 × 3-byte fast path.
@@ -234,9 +291,9 @@ fn decode_utf8_12<S: Simd>(
     let consumed = UTF8BIGINDEX[m12][1] as usize;
     if idx < 64 {
         // Six code points (1/2-byte mix): u16x8 → widen.
-        let sh = u8x16::from_slice(simd, &SHUFUTF8[idx]);
+        let sh = u8x16::load_array(simd, SHUFUTF8[idx]);
         let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
-        let p: u16x8<S> = perm.bitcast();
+        let p = perm.bitcast::<u16x8<S>>();
         let ascii = p & simd.splat_u16x8(PAYLOAD_MASK as u16);
         let high = simd.shr_u16x8(p & simd.splat_u16x8(0x1f00), 2);
         let composed = ascii | high;
@@ -248,16 +305,16 @@ fn decode_utf8_12<S: Simd>(
         (6, consumed)
     } else if idx < 145 {
         // Four code points (2/3-byte mix).
-        let sh = u8x16::from_slice(simd, &SHUFUTF8[idx]);
+        let sh = u8x16::load_array(simd, SHUFUTF8[idx]);
         let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
         let arr = finish_u32x4_3byte(simd, perm.bitcast());
         out[..4].copy_from_slice(&arr);
         (4, consumed)
     } else if idx < 209 {
         // Three code points (4-byte involved).
-        let sh = u8x16::from_slice(simd, &SHUFUTF8[idx]);
+        let sh = u8x16::load_array(simd, SHUFUTF8[idx]);
         let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
-        let p: u32x4<S> = perm.bitcast();
+        let p = perm.bitcast::<u32x4<S>>();
         let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
         let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
         let correct = simd.shr_u32x4(p & simd.splat_u32x4(0x400000), 1);
@@ -284,18 +341,20 @@ fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usiz
     let mut written = 0;
     let mut pos = 0;
     if n >= 76 {
-        // 64-bit continuation mask from four 16-byte loads.
+        // 64-bit continuation mask from the first 64 bytes.
         let mut cont = 0_u64;
-        for k in 0..4 {
-            let v = u8x16::from_slice(simd, &bytes[k * 16..k * 16 + 16]);
+        for (k, chunk) in bytes[..64].as_chunks::<16>().0.iter().enumerate() {
+            let v = u8x16::load_array_ref(simd, chunk);
             let m = simd.simd_eq_u8x16(v & simd.splat_u8x16(0xc0), simd.splat_u8x16(0x80));
             cont |= simd.to_bitmask_mask8x16(m) << (k * 16);
         }
         let mut end_mask = !(cont >> 1);
         // Process up to 52 bytes; the last 12 overlap into the next block.
         while pos < 52 {
-            let (count, consumed) =
-                decode_utf8_12(simd, &bytes[pos..pos + 16], end_mask, &mut out[written..]);
+            let Some(chunk) = bytes[pos..].first_chunk::<16>() else {
+                break;
+            };
+            let (count, consumed) = decode_utf8_12(simd, chunk, end_mask, &mut out[written..]);
             written += count;
             pos += consumed;
             end_mask >>= consumed;
@@ -348,7 +407,7 @@ fn any_control_impl<S: Simd>(simd: S, cps: &[u32]) -> bool {
     // branching once is slower: printable text scans every chunk either way,
     // and the accumulator adds a loop-carried dependency (2.2% on `utf8_mixed`).
     for chunk in chunks {
-        let v = u32x4::from_slice(simd, chunk);
+        let v = u32x4::load_array_ref(simd, chunk);
         let c0 = simd.simd_lt_u32x4(v, simd.splat_u32x4(space));
         let c1 = simd.simd_ge_u32x4(v, simd.splat_u32x4(del))
             & simd.simd_le_u32x4(v, simd.splat_u32x4(c1_end));

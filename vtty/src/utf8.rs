@@ -245,13 +245,13 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
                     let b0 = s[i];
                     if matches!(b0, 0xe0..=0xef) {
                         // 3-byte lead, never C1; four in a row take simdutf's `0x924` path.
-                        if i + 16 <= s.len()
-                            && matches!(s[i + 3], 0xe0..=0xef)
-                            && matches!(s[i + 6], 0xe0..=0xef)
-                            && matches!(s[i + 9], 0xe0..=0xef)
+                        if let Some(chunk) = s[i..].first_chunk::<16>()
+                            && matches!(chunk[3], 0xe0..=0xef)
+                            && matches!(chunk[6], 0xe0..=0xef)
+                            && matches!(chunk[9], 0xe0..=0xef)
                             && n + 4 <= BATCH
                         {
-                            let cps = crate::simd::decode_3byte_dispatch(&s[i..i + 16]);
+                            let cps = crate::simd::decode_3byte_dispatch(chunk);
                             buf[n..n + 4].copy_from_slice(&cps);
                             n += 4;
                             // The 4-wide fill bypasses `push_cp`'s flush-at-32 guard, so flush here.
