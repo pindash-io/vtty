@@ -420,3 +420,21 @@ fn stray_zwj_after_non_emoji_does_not_swallow_next() {
     // A stray ZWJ after a plain ASCII letter behaves the same.
     assert_eq!(cell_widths("a\u{200D}👍"), vec![1, 0, 2]);
 }
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn tibetan_vowel_signs_attach_but_tsek_is_punctuation() {
+    // Tibetan vowel signs and the subjoined consonant are 0-width marks; the
+    // tsek (U+0F0B) and shad (U+0F0D) are width-1 punctuation.
+    assert_eq!(cell_width('\u{0F7A}'), Some(0)); // ེ
+    assert_eq!(cell_width('\u{0F72}'), Some(0)); // ི
+    assert_eq!(cell_width('\u{0F7C}'), Some(0)); // ོ
+    assert_eq!(cell_width('\u{0F92}'), Some(0)); // ྒ
+    assert_eq!(cell_width('\u{0F0B}'), Some(1)); // ་
+    assert_eq!(cell_width('\u{0F0D}'), Some(1)); // །
+    // 26 chars → 21 cells: the five marks contribute no cells.
+    assert_eq!(
+        cell_widths("ཤེལ་སྒོ་ཟ་ནས་ང་ན་གི་མ་རེད།").iter().sum::<usize>(),
+        21
+    );
+}
