@@ -37,17 +37,21 @@ enum ScanKind {
 
 /// Dispatches a kernel to the architecture baseline.
 ///
-/// On x86 these kernels use `u8x16`/`u32x4`/`u16x8` only, so one SSE2 copy
-/// covers every level; `fearless_simd::dispatch!` would compile redundant
-/// AVX2/AVX-512 copies. Other targets fall back to the library's dispatch.
+/// On x86 with the SSE2 baseline (x86-64, i686) these kernels use only
+/// `u8x16`/`u32x4`/`u16x8`, so one SSE2 copy covers every level;
+/// `fearless_simd::dispatch!` would compile redundant AVX2/AVX-512 copies.
+/// Targets without SSE2 (and non-x86) fall back to the library's dispatch.
 macro_rules! dispatch {
     ($level:expr, $simd:pat => $op:expr) => {{
         cfg_select! {
-            any(target_arch = "x86", target_arch = "x86_64") => {
+            all(
+                any(target_arch = "x86", target_arch = "x86_64"),
+                target_feature = "sse2"
+            ) => {
                 let level = $level;
                 let token = match level.as_sse2() {
                     Some(token) => token,
-                    None => unreachable!("`Level::baseline` returns an SSE2 level on x86"),
+                    None => unreachable!("SSE2 is the target baseline"),
                 };
                 token.vectorize(|| {
                     let $simd = token;
