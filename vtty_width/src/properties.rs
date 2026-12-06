@@ -265,10 +265,9 @@ pub fn is_zero_width(c: char) -> bool {
 /// other shaping features (VS/ZWJ/algorithmic Hangul), not `ccmp`.
 #[inline]
 pub fn composes_precomposed(base: char, mark: char) -> bool {
-    matches!(mark, '\u{0300}'..='\u{036F}')
-        && icu_normalizer::properties::CanonicalComposition::new()
-            .compose(base, mark)
-            .is_some()
+    const COMPOSITION: icu_normalizer::properties::CanonicalCompositionBorrowed<'static> =
+        icu_normalizer::properties::CanonicalComposition::new();
+    matches!(mark, '\u{0300}'..='\u{036F}') && COMPOSITION.compose(base, mark).is_some()
 }
 
 /// The width a VS15/VS16 selector forces onto an emoji base.
