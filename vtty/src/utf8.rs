@@ -418,65 +418,8 @@ pub(crate) fn decode_utf8<P: Perform>(p: &mut P, bytes: &[u8], valid: usize, pos
 }
 
 #[cfg(test)]
-mod tests {
-    use alloc::vec;
-    use alloc::vec::Vec;
-
+mod utf8_tests {
     use super::*;
-
-    #[cfg(feature = "simd_transcode")]
-    #[test]
-    fn decode_utf8_batches_short_mixed_window() {
-        struct Sink {
-            cps: Vec<u32>,
-            calls: usize,
-            bytes: Vec<u8>,
-            execs: Vec<u8>,
-        }
-        impl Perform for Sink {
-            fn print_codepoints(&mut self, cps: &[u32]) {
-                self.cps.extend_from_slice(cps);
-                self.calls += 1;
-            }
-            fn print_bytes(&mut self, s: &[u8]) {
-                self.bytes.extend_from_slice(s);
-            }
-            fn execute(&mut self, b: u8) {
-                self.execs.push(b);
-            }
-        }
-
-        // A short mixed window decodes into one print_codepoints run
-        // (ASCII + CJK + emoji together), not per-boundary callbacks.
-        let input = "日本語 🚀 ".as_bytes();
-        let mut sink = Sink {
-            cps: vec![],
-            calls: 0,
-            bytes: vec![],
-            execs: vec![],
-        };
-        let consumed = decode_utf8(&mut sink, input, input.len(), 0);
-        assert_eq!(consumed, input.len());
-        assert_eq!(sink.calls, 1, "one batched print_codepoints");
-        let expected: Vec<u32> = "日本語 🚀 ".chars().map(|c| c as u32).collect();
-        assert_eq!(sink.cps, expected);
-        assert!(sink.execs.is_empty());
-        assert!(sink.bytes.is_empty());
-
-        // An ESC inside the probe window bounds the decode, leaving the ESC for the
-        // state machine.
-        let mut input = "日本語 🚀 ".as_bytes().to_vec();
-        input.extend_from_slice(b"\x1b[31m");
-        let mut sink = Sink {
-            cps: vec![],
-            calls: 0,
-            bytes: vec![],
-            execs: vec![],
-        };
-        let consumed = decode_utf8(&mut sink, &input, input.len(), 0);
-        assert_eq!(consumed, "日本語 🚀 ".len());
-        assert_eq!(sink.cps, expected);
-    }
 
     #[test]
     fn utf8_lead_lengths_and_bits() {
@@ -554,5 +497,260 @@ mod tests {
         // Out-of-range second bytes are invalid, not partial.
         assert_eq!(trailing_partial(b"\xf4\x90\x80"), None);
         assert_eq!(trailing_partial(b"\xe0\x80"), None);
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "simd_transcode")]
+mod decode_utf8_tests {
+    use alloc::vec;
+    use alloc::vec::Vec;
+
+    use super::*;
+
+    #[test]
+    fn decode_utf8_batches_short_mixed_window() {
+        struct Sink {
+            cps: Vec<u32>,
+            calls: usize,
+            bytes: Vec<u8>,
+            execs: Vec<u8>,
+        }
+        impl Perform for Sink {
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+                self.calls += 1;
+            }
+            fn print_bytes(&mut self, s: &[u8]) {
+                self.bytes.extend_from_slice(s);
+            }
+            fn execute(&mut self, b: u8) {
+                self.execs.push(b);
+            }
+        }
+
+        // A short mixed window decodes into one print_codepoints run
+        // (ASCII + CJK + emoji together), not per-boundary callbacks.
+        let input = "日本語 🚀 ".as_bytes();
+        let mut sink = Sink {
+            cps: vec![],
+            calls: 0,
+            bytes: vec![],
+            execs: vec![],
+        };
+        let consumed = decode_utf8(&mut sink, input, input.len(), 0);
+        assert_eq!(consumed, input.len());
+        assert_eq!(sink.calls, 1, "one batched print_codepoints");
+        let expected: Vec<u32> = "日本語 🚀 ".chars().map(|c| c as u32).collect();
+        assert_eq!(sink.cps, expected);
+        assert!(sink.execs.is_empty());
+        assert!(sink.bytes.is_empty());
+
+        // An ESC inside the probe window bounds the decode, leaving the ESC for the
+        // state machine.
+        let mut input = "日本語 🚀 ".as_bytes().to_vec();
+        input.extend_from_slice(b"\x1b[31m");
+        let mut sink = Sink {
+            cps: vec![],
+            calls: 0,
+            bytes: vec![],
+            execs: vec![],
+        };
+        let consumed = decode_utf8(&mut sink, &input, input.len(), 0);
+        assert_eq!(consumed, "日本語 🚀 ".len());
+        assert_eq!(sink.cps, expected);
+    }
+
+    #[test]
+    fn decode_utf8_split_box_run_never_emits_fffd() {
+        struct Sink {
+            cps: Vec<u32>,
+        }
+        impl Perform for Sink {
+            fn print(&mut self, c: char) {
+                self.cps.push(u32::from(c));
+            }
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+            }
+            fn print_bytes(&mut self, _s: &[u8]) {}
+            fn execute(&mut self, _b: u8) {}
+        }
+        // The Pi separator is a long ─ run split across two chunks at an
+        // arbitrary byte. Feed every split of a mixed run (ESC + ─ + •).
+        let mut full = Vec::new();
+        full.extend_from_slice(b"\x1b[0m");
+        for _ in 0..80 {
+            full.extend_from_slice("\u{2500}".as_bytes());
+        }
+        full.extend_from_slice("\u{2022}".as_bytes());
+        let expected_len = 80 + 1;
+        for split in 0..=full.len() {
+            let mut sink = Sink { cps: Vec::new() };
+            let mut parser = crate::Parser::new();
+            parser.advance(&mut sink, &full[..split]);
+            parser.advance(&mut sink, &full[split..]);
+            assert_eq!(
+                sink.cps.len(),
+                expected_len,
+                "split {split}: got {} cps",
+                sink.cps.len()
+            );
+        }
+    }
+
+    #[test]
+    fn decode_utf8_box_drawing_verticals() {
+        struct Sink {
+            cps: Vec<u32>,
+        }
+        impl Perform for Sink {
+            fn print(&mut self, c: char) {
+                self.cps.push(u32::from(c));
+            }
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+            }
+            fn print_bytes(&mut self, _s: &[u8]) {}
+            fn execute(&mut self, _b: u8) {}
+        }
+        // The Pi UI's vertical borders: U+2502 and U+2503 (and the rest of the
+        // box-drawing block) in a long mixed run.
+        let unit = "\u{2502}\u{2503}\u{2500}\u{2580}\u{2588} ";
+        let mut input = Vec::new();
+        for _ in 0..20 {
+            input.extend_from_slice(unit.as_bytes());
+        }
+        let expected: Vec<u32> = input
+            .chunks_exact(unit.len())
+            .flat_map(|_| unit.chars().map(|c| c as u32))
+            .collect();
+        let mut sink = Sink { cps: Vec::new() };
+        let consumed = decode_utf8(&mut sink, &input, input.len(), 0);
+        assert_eq!(consumed, input.len());
+        assert_eq!(sink.cps, expected,);
+    }
+
+    #[test]
+    fn decode_utf8_emoji_at_every_offset() {
+        struct Sink {
+            cps: Vec<u32>,
+        }
+        impl Perform for Sink {
+            fn print(&mut self, c: char) {
+                self.cps.push(u32::from(c));
+            }
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+            }
+            fn print_bytes(&mut self, _s: &[u8]) {}
+            fn execute(&mut self, _b: u8) {}
+        }
+        // A 4-byte emoji at every offset in a long ASCII run exercises the
+        // case1234 table path across every 12-byte chunk boundary.
+        for off in 0..80 {
+            let mut input = Vec::new();
+            input.extend(std::iter::repeat_n(b'a', off));
+            input.extend_from_slice("\u{1F680}".as_bytes());
+            input.extend(std::iter::repeat_n(b'b', 80 - off));
+            let expected: Vec<u32> = input.iter().map(|_| 0_u32).collect();
+            let _ = expected;
+            let mut sink = Sink { cps: Vec::new() };
+            let consumed = decode_utf8(&mut sink, &input, input.len(), 0);
+            assert_eq!(consumed, input.len(), "consumed at offset {off}");
+            let rocket = sink.cps.iter().position(|&c| c == 0x1F680);
+            assert_eq!(rocket, Some(off), "rocket position at offset {off}");
+        }
+    }
+
+    #[test]
+    fn decode_utf8_long_mixed_cjk_emoji() {
+        struct Sink {
+            cps: Vec<u32>,
+        }
+        impl Perform for Sink {
+            fn print(&mut self, c: char) {
+                self.cps.push(u32::from(c));
+            }
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+            }
+            fn print_bytes(&mut self, _s: &[u8]) {}
+            fn execute(&mut self, _b: u8) {}
+        }
+        // Long enough to force the SIMD 64-byte block transcode (>= 76 bytes),
+        // with a 4-byte emoji that exercises the case1234 table path.
+        let unit = "\u{65e5}\u{672c}\u{8a9e} \u{1F680} ";
+        let mut input = Vec::new();
+        for _ in 0..8 {
+            input.extend_from_slice(unit.as_bytes());
+        }
+        let expected: Vec<u32> = input
+            .chunks_exact(unit.len())
+            .flat_map(|_| unit.chars().map(|c| c as u32))
+            .collect();
+        let mut sink = Sink { cps: Vec::new() };
+        let consumed = decode_utf8(&mut sink, &input, input.len(), 0);
+        assert_eq!(consumed, input.len());
+        assert_eq!(
+            sink.cps, expected,
+            "long mixed CJK + emoji decodes to the right codepoints"
+        );
+    }
+
+    #[test]
+    fn decode_utf8_mixed_cjk_emoji() {
+        struct Sink {
+            cps: Vec<u32>,
+        }
+        impl Perform for Sink {
+            fn print(&mut self, c: char) {
+                self.cps.push(u32::from(c));
+            }
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+            }
+            fn print_bytes(&mut self, _s: &[u8]) {}
+            fn execute(&mut self, _b: u8) {}
+        }
+        let input = "\u{65e5}\u{672c}\u{8a9e} \u{1F680} ".as_bytes();
+        let expected: Vec<u32> = "\u{65e5}\u{672c}\u{8a9e} \u{1F680} "
+            .chars()
+            .map(|c| c as u32)
+            .collect();
+        let mut sink = Sink { cps: Vec::new() };
+        let consumed = decode_utf8(&mut sink, input, input.len(), 0);
+        assert_eq!(consumed, input.len());
+        assert_eq!(
+            sink.cps, expected,
+            "mixed CJK + emoji decodes to the right codepoints"
+        );
+    }
+
+    #[test]
+    fn decode_utf8_long_box_drawing_run() {
+        struct Sink {
+            cps: Vec<u32>,
+        }
+        impl Perform for Sink {
+            fn print(&mut self, c: char) {
+                self.cps.push(u32::from(c));
+            }
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+            }
+            fn print_bytes(&mut self, _s: &[u8]) {}
+            fn execute(&mut self, _b: u8) {}
+        }
+        // A long run of U+2500 (─, 3 bytes each) — the Pi separator line.
+        let mut input = Vec::new();
+        for _ in 0..200 {
+            input.extend_from_slice("\u{2500}".as_bytes());
+        }
+        let mut sink = Sink { cps: Vec::new() };
+        let consumed = decode_utf8(&mut sink, &input, input.len(), 0);
+        assert_eq!(consumed, input.len());
+        assert_eq!(sink.cps.len(), 200, "all 200 box-drawing chars decoded");
+        assert!(sink.cps.iter().all(|&c| c == 0x2500), "no U+FFFD");
     }
 }
