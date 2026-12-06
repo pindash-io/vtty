@@ -400,30 +400,30 @@ fn plain_ascii_run(bytes: &[u8]) -> usize {
 /// valid `&str`, so the manual decode needs no validation.
 #[inline]
 fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
-    let b0 = *bytes.get(pos)?;
-    let (len, cp) = if b0 < 0x80 {
-        (1, b0 as u32)
-    } else if b0 < 0xe0 {
-        let b1 = *bytes.get(pos + 1)?;
-        (2, ((b0 as u32 & 0x1f) << 6) | (b1 as u32 & 0x3f))
-    } else if b0 < 0xf0 {
-        let b1 = *bytes.get(pos + 1)?;
-        let b2 = *bytes.get(pos + 2)?;
-        (
-            3,
-            ((b0 as u32 & 0x0f) << 12) | ((b1 as u32 & 0x3f) << 6) | (b2 as u32 & 0x3f),
-        )
-    } else {
-        let b1 = *bytes.get(pos + 1)?;
-        let b2 = *bytes.get(pos + 2)?;
-        let b3 = *bytes.get(pos + 3)?;
-        (
-            4,
-            ((b0 as u32 & 0x07) << 18)
-                | ((b1 as u32 & 0x3f) << 12)
-                | ((b2 as u32 & 0x3f) << 6)
-                | (b3 as u32 & 0x3f),
-        )
+    let (&b0, tail) = bytes.get(pos..)?.split_first()?;
+    let (len, cp) = match b0 {
+        ..0x80 => (1, b0 as u32),
+        0x80..0xe0 => {
+            let &b1 = tail.first()?;
+            (2, ((b0 as u32 & 0x1f) << 6) | (b1 as u32 & 0x3f))
+        }
+        0xe0..0xf0 => {
+            let &[b1, b2] = tail.first_chunk::<2>()?;
+            (
+                3,
+                ((b0 as u32 & 0x0f) << 12) | ((b1 as u32 & 0x3f) << 6) | (b2 as u32 & 0x3f),
+            )
+        }
+        _ => {
+            let &[b1, b2, b3] = tail.first_chunk::<3>()?;
+            (
+                4,
+                ((b0 as u32 & 0x07) << 18)
+                    | ((b1 as u32 & 0x3f) << 12)
+                    | ((b2 as u32 & 0x3f) << 6)
+                    | (b3 as u32 & 0x3f),
+            )
+        }
     };
     Some((char::from_u32(cp)?, len))
 }
