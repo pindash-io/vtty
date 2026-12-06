@@ -13,7 +13,7 @@
 //! Run:
 //!
 //! ```bash
-//! curl -sL <https://www.unicode.org/Public/17.0.0/emoji/emoji-sequences.txt> \
+//! curl -sL <https://www.unicode.org/Public/18.0.0/emoji/emoji-sequences.txt> \
 //!   -o assets/emoji/emoji-sequences.txt
 //! cargo run --release -p vtty_width --example sequences_conformance
 //! ```
