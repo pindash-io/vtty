@@ -8,7 +8,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 static CJK_WIDTH: AtomicBool = AtomicBool::new(false);
 
-/// Whether Ambiguous chars are 2 cells wide.
+/// Sets whether Ambiguous chars are 2 cells wide.
 #[inline]
 pub fn set_cjk_width(wide: bool) {
     CJK_WIDTH.store(wide, Ordering::Relaxed);
