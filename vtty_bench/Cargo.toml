@@ -11,8 +11,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-# `simd_transcode` enables the SIMD UTF-8 transcoder so both `Parser::new`
-# and `Parser::with_simd` are available.
+# `simd_transcode` enables the SIMD UTF-8 transcoder.
 vtty = { workspace = true, features = ["simd", "simd_transcode"] }
 
 [dev-dependencies]

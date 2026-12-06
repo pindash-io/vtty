@@ -5,6 +5,8 @@
 
 use crate::*;
 
+use vtty_simd::{first_non_ascii, first_non_printable_ascii};
+
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cell_col_byte_widths_steps_over_a_broken_family() {

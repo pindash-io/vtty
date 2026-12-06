@@ -15,7 +15,7 @@ fuzz_target!(|data: &[u8]| {
     let r = run_vte(data);
     if l != r {
         panic!(
-            "divergence:\n  input: {:?}\n  vtty-simd: {:?}\n  vte:      {:?}",
+            "divergence:\n  input: {:?}\n  vtty: {:?}\n  vte:      {:?}",
             data, l, r
         );
     }

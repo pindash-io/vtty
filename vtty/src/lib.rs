@@ -36,8 +36,8 @@
 //! parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 //! ```
 //!
-//! With `simd` (default), `Parser::with_simd` opts into SIMD scanning and
-//! UTF-8 validation.
+//! With `simd` (default), the parser uses SIMD scanning and UTF-8
+//! validation.
 //!
 //! Fused callbacks — [`print_line`](Perform::print_line),
 //! [`print_crlf_line`](Perform::print_crlf_line), and
@@ -103,14 +103,12 @@ extern crate std;
 
 mod limits;
 mod parser;
-mod scan;
 #[cfg(feature = "simd")]
 mod simd;
 mod table;
 mod utf8;
 #[cfg(feature = "simd_transcode")]
 mod utf8_tables;
-mod utils;
 
 pub use vtty_core::*;
 #[cfg(feature = "status")]

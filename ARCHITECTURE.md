@@ -18,7 +18,7 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 
 - **Zero-allocation hot path**: `Parser::advance` dispatches to a `Perform` sink; the owned `Event` API (`parse_events`) is tests/tooling only.
 - **Panic-free**: `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic`.
-- **`no_std` by default**: `simd` (default) enables SIMD; `simd_transcode` adds the UTF-8→UTF-32 path, selected per parser (`Parser::with_simd()`).
+- **`no_std` by default**: `simd` (default) enables SIMD; `simd_transcode` adds the UTF-8→UTF-32 path.
 - **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional, so a build has one shape; the SIMD paths are the only per-parser choice.
 - **Byte-accurate UTF-8**: partial code points are carried across calls.
 
@@ -105,5 +105,5 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 - Unit tests per module; `tests/vt_differential.rs` (vs `vte`) and `tests/vt_differential_rio.rs` (vs `rio-vt`).
 - The exhaustive DEC VT500 state-machine differential (`table.rs` and the C1 "anywhere" tests in `parser.rs`); see `CONFORMANCE.md` for the DEC-vs-vtty coverage matrix.
 - `fuzz/`: libFuzzer: `differential`, `differential-simd`, `differential-rio`, `robustness`, `random` (see `fuzz/README.md`).
-- `vtty_bench`: throughput (counting sinks), `vtty` vs `vtty-simd`.
+- `vtty_bench`: throughput (counting sinks), `vtty`.
 - `rustfmt.toml`, `.taplo.toml`, `.typos.toml`: formatting and spell-check.

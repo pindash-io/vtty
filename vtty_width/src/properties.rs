@@ -249,36 +249,6 @@ pub(crate) const fn category_from(p: Properties, c: char) -> EmojiSegmentationCa
     )
 }
 
-/// Index of the first non-ASCII byte, or `bytes.len()`.
-///
-/// A 16-byte vector scan with `simd`, a scalar fallback otherwise.
-#[inline(always)]
-pub fn first_non_ascii(bytes: &[u8]) -> usize {
-    cfg_select! {
-        feature = "simd" => crate::simd::first_non_ascii(bytes),
-        _ => bytes.iter().position(|&b| b >= 0x80).unwrap_or(bytes.len()),
-    }
-}
-
-/// Index of the first byte that is not printable ASCII (`0x20..=0x7e`), or
-/// `bytes.len()` when the whole slice is printable ASCII.
-#[inline(always)]
-pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
-    cfg_select! {
-        feature = "simd" => crate::simd::first_non_printable_ascii(bytes),
-        _ => bytes
-            .iter()
-            .position(|&b| !matches!(b, 0x20..=0x7e))
-            .unwrap_or(bytes.len()),
-    }
-}
-
-/// Whether every byte is printable ASCII (`0x20..=0x7e`).
-#[inline]
-pub fn is_printable_ascii(bytes: &[u8]) -> bool {
-    first_non_printable_ascii(bytes) == bytes.len()
-}
-
 /// Whether a char takes no cell.
 ///
 /// A combining mark, selector, ZWJ, skin tone, tag char or control.

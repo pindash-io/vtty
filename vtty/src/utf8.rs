@@ -218,7 +218,7 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
             // Printable ASCII run (0x20..=0x7e), SIMD-scanned, with the same
             // print+LF fusion as `advance_ground`.
             0x20..=0x7e => {
-                let n = crate::simd::first_non_printable(&s[i..]);
+                let n = vtty_simd::first_non_printable_ascii(&s[i..]);
                 let end = i + n;
                 if end + 1 < s.len() && s[end] == b'\n' {
                     p.print_line(&s[i..end]);
@@ -344,20 +344,14 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 /// byte (`0x80..=0x9f`) dispatches through [`Perform::execute`], as in vte
 /// and rio-vt.
 #[inline(always)]
-pub(crate) fn decode_utf8<P: Perform>(
-    p: &mut P,
-    bytes: &[u8],
-    valid: usize,
-    pos: usize,
-    simd: bool,
-) -> usize {
+pub(crate) fn decode_utf8<P: Perform>(p: &mut P, bytes: &[u8], valid: usize, pos: usize) -> usize {
     #[cfg(feature = "simd")]
-    if simd {
+    {
         // Probe for a nearby ESC before paying for SIMD setup; the probe also
         // bounds `from_utf8` to `PROBE` bytes.
         const PROBE: usize = 32;
         let remaining = valid - pos;
-        let esc = crate::scan::first_esc_bounded(&bytes[pos..valid], PROBE);
+        let esc = vtty_simd::first_esc_bounded(&bytes[pos..valid], PROBE);
         let short = esc < remaining.min(PROBE) || remaining < PROBE;
         // The window ends at the next ESC (it must reach the escape state, not
         // `execute`) or at the input end; long windows cap at 4096.
@@ -365,7 +359,7 @@ pub(crate) fn decode_utf8<P: Perform>(
             if esc < remaining { pos + esc } else { valid }
         } else {
             let mut end = (pos + crate::limits::SIMD_UTF8_CHUNK).min(valid);
-            let rel = crate::simd::first_esc(&bytes[pos..end]);
+            let rel = vtty_simd::first_esc(&bytes[pos..end]);
             if rel < end - pos {
                 end = pos + rel;
             }
@@ -396,8 +390,6 @@ pub(crate) fn decode_utf8<P: Perform>(
         }
         // Fall through to the scalar path (invalid input).
     }
-    #[cfg(not(feature = "simd"))]
-    let _ = simd;
     // Scalar: batch consecutive non-ASCII code points into one
     // `print_codepoints`; stop below `0xa0` for the caller's dispatch.
     const BATCH: usize = 32;
@@ -463,7 +455,7 @@ mod tests {
             bytes: vec![],
             execs: vec![],
         };
-        let consumed = decode_utf8(&mut sink, input, input.len(), 0, true);
+        let consumed = decode_utf8(&mut sink, input, input.len(), 0);
         assert_eq!(consumed, input.len());
         assert_eq!(sink.calls, 1, "one batched print_codepoints");
         let expected: Vec<u32> = "日本語 🚀 ".chars().map(|c| c as u32).collect();
@@ -481,7 +473,7 @@ mod tests {
             bytes: vec![],
             execs: vec![],
         };
-        let consumed = decode_utf8(&mut sink, &input, input.len(), 0, true);
+        let consumed = decode_utf8(&mut sink, &input, input.len(), 0);
         assert_eq!(consumed, "日本語 🚀 ".len());
         assert_eq!(sink.cps, expected);
     }

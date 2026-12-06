@@ -28,7 +28,7 @@ from collections import defaultdict
 # implementations are appended after these, sorted alphabetically.
 IMPL_ORDER = [
     "vtty",
-    "vtty-simd",
+    "vtty",
     "vte",
     "vtparse",
     "rio-vt",

@@ -67,28 +67,6 @@ fn print_ascii_and_utf8() {
     assert_eq!(c.executed, vec![b'\n']);
 }
 
-#[cfg(feature = "simd")]
-#[test]
-fn simd_and_scalar_paths_agree() {
-    // `Parser::new()` (scalar) and `Parser::with_simd()` must produce the
-    // same event stream.
-    let bytes = b"\x1b[31mred \xce\xbb \xf0\x9f\x9a\x80 \x1b[0mplain\n";
-
-    let mut scalar = Parser::new();
-    let mut a = Collecting::default();
-    scalar.advance(&mut a, bytes);
-
-    let mut simd = Parser::with_simd();
-    let mut b = Collecting::default();
-    simd.advance(&mut b, bytes);
-
-    assert_eq!(a.printed, b.printed);
-    assert_eq!(a.executed, b.executed);
-    assert_eq!(a.csi, b.csi);
-    assert_eq!(a.osc, b.osc);
-    assert_eq!(a.esc, b.esc);
-}
-
 /// Records `print_codepoints` batches apart from lone `print` calls, so the
 /// bulk non-ASCII path can be asserted.
 #[cfg(feature = "simd")]
@@ -118,7 +96,7 @@ fn print_codepoints_batches_utf8_runs() {
     // probe window).
     let text = "中中中中中中中中中中中";
 
-    let mut p = Parser::with_simd();
+    let mut p = Parser::new();
     let mut sink = CodepointBatches::default();
     p.advance(&mut sink, text.as_bytes());
 

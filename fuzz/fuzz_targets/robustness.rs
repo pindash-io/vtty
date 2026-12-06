@@ -49,10 +49,10 @@ impl vtparse::VTActor for VtparseNoop {
 }
 
 fuzz_target!(|data: &[u8]| {
-    // vtty (scalar and SIMD).
+    // vtty.
     let mut p = vtty::Parser::new();
     p.advance(&mut vtty::Recording::default(), data);
-    let mut p = vtty::Parser::with_simd();
+    let mut p = vtty::Parser::new();
     p.advance(&mut vtty::Recording::default(), data);
 
     // vte.

@@ -7,9 +7,8 @@
 //!
 //! Every parser feeds the same byte corpora into a counting sink, so this
 //! measures parser + dispatch cost, not grid mutation. vt100 expose no
-//! standalone parser, so their full screen emulators run as-is. Both vtty
-//! paths are measured in one run: SIMD is compiled in (`simd`) and each
-//! parser picks scalar or `Parser::with_simd` at runtime.
+//! standalone parser, so their full screen emulators run as-is. With the
+//! `simd` feature (default), vtty's scans and UTF-8 validation use SIMD.
 //!
 //! `vt_input` and `vt_screen` use a 2 MiB working set (cache-resident, single
 //! core). `vt_bandwidth` re-runs a subset with `VTTY_BENCH_BYTES` (default
@@ -455,18 +454,6 @@ fn bench_vt_input(c: &mut Criterion) {
 
         bench_parser!(
             group,
-            "vtty-simd",
-            case,
-            bytes,
-            (vtty::Parser::with_simd(), VttySink::default()),
-            |(mut parser, mut sink)| {
-                parser.advance(&mut sink, bytes);
-                sink
-            }
-        );
-
-        bench_parser!(
-            group,
             "vte",
             case,
             bytes,
@@ -539,26 +526,21 @@ fn bench_vt_screen(c: &mut Criterion) {
     for (case, bytes) in &cases {
         group.throughput(Throughput::Bytes(bytes.len() as u64));
 
-        for (name, make_parser) in [
-            ("vtty", vtty::Parser::new as fn() -> vtty::Parser),
-            ("vtty-simd", vtty::Parser::with_simd),
-        ] {
-            group.bench_function(BenchmarkId::new(name, *case), |b| {
-                b.iter_batched(
-                    || {
-                        (
-                            make_parser(),
-                            vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),
-                        )
-                    },
-                    |(mut parser, mut screen)| {
-                        parser.advance(&mut screen, bytes);
-                        screen
-                    },
-                    BatchSize::LargeInput,
-                );
-            });
-        }
+        group.bench_function(BenchmarkId::new("vtty", *case), |b| {
+            b.iter_batched(
+                || {
+                    (
+                        vtty::Parser::new(),
+                        vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),
+                    )
+                },
+                |(mut parser, mut screen)| {
+                    parser.advance(&mut screen, bytes);
+                    screen
+                },
+                BatchSize::LargeInput,
+            );
+        });
     }
 
     group.finish();
@@ -616,18 +598,6 @@ fn bench_vt_bandwidth(c: &mut Criterion) {
 
         bench_parser!(
             group,
-            "vtty-simd",
-            case,
-            bytes,
-            (vtty::Parser::with_simd(), VttySink::default()),
-            |(mut parser, mut sink)| {
-                parser.advance(&mut sink, bytes);
-                sink
-            }
-        );
-
-        bench_parser!(
-            group,
             "vte",
             case,
             bytes,
@@ -668,33 +638,28 @@ fn bench_vt_parallel(c: &mut Criterion) {
 
     for (case, bytes) in &cases {
         group.throughput(Throughput::Bytes(bytes.len() as u64));
-        for (name, make_parser) in [
-            ("vtty", vtty::Parser::new as fn() -> vtty::Parser),
-            ("vtty-simd", vtty::Parser::with_simd),
-        ] {
-            group.bench_function(BenchmarkId::new(name, *case), |b| {
-                b.iter_batched(
-                    || {
-                        bytes
-                            .chunks(bytes.len().div_ceil(threads))
-                            .collect::<Vec<_>>()
-                    },
-                    |chunks| {
-                        std::thread::scope(|scope| {
-                            for chunk in chunks {
-                                scope.spawn(move || {
-                                    let mut parser = make_parser();
-                                    let mut sink = VttySink::default();
-                                    parser.advance(&mut sink, chunk);
-                                    sink
-                                });
-                            }
-                        });
-                    },
-                    BatchSize::LargeInput,
-                );
-            });
-        }
+        group.bench_function(BenchmarkId::new("vtty", *case), |b| {
+            b.iter_batched(
+                || {
+                    bytes
+                        .chunks(bytes.len().div_ceil(threads))
+                        .collect::<Vec<_>>()
+                },
+                |chunks| {
+                    std::thread::scope(|scope| {
+                        for chunk in chunks {
+                            scope.spawn(move || {
+                                let mut parser = vtty::Parser::new();
+                                let mut sink = VttySink::default();
+                                parser.advance(&mut sink, chunk);
+                                sink
+                            });
+                        }
+                    });
+                },
+                BatchSize::LargeInput,
+            );
+        });
     }
 
     group.finish();
@@ -751,18 +716,6 @@ fn bench_vt_recordings(c: &mut Criterion) {
             case,
             bytes,
             (vtty::Parser::new(), VttySink::default()),
-            |(mut parser, mut sink)| {
-                parser.advance(&mut sink, bytes);
-                sink
-            }
-        );
-
-        bench_parser!(
-            group,
-            "vtty-simd",
-            case,
-            bytes,
-            (vtty::Parser::with_simd(), VttySink::default()),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink

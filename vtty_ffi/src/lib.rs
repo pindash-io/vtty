@@ -124,11 +124,7 @@ pub extern "C" fn vt_version() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn vt_new() -> *mut VtState {
     Box::into_raw(Box::new(VtState {
-        // `simd` is enabled in Cargo.toml, so select the SIMD fast path.
-        parser: cfg_select! {
-            feature = "simd" => vtty::Parser::with_simd(),
-            _ => vtty::Parser::new(),
-        },
+        parser: vtty::Parser::new(),
         state: vtty::State::new(),
     }))
 }
