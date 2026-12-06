@@ -8,8 +8,8 @@
 //! Every parser feeds the same byte corpora into a counting sink, so this
 //! measures parser + dispatch cost, not grid mutation. vt100 expose no
 //! standalone parser, so their full screen emulators run as-is. Both vtty
-//! paths are measured in one run: the `simd` feature is on and each parser
-//! picks scalar or `Parser::with_simd` at runtime.
+//! paths are measured in one run: SIMD is compiled in (`simd`) and each
+//! parser picks scalar or `Parser::with_simd` at runtime.
 //!
 //! `vt_input` and `vt_screen` use a 2 MiB working set (cache-resident, single
 //! core). `vt_bandwidth` re-runs a subset with `VTTY_BENCH_BYTES` (default

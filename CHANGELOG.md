@@ -65,7 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking:** `Reply` builders are now associated functions returning `CompactString`, and the `Reply` codec was dropped.
 - **Breaking:** `Reply::termcap` now takes the terminal name as an argument instead of a hardcoded `TN` value.
 - Pure builders and queries are now `#[must_use]`.
-- OSC and DCS payload boundary scanning now uses SIMD when the `simd` feature is enabled.
+- OSC and DCS payload boundary scanning now uses SIMD when `simd` is enabled.
 - `vtty_screen` full-screen scrolling now rotates a ring buffer (O(cols) per line) instead of memmoving the grid.
 - `vtty_codec::EncodeError` now has an `UnknownVariant` variant; encoding a `#[non_exhaustive]` enum with an unknown variant errors instead of panicking.
 - Removed the `VTTY_EMOJI_FAST` build knob from `vtty_width`, which emitted `unsafe` code incompatible with the crate's `forbid(unsafe_code)`.

@@ -111,24 +111,19 @@ impl Properties {
             Emoji, EmojiModifier, EmojiModifierBase, EmojiPresentation, ExtendedPictographic,
             RegionalIndicator,
         };
-        thread_local! {
-            static EMOJI: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<Emoji>() };
-            static PRES: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<EmojiPresentation>() };
-            static MOD: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<EmojiModifier>() };
-            static MOD_BASE: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<EmojiModifierBase>() };
-            static RI: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<RegionalIndicator>() };
-            static EXT_PICT: CodePointSetDataBorrowed<'static> =
-                const { CodePointSetData::new::<ExtendedPictographic>() };
-        }
+        const EMOJI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<Emoji>();
+        const PRES: CodePointSetDataBorrowed<'static> =
+            CodePointSetData::new::<EmojiPresentation>();
+        const MOD: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<EmojiModifier>();
+        const MOD_BASE: CodePointSetDataBorrowed<'static> =
+            CodePointSetData::new::<EmojiModifierBase>();
+        const RI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<RegionalIndicator>();
+        const EXT_PICT: CodePointSetDataBorrowed<'static> =
+            CodePointSetData::new::<ExtendedPictographic>();
         let mut b = 0_u16;
         macro_rules! set_flag {
             ($set:ident => $flag:ident) => {
-                if $set.with(|p| p.contains(ch)) {
+                if $set.contains(ch) {
                     b |= Self::$flag;
                 }
             };

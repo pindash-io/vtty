@@ -5,6 +5,9 @@
 //!
 //! Selectors, CJK, Hangul, marks, controls.
 
+use alloc::vec;
+use alloc::vec::Vec;
+
 use super::cjk_guard;
 use crate::*;
 

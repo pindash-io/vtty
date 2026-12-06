@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! SIMD-accelerated byte-scan and UTF-8 decode helpers for the parser's hot
-//! path. Compiled only with the `simd` feature (which also implies `std`).
+//! path. Compiled with `simd` (default); the UTF-8→UTF-32 transcode
+//! additionally requires `simd_transcode`.
 
 #[cfg(feature = "simd_transcode")]
 use fearless_simd::u16x8;
@@ -46,7 +47,7 @@ macro_rules! dispatch {
                 let level = $level;
                 let token = match level.as_sse2() {
                     Some(token) => token,
-                    None => unreachable!("`Level::new` returns an SSE2 level on x86"),
+                    None => unreachable!("`Level::baseline` returns an SSE2 level on x86"),
                 };
                 token.vectorize(|| {
                     let $simd = token;
@@ -73,7 +74,7 @@ macro_rules! scan_or_fast {
         if matches!($bytes.get(1), Some(b) if $is_stop(b)) {
             return 1;
         }
-        let level = Level::new();
+        let level = Level::baseline();
         dispatch!(level, simd => first_matching(simd, $bytes, ScanKind::$kind))
     }};
 }
@@ -91,7 +92,7 @@ pub(crate) fn first_non_printable(bytes: &[u8]) -> usize {
 /// reach the escape state rather than be dispatched as `execute`.
 #[inline(always)]
 pub(crate) fn first_esc(bytes: &[u8]) -> usize {
-    let level = Level::new();
+    let level = Level::baseline();
     dispatch!(level, simd => first_matching(simd, bytes, ScanKind::Esc))
 }
 
@@ -266,7 +267,7 @@ fn decode_3byte<S: Simd>(simd: S, bytes: &[u8; 16]) -> [u32; 4] {
 #[cfg(not(feature = "simd_transcode"))]
 #[inline(always)]
 pub(crate) fn decode_3byte_dispatch(bytes: &[u8; 16]) -> [u32; 4] {
-    let level = Level::new();
+    let level = Level::baseline();
     dispatch!(level, simd => decode_3byte(simd, bytes))
 }
 
@@ -405,7 +406,7 @@ fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usiz
 #[cfg(feature = "simd_transcode")]
 #[inline(always)]
 pub(crate) fn decode_block_dispatch(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
-    let level = Level::new();
+    let level = Level::baseline();
     dispatch!(level, simd => decode_block(simd, bytes, out))
 }
 
@@ -415,7 +416,7 @@ pub(crate) fn decode_block_dispatch(bytes: &[u8], out: &mut [u32]) -> (usize, us
 #[cfg(feature = "simd_transcode")]
 #[inline(always)]
 pub(crate) fn any_control(cps: &[u32]) -> bool {
-    let level = Level::new();
+    let level = Level::baseline();
     dispatch!(level, simd => any_control_impl(simd, cps))
 }
 
@@ -453,6 +454,8 @@ fn any_control_impl<S: Simd>(simd: S, cps: &[u32]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec::Vec;
+
     use super::*;
 
     #[test]
@@ -461,7 +464,7 @@ mod tests {
         let bytes = [
             0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac, 0, 0, 0, 0,
         ];
-        let out = dispatch!(Level::new(), simd => decode_3byte(simd, &bytes));
+        let out = dispatch!(Level::baseline(), simd => decode_3byte(simd, &bytes));
         assert_eq!(out, [0x4e2d, 0x6587, 0x65e5, 0x672c]);
     }
 

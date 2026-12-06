@@ -13,7 +13,7 @@ publish = false
 [dependencies]
 # `simd_transcode` enables the SIMD UTF-8 transcoder so both `Parser::new`
 # and `Parser::with_simd` are available.
-vtty = { workspace = true, features = ["simd_transcode"] }
+vtty = { workspace = true, features = ["simd", "simd_transcode"] }
 
 [dev-dependencies]
 # The comparison parsers are only exercised by the `[[bench]]` target, so they

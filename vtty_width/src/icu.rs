@@ -26,37 +26,33 @@ use crate::properties::Gcb;
 ///
 /// [`crate::cell_width`] uses the baked table instead.
 pub fn width_icu(cp: char) -> usize {
-    thread_local! {
-        static GC: CodePointMapDataBorrowed<'static, GeneralCategory> =
-            const { CodePointMapData::new() };
-        static EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> =
-            const { CodePointMapData::new() };
-        static GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> =
-            const { CodePointMapData::new() };
-        static DI: CodePointSetDataBorrowed<'static> =
-            const { CodePointSetData::new::<DefaultIgnorableCodePoint>() };
-    }
-    GC.with(|gc| match cp as u32 {
+    const GC: CodePointMapDataBorrowed<'static, GeneralCategory> = CodePointMapData::new();
+    const EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> = CodePointMapData::new();
+    const GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> = CodePointMapData::new();
+    const DI: CodePointSetDataBorrowed<'static> =
+        CodePointSetData::new::<DefaultIgnorableCodePoint>();
+
+    match cp as u32 {
         // unicode-width's documented special cases (see the generator).
         0x115F | 0x17A4 => 2,
         0x2D7F => 1,
         0x1160..=0x11FF | 0xD7B0..=0xD7C6 | 0xD7CB..=0xD7FB => 0,
-        _ => match gc.get(cp) {
+        _ => match GC.get(cp) {
             // Control and surrogate have no width; default-ignorable and extend
             // chars are zero-width. The rest use East Asian Width.
             GeneralCategory::Control | GeneralCategory::Surrogate => 0,
-            _ if DI.with(|di| di.contains(cp))
-                || GCB.with(|g| g.get(cp) == GraphemeClusterBreak::Extend)
+            _ if DI.contains(cp)
+                || GCB.get(cp) == GraphemeClusterBreak::Extend
                 || is_curated_zero_width(cp as u32) =>
             {
                 0
             }
-            _ => EAW.with(|eaw| match eaw.get(cp) {
+            _ => match EAW.get(cp) {
                 EastAsianWidth::Wide | EastAsianWidth::Fullwidth => 2,
                 _ => 1,
-            }),
+            },
         },
-    })
+    }
 }
 
 /// unicode-width's curated zero-width marks that the raw properties miss.
@@ -90,42 +86,35 @@ const fn is_curated_zero_width(cp: u32) -> bool {
 ///
 /// The `icu` alternative to the baked table, also used by the drift test.
 pub(crate) fn gcb_icu(c: char) -> Gcb {
-    thread_local! {
-        static GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> =
-            const { CodePointMapData::new() };
-        static EXT_PICT: CodePointSetDataBorrowed<'static> =
-            const { CodePointSetData::new::<ExtendedPictographic>() };
+    const GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> = CodePointMapData::new();
+    const EXT_PICT: CodePointSetDataBorrowed<'static> =
+        CodePointSetData::new::<ExtendedPictographic>();
+
+    if EXT_PICT.contains(c) {
+        return Gcb::ExtPict;
     }
-    GCB.with(|g| {
-        if EXT_PICT.with(|e| e.contains(c)) {
-            return Gcb::ExtPict;
-        }
-        match g.get(c) {
-            GraphemeClusterBreak::Control => Gcb::Control,
-            GraphemeClusterBreak::CR => Gcb::CR,
-            GraphemeClusterBreak::LF => Gcb::LF,
-            GraphemeClusterBreak::Extend => Gcb::Extend,
-            GraphemeClusterBreak::ZWJ => Gcb::ZWJ,
-            GraphemeClusterBreak::RegionalIndicator => Gcb::RegionalIndicator,
-            GraphemeClusterBreak::Prepend => Gcb::Prepend,
-            GraphemeClusterBreak::SpacingMark => Gcb::SpacingMark,
-            GraphemeClusterBreak::L => Gcb::L,
-            GraphemeClusterBreak::V => Gcb::V,
-            GraphemeClusterBreak::T => Gcb::T,
-            GraphemeClusterBreak::LV => Gcb::LV,
-            GraphemeClusterBreak::LVT => Gcb::LVT,
-            _ => Gcb::Other,
-        }
-    })
+    match GCB.get(c) {
+        GraphemeClusterBreak::Control => Gcb::Control,
+        GraphemeClusterBreak::CR => Gcb::CR,
+        GraphemeClusterBreak::LF => Gcb::LF,
+        GraphemeClusterBreak::Extend => Gcb::Extend,
+        GraphemeClusterBreak::ZWJ => Gcb::ZWJ,
+        GraphemeClusterBreak::RegionalIndicator => Gcb::RegionalIndicator,
+        GraphemeClusterBreak::Prepend => Gcb::Prepend,
+        GraphemeClusterBreak::SpacingMark => Gcb::SpacingMark,
+        GraphemeClusterBreak::L => Gcb::L,
+        GraphemeClusterBreak::V => Gcb::V,
+        GraphemeClusterBreak::T => Gcb::T,
+        GraphemeClusterBreak::LV => Gcb::LV,
+        GraphemeClusterBreak::LVT => Gcb::LVT,
+        _ => Gcb::Other,
+    }
 }
 
 /// ICU4X East Asian Width "Ambiguous" predicate.
 ///
 /// The runtime counterpart of the baked `AMBIGUOUS` bit.
 pub(crate) fn ambiguous_icu(cp: char) -> bool {
-    thread_local! {
-        static EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> =
-            const { CodePointMapData::new() };
-    }
-    EAW.with(|eaw| eaw.get(cp) == EastAsianWidth::Ambiguous)
+    const EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> = CodePointMapData::new();
+    EAW.get(cp) == EastAsianWidth::Ambiguous
 }

@@ -12,10 +12,10 @@
 //! point's bytes into one lane.
 
 /// 209 × 16-byte shuffle patterns.
-pub(crate) const SHUFUTF8: [[u8; 16]; 209] = build_shufutf8();
+pub(crate) static SHUFUTF8: [[u8; 16]; 209] = build_shufutf8();
 
 /// 4096 × (shuffle index, consumed bytes).
-pub(crate) const UTF8BIGINDEX: [[u8; 2]; 4096] = build_utf8bigindex();
+pub(crate) static UTF8BIGINDEX: [[u8; 2]; 4096] = build_utf8bigindex();
 
 /// Lexicographic rank of a 6-tuple of 1..=2 (indices 0..=63).
 const fn rank6(s: [u8; 6]) -> u8 {
@@ -223,6 +223,8 @@ const fn build_utf8bigindex() -> [[u8; 2]; 4096] {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec::Vec;
+
     use super::*;
 
     /// Independent reference.

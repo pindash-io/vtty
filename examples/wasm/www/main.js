@@ -95,7 +95,7 @@ impl Perform for Screen {
     src: `{
   "name": "vtty",
   "version": "0.1.0",
-  "features": ["simd", "no_std", "panic-free"]
+  "features": ["simd", "simd_transcode", "no_std", "panic-free"]
 }
 `,
   },

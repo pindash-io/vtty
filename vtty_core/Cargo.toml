@@ -18,6 +18,7 @@ default = []
 reply = []
 # XTGETTCAP terminfo capability table (`Cap`/`CapValue`); implies `reply`.
 termcap = ["reply"]
+
 [dependencies]
 bitflags.workspace = true
 compact_str.workspace = true
