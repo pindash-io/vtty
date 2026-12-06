@@ -92,9 +92,7 @@ impl Properties {
         self.0 & Self::AMBIGUOUS != 0
     }
 
-    /// The grapheme cluster break symbol (UAX #29, folded.
-    ///
-    /// See [`Gcb`]).
+    /// The grapheme cluster break symbol (UAX #29, folded to [`Gcb`]).
     #[inline]
     pub const fn gcb(self) -> Gcb {
         Gcb::from_u8(((self.0 >> Self::GCB_SHIFT) & Self::GCB_MASK) as u8)
