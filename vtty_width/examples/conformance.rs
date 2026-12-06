@@ -3,7 +3,7 @@
 
 //! Unified emoji conformance engine (see `WIDTH-MODEL.md`).
 //!
-//! Validates all four Unicode 17.0.0 emoji data files in one pass. The files
+//! Validates all four Unicode 18.0.0 emoji data files in one pass. The files
 //! download into `assets/emoji/` (git-ignored) and are the argument defaults:
 //!
 //! ```bash

@@ -417,21 +417,21 @@ Where the implementation is deliberately narrower than the prose spec:
 
 ## Conformance
 
-What the model has to agree with: the authoritative Unicode data files, the three deliberate terminal divergences from them, the terminal-only rules the layers do not cover, and the engine that checks every sequence. The model follows UTS #51 as of **Unicode 17.0.0**; ICU4X 2.3.0 bakes the per-codepoint properties, `parley_emoji` 0.13.0 supplies the version-agnostic DFA.
+What the model has to agree with: the authoritative Unicode data files, the three deliberate terminal divergences from them, the terminal-only rules the layers do not cover, and the engine that checks every sequence. The model follows UTS #51 as of **Unicode 18.0.0**; ICU4X 2.4.0 bakes the per-codepoint properties, `parley_emoji` 0.14.0 supplies the version-agnostic DFA.
 
 ### Classification and summary
 
-Four Unicode 17.0.0 data files, six sequence classes, three deliberate terminal divergences.
+Four Unicode 18.0.0 data files, six sequence classes, three deliberate terminal divergences.
 
 | data file                       | classes                     | expected signature                                                     | result    |
 | ---                             | ---                         | ---                                                                    | ---       |
-| `emoji-sequences.txt`           | Basic_Emoji                 | `[2]` or `[2,0]`                                                       | 502/502   |
+| `emoji-sequences.txt`           | Basic_Emoji                 | `[2]` or `[2,0]`                                                       | 508/508   |
 |                                 | Emoji_Keycap_Sequence       | `[2,0,0]`                                                              | 12/12     |
 |                                 | RGI_Emoji_Flag_Sequence     | `[2,0]`                                                                | 259/259   |
-|                                 | RGI_Emoji_Modifier_Sequence | `[2,0]`                                                                | 665/665   |
+|                                 | RGI_Emoji_Modifier_Sequence | `[2,0]`                                                                | 675/675   |
 |                                 | RGI_Emoji_Tag_Sequence      | `[2,0,…]`                                                              | 3/3       |
 | `emoji-zwj-sequences.txt`       | RGI_Emoji_ZWJ_Sequence      | `[2,0,…]`                                                              | 1614/1614 |
-| `emoji-test.txt`                | fully-qualified             | `[2,0,…]`                                                              | 3944/3944 |
+| `emoji-test.txt`                | fully-qualified             | `[2,0,…]`                                                              | 3963/3963 |
 |                                 | minimally-qualified         | `[2,0,…]`                                                              | 1029/1029 |
 |                                 | unqualified                 | `[2]` (`Emoji=Yes`) / `[2]` (CJK) / `[2,0,…]` (ZWJ) / `[1,0]` (keycap) | 243/243   |
 |                                 | component                   | `[2]` (hair) / `[1]` (skin tone)                                       | 9/9       |
@@ -563,14 +563,14 @@ Expected output:
 
 ```text
 emoji-test.txt
-  fully-qualified:     3944/3944
+  fully-qualified:     3963/3963
   minimally-qualified: 1029/1029
   unqualified:         243/243
   component:           9/9
 emoji-zwj-sequences.txt: 1614/1614
 emoji-variation-sequences.txt: text 371/371, emoji 359/359, keycap 12/12
 emoji-sequences.txt
-  basic: 502/502, keycap: 12/12, flag: 259/259, modifier: 665/665, tag: 3/3
+  basic: 508/508, keycap: 12/12, flag: 259/259, modifier: 675/675, tag: 3/3
 ```
 
 The per-file examples (`emoji_conformance`, `zwj_conformance`, `variation_conformance`, `sequences_conformance`) remain the focused single-file checks.
@@ -580,7 +580,7 @@ The per-file examples (`emoji_conformance`, `zwj_conformance`, `variation_confor
 The four files are ~1.2 MB and versioned by upstream, so they are downloaded rather than committed: `assets/emoji/` is git-ignored. From the repository root:
 
 ```bash
-U=https://www.unicode.org/Public/17.0.0
+U=https://www.unicode.org/Public/18.0.0
 mkdir -p assets/emoji
 curl -sL $U/emoji/emoji-test.txt -o assets/emoji/emoji-test.txt
 curl -sL $U/emoji/emoji-zwj-sequences.txt -o assets/emoji/emoji-zwj-sequences.txt
@@ -589,4 +589,4 @@ curl -sL $U/ucd/emoji/emoji-variation-sequences.txt \
 curl -sL $U/emoji/emoji-sequences.txt -o assets/emoji/emoji-sequences.txt
 ```
 
-Bump `17.0.0` in both the URL and the header of this document when the authoritative tables move; the counts in §1 change with them.
+Bump `18.0.0` in both the URL and the header of this document when the authoritative tables move; the counts in §1 change with them.

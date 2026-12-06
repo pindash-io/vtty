@@ -16,7 +16,7 @@
 //! Run:
 //!
 //! ```bash
-//! curl -sL <https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt> \
+//! curl -sL <https://www.unicode.org/Public/18.0.0/emoji/emoji-test.txt> \
 //!   -o assets/emoji/emoji-test.txt
 //! cargo run --release -p vtty_width --example emoji_conformance
 //! ```
