@@ -1,0 +1,25 @@
+[package]
+name = "vtty_simd"
+version.workspace = true
+edition.workspace = true
+description = "SWAR and SIMD byte-scanning primitives shared by the vtty crates."
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["simd"]
+# Vectorized scans on the architecture baseline (SSE2 on x86, NEON on
+# aarch64), selected by the `dispatch!` macro.
+simd = ["dep:fearless_simd", "fearless_simd/std"]
+
+[dependencies]
+fearless_simd = { workspace = true, optional = true }
+
+[lints]
+workspace = true

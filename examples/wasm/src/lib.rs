@@ -30,7 +30,7 @@ impl Terminal {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Terminal {
         Terminal {
-            parser: Parser::with_simd(),
+            parser: Parser::new(),
             screen: Screen::new(COLS, ROWS),
         }
     }
@@ -48,7 +48,7 @@ impl Terminal {
 
     /// Resets to a blank screen, keeping the current size and theme.
     pub fn clear(&mut self) {
-        self.parser = Parser::with_simd();
+        self.parser = Parser::new();
         self.screen.reset();
     }
 

@@ -8,7 +8,7 @@
 //!
 //! ```bash
 //! cargo build -p vtty_bench --release --example profile_screen
-//! target/release/examples/profile_screen <case> [simd|scalar] &
+//! target/release/examples/profile_screen <case> &
 //! sample <pid> 8 -file /tmp/profile_screen.txt
 //! ```
 //!
@@ -24,14 +24,9 @@ const ROWS: u32 = 24;
 
 fn main() {
     let case = std::env::args().nth(1).unwrap_or_else(|| "sgr_nvim".into());
-    let simd = std::env::args().nth(2).is_some_and(|s| s == "simd");
 
     let bytes = corpus(&case);
-    let mut parser = if simd {
-        vtty::Parser::with_simd()
-    } else {
-        vtty::Parser::new()
-    };
+    let mut parser = vtty::Parser::new();
     let mut screen = vtty_screen::Screen::new(COLS, ROWS);
 
     // Warm up once so SIMD level detection and caches settle.
@@ -48,7 +43,7 @@ fn main() {
     let elapsed = start.elapsed();
     let total_bytes = iterations as u128 * bytes.len() as u128;
     let gibs = total_bytes as f64 / elapsed.as_secs_f64() / (1 << 30) as f64;
-    println!("{case} simd={simd}: {iterations} iters, {:.2} GiB/s", gibs);
+    println!("{case}: {iterations} iters, {:.2} GiB/s", gibs);
     black_box(&screen);
 }
 

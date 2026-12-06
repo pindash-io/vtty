@@ -113,12 +113,6 @@ fn chunking_invariance_scalar() {
     chunking_check(Parser::new);
 }
 
-#[cfg(feature = "simd")]
-#[test]
-fn chunking_invariance_simd() {
-    chunking_check(Parser::with_simd);
-}
-
 /// A chunk that starts mid-CSI and ends on a split multi-byte character still
 /// carries the partial over: its tail is ground state even though the chunk
 /// entered mid-sequence.

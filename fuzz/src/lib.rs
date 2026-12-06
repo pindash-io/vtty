@@ -74,7 +74,7 @@ pub fn run_vtty(bytes: &[u8]) -> Vec<Event> {
 
 /// Runs vtty (SIMD path) and normalizes to the vte-family convention.
 pub fn run_vtty_simd(bytes: &[u8]) -> Vec<Event> {
-    run_vtty_parser(vtty::Parser::with_simd(), bytes)
+    run_vtty_parser(vtty::Parser::new(), bytes)
 }
 
 /// Normalizes vtty's representation to the vte-family convention:

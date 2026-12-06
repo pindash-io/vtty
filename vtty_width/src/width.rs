@@ -7,12 +7,12 @@
 
 use alloc::vec::Vec;
 
+use vtty_simd::is_printable_ascii;
+
 use crate::emoji::{
     Run, Selector, finalize_lead, fresh_emoji_continues_from, is_emoji_starter_from, run_continues,
 };
-use crate::properties::{
-    Gcb, Properties, category_from, cell_width_from, cjk_fast_width, is_printable_ascii,
-};
+use crate::properties::{Gcb, Properties, category_from, cell_width_from, cjk_fast_width};
 
 /// A char source for the width state machine.
 ///

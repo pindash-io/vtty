@@ -13,12 +13,13 @@ use smallvec::SmallVec;
 
 use vtty_core::set_param_colon_sep;
 use vtty_core::{Event, Perform, Recording};
+use vtty_simd::{
+    first_dcs_boundary, first_non_printable_ascii, first_non_printable_ascii_word,
+    first_osc_boundary,
+};
 
 use crate::limits::{
     MAX_INTERMEDIATES, MAX_OSC_PARAMS, MAX_OSC_PAYLOAD, MAX_PARAM_COUNT, MAX_PARAM_VALUE,
-};
-use crate::scan::{
-    first_dcs_boundary, first_non_printable, first_non_printable_word, first_osc_boundary,
 };
 use crate::table::transition;
 use crate::table::{Action, ParseState};
@@ -143,10 +144,6 @@ pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
     ///
     /// `0x9c` is `ST`, but it is also the second byte of U+2700..=U+27BF.
     osc_utf8: u8,
-    /// Runtime SIMD toggle for the printable-run scan and UTF-8 validation,
-    /// present only with the `simd` feature.
-    #[cfg(feature = "simd")]
-    simd: bool,
     /// Routes the escape states through the table instead of the inline
     /// handlers, so a test can differential the two. Test-only.
     #[cfg(test)]
@@ -178,8 +175,8 @@ impl Parser {
     /// Creates an empty parser in the ground state with the default OSC
     /// payload cap.
     ///
-    /// Equivalent to [`DEFAULT`](Self::DEFAULT), and never allocates. Use
-    /// `Parser::with_simd` for the SIMD fast paths.
+    /// Equivalent to [`DEFAULT`](Self::DEFAULT), and never allocates. With the
+    /// `simd` feature (default), the scans and UTF-8 validation use SIMD.
     ///
     /// # Examples
     ///
@@ -192,28 +189,6 @@ impl Parser {
     #[inline]
     pub const fn new() -> Self {
         Self::DEFAULT
-    }
-
-    /// Creates an empty parser with the SIMD fast paths enabled.
-    ///
-    /// The same as [`Parser::new`], except the printable-run scan and UTF-8
-    /// validation use SIMD. Requires the `simd` feature.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use vtty::Parser;
-    ///
-    /// let mut parser = Parser::with_simd();
-    /// parser.advance(&mut vtty::Recording::default(), b"\x1b[0m");
-    /// ```
-    #[cfg(feature = "simd")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "simd")))]
-    #[inline]
-    pub const fn with_simd() -> Self {
-        let mut p = Self::DEFAULT;
-        p.simd = true;
-        p
     }
 }
 
@@ -241,21 +216,9 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         },
         partial: PartialUtf8::new(),
         osc_utf8: 0,
-        #[cfg(feature = "simd")]
-        simd: false,
         #[cfg(test)]
         cold: false,
     };
-
-    /// Whether the SIMD fast paths are enabled for this parser. Always `false`
-    /// when `simd` is not enabled.
-    #[inline]
-    const fn simd_enabled(&self) -> bool {
-        cfg_select! {
-            feature = "simd" => self.simd,
-            _ => false,
-        }
-    }
 
     /// Whether the inline hot-path handlers are disabled (test-only cold
     /// mode). Always `false` outside `cfg(test)`.
@@ -404,7 +367,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     /// payload without allocating.
     ///
     /// Reuse a parser for a new stream without leaking a half-assembled
-    /// sequence into it. The SIMD toggle set by `Parser::with_simd` survives.
+    /// sequence into it.
     ///
     /// # Examples
     ///
@@ -421,14 +384,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     /// ```
     #[inline]
     pub fn reset(&mut self) {
-        // The SIMD toggle is configuration, not parsing state.
-        #[cfg(feature = "simd")]
-        let simd = self.simd;
         *self = Self::DEFAULT;
-        #[cfg(feature = "simd")]
-        {
-            self.simd = simd;
-        }
     }
 
     /// Emits a pending partial code point as `U+FFFD` (W3C substitution).
@@ -485,7 +441,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         let mut pos = 0;
         while pos < valid {
             // SIMD: take the leading printable-ASCII run.
-            let n = first_non_printable(&run[pos..valid], self.simd_enabled());
+            let n = first_non_printable_ascii(&run[pos..valid]);
             if n > 0 {
                 // Control and high-bit bytes are already rejected, so this run needs
                 // no UTF-8 check.
@@ -506,7 +462,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                         if pos >= valid {
                             break;
                         }
-                        let Some(n) = first_non_printable_word(&run[pos..valid]) else {
+                        let Some(n) = first_non_printable_ascii_word(&run[pos..valid]) else {
                             break; // run longer than one word (or no full word)
                         };
                         if n == 0 {
@@ -582,7 +538,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                 }
                 _ => {
                     // Multi-byte sequence start: a byte `>= 0xa0`.
-                    pos += decode_utf8(p, run, valid, pos, self.simd_enabled());
+                    pos += decode_utf8(p, run, valid, pos);
                 }
             }
         }
@@ -917,7 +873,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     #[inline]
     fn advance_osc_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let run = &bytes[i..];
-        let n = first_osc_boundary(run, self.simd_enabled());
+        let n = first_osc_boundary(run);
         if n > 0 {
             if !self.osc.buffer.is_deferred() {
                 self.osc_extend(&run[..n]);
@@ -981,7 +937,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     #[inline]
     fn advance_dcs_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let run = &bytes[i..];
-        let n = first_dcs_boundary(run, self.simd_enabled());
+        let n = first_dcs_boundary(run);
         if n > 0 {
             p.put_slice(&run[..n]);
             return i + n;
@@ -1664,22 +1620,6 @@ mod tests {
                 .filter(|e| matches!(e, Event::Execute(_)))
                 .count();
             assert_eq!(execs, executes(b), "C1 0x{b:02x} execute count: {events:?}");
-        }
-    }
-
-    #[test]
-    fn reset_preserves_simd_config() {
-        let mut p = Parser::new();
-        assert!(!p.simd_enabled());
-        p.reset();
-        assert!(!p.simd_enabled());
-
-        #[cfg(feature = "simd")]
-        {
-            let mut q = Parser::with_simd();
-            assert!(q.simd_enabled());
-            q.reset();
-            assert!(q.simd_enabled(), "reset must preserve the SIMD config");
         }
     }
 

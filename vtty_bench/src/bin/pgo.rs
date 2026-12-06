@@ -51,7 +51,7 @@ fn main() {
         scalar.advance(&mut s1, &input);
         total += s1.n;
 
-        let mut simd = Parser::with_simd();
+        let mut simd = Parser::new();
         let mut s2 = Sink::default();
         simd.advance(&mut s2, &input);
         total += s2.n;

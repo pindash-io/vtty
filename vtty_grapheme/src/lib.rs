@@ -24,6 +24,7 @@
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
+use vtty_simd::{first_non_printable_ascii, is_printable_ascii};
 use vtty_width::Gcb;
 
 /// A grapheme cluster.
@@ -164,7 +165,7 @@ impl Iterator for Graphemes<'_> {
         // Detect a printable-ASCII run: each byte is its own cluster unless
         // preceded by `Prepend` (GB9b); the last byte stays held for GB9/GB9a.
         if self.left != Some(Gcb::Prepend) {
-            let run = vtty_width::first_non_printable_ascii(&self.text.as_bytes()[self.pos..]);
+            let run = first_non_printable_ascii(&self.text.as_bytes()[self.pos..]);
             if run > 0 {
                 // A complete open cluster precedes the run: emit it before the
                 // ASCII bytes are drained.
@@ -345,7 +346,7 @@ pub fn cluster_count(text: &str) -> usize {
 #[must_use]
 pub fn cluster_width_sum(text: &str) -> usize {
     // Printable-ASCII fast path: every byte is one cell.
-    if vtty_width::is_printable_ascii(text.as_bytes()) {
+    if is_printable_ascii(text.as_bytes()) {
         return text.len();
     }
     cluster_widths(text).sum()

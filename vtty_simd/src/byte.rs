@@ -1,50 +1,41 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Byte classes shared by the scalar scanners in [`crate::scan`] and the vector
-//! ones in `crate::simd` (feature `simd`). Each class is defined once here
-//! so
-//! the two paths cannot drift apart.
+//! Byte classes shared by the SWAR scanners in [`crate::swar`] and the vector
+//! ones in [`crate::simd`]. Each class is defined once here so the two paths
+//! cannot drift apart.
 
 /// `CAN`: cancels the sequence in progress.
-pub(crate) const CAN: u8 = 0x18;
+pub const CAN: u8 = 0x18;
 
 /// `SUB`: cancels the sequence in progress.
-pub(crate) const SUB: u8 = 0x1a;
+pub const SUB: u8 = 0x1a;
 
 /// `ESC`: introduces a sequence, and terminates a string in 8-bit mode.
-pub(crate) const ESC: u8 = 0x1b;
+pub const ESC: u8 = 0x1b;
 
 /// Space.
 ///
 /// The lowest printable ASCII byte.
-pub(crate) const SPACE: u8 = 0x20;
+pub const SPACE: u8 = 0x20;
 
 /// The OSC parameter separator.
-pub(crate) const SEMICOLON: u8 = b';';
+pub const SEMICOLON: u8 = b';';
 
 /// Bits 5 and 6.
 ///
 /// Clear exactly on C0 (`0x00..=0x1f`) and C1 (`0x80..=0x9f`), so `b &
 /// C0_C1_MASK == 0` tests both ranges at once.
-pub(crate) const C0_C1_MASK: u8 = 0x60;
+pub const C0_C1_MASK: u8 = 0x60;
 
 /// `DEL`: a C0 control, never printable and never part of a string payload.
-pub(crate) const DEL: u8 = 0x7f;
+pub const DEL: u8 = 0x7f;
 
 /// `ESC`.
 #[cfg(feature = "simd")]
 #[inline(always)]
-pub(crate) const fn is_esc(&b: &u8) -> bool {
+pub const fn is_esc(&b: &u8) -> bool {
     b == ESC
-}
-
-/// Printable ASCII, `0x20..=0x7e`.
-///
-/// From space up to, but excluding, `DEL`.
-#[inline(always)]
-pub(crate) const fn is_printable_ascii(&b: &u8) -> bool {
-    b >= SPACE && b < DEL
 }
 
 /// Anything outside printable ASCII.
@@ -52,8 +43,16 @@ pub(crate) const fn is_printable_ascii(&b: &u8) -> bool {
 /// A C0/C1 control, `DEL`, or a high-bit (UTF-8 lead) byte. The ground
 /// state's scan terminator.
 #[inline(always)]
-pub(crate) const fn is_non_printable(b: &u8) -> bool {
-    !is_printable_ascii(b)
+pub const fn is_non_printable(&b: &u8) -> bool {
+    !matches!(b, SPACE..DEL)
+}
+
+/// A high-bit byte (`b >= 0x80`).
+///
+/// The width fast path's first-non-ASCII terminator.
+#[inline(always)]
+pub const fn is_non_ascii(&b: &u8) -> bool {
+    b >= 0x80
 }
 
 /// C0 (`0x00..=0x1f`) or C1 (`0x80..=0x9f`).
@@ -61,7 +60,7 @@ pub(crate) const fn is_non_printable(b: &u8) -> bool {
 /// Exactly the bytes with bits 5 and 6 both clear, so one mask covers both
 /// ranges.
 #[inline(always)]
-pub(crate) const fn is_c0_or_c1(b: u8) -> bool {
+pub const fn is_c0_or_c1(b: u8) -> bool {
     b & C0_C1_MASK == 0
 }
 
@@ -70,7 +69,7 @@ pub(crate) const fn is_c0_or_c1(b: u8) -> bool {
 /// A C0/C1 control (which includes `BEL` and `ESC`) or the `;` separator.
 /// Every other byte is an `OSC_PUT` byte.
 #[inline(always)]
-pub(crate) const fn is_osc_boundary(&b: &u8) -> bool {
+pub const fn is_osc_boundary(&b: &u8) -> bool {
     is_c0_or_c1(b) || b == SEMICOLON
 }
 
@@ -79,6 +78,6 @@ pub(crate) const fn is_osc_boundary(&b: &u8) -> bool {
 /// `DEL` and above (DEL plus every high-bit byte), or `CAN`/`SUB`/`ESC`. The
 /// put class is `0x00..=0x17 | 0x19 | 0x1c..=0x7e`.
 #[inline(always)]
-pub(crate) const fn is_dcs_boundary(&b: &u8) -> bool {
+pub const fn is_dcs_boundary(&b: &u8) -> bool {
     b >= DEL || matches!(b, CAN | SUB | ESC)
 }

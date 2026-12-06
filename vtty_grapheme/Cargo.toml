@@ -11,6 +11,7 @@ repository.workspace = true
 
 [dependencies]
 vtty_width.workspace = true
+vtty_simd = { workspace = true, default-features = false }
 
 [dev-dependencies]
 icu_segmenter.workspace = true

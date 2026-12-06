@@ -101,9 +101,9 @@ fn bench_pair(group: &mut BenchmarkGroup<'_, WallTime>, name: &str, bytes: &[u8]
         );
     });
 
-    group.bench_with_input(BenchmarkId::new("vtty-simd", name), bytes, |b, bytes| {
+    group.bench_with_input(BenchmarkId::new("vtty", name), bytes, |b, bytes| {
         b.iter_batched(
-            || (vtty::Parser::with_simd(), Sink::default()),
+            || (vtty::Parser::new(), Sink::default()),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink

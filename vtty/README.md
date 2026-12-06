@@ -37,8 +37,8 @@ let mut parser = Parser::new();
 parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 ```
 
-With `simd` (default), `Parser::with_simd` opts into SIMD scanning and
-UTF-8 validation.
+With `simd` (default), the parser uses SIMD scanning and UTF-8
+validation.
 
 Fused callbacks — [`print_line`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_line),
 [`print_crlf_line`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_crlf_line), and

@@ -8,7 +8,7 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let mut screen = vtty_screen::Screen::new(80, 24);
-    let mut parser = vtty::Parser::with_simd();
+    let mut parser = vtty::Parser::new();
 
     // Feed in chunks so chunk-boundary state (partial UTF-8, OSC deferral,
     // wrap-pending across feeds) is exercised, not just whole-input parsing.
