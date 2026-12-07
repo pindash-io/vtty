@@ -6,7 +6,9 @@
 //! Decoded on the fly or fed pre-decoded, the same text yields identical
 //! per-char widths.
 
-use vtty_width::{cell_widths, cell_widths_from_codepoints};
+use alloc::vec::Vec;
+
+use crate::{cell_widths, cell_widths_from_codepoints};
 
 fn assert_sources_agree(s: &str) {
     let cps: Vec<u32> = s.chars().map(u32::from).collect();
