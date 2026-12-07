@@ -1266,36 +1266,12 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     v
 }
 
-/// Returns the lead owning position `i`.
-///
-/// The continuations already walked (`back`) and the length it needs (`need`,
-/// `0` when the byte before the walk is no lead). A lead outside the slice
-/// reads as `back as usize == i`.
-const fn utf8_lead_back(bytes: &[u8], i: usize) -> (u8, u8) {
-    let mut back = 0_u8;
-    let mut j = i;
-    while j > 0 && back < 3 && matches!(bytes[j - 1], 0x80..=0xbf) {
-        j -= 1;
-        back += 1;
-    }
-    if j == 0 {
-        return (back, 0);
-    }
-    let need = match bytes[j - 1] {
-        0xc2..=0xdf => 1,
-        0xe0..=0xef => 2,
-        0xf0..=0xf4 => 3,
-        _ => 0,
-    };
-    (back, need)
-}
-
 /// Returns whether the C1 byte at `i` continues a sequence.
 ///
 /// The lead is looked for in this slice; only a lead carried in from an earlier
 /// chunk falls back to `owed`.
 const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
-    let (back, need) = utf8_lead_back(bytes, i);
+    let (back, need) = crate::utf8::utf8_lead_back(bytes, i);
     if back as usize == i {
         // The lead came in an earlier chunk.
         return owed > 0;
@@ -1310,7 +1286,7 @@ const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
 /// there the carried count is authoritative, and consuming one byte decrements
 /// it.
 const fn osc_owed_after(bytes: &[u8], i: usize, owed_in: u8) -> u8 {
-    let (back, need) = utf8_lead_back(bytes, i);
+    let (back, need) = crate::utf8::utf8_lead_back(bytes, i);
     if back as usize == i {
         // The lead predates this slice.
         return owed_in.saturating_sub(1);
@@ -1321,7 +1297,7 @@ const fn osc_owed_after(bytes: &[u8], i: usize, owed_in: u8) -> u8 {
 /// Returns the continuations still owed by the tail of a run just stored as OSC
 /// payload. A lead from an earlier run is already counted.
 const fn pending_continuations(run: &[u8]) -> u8 {
-    let (back, need) = utf8_lead_back(run, run.len());
+    let (back, need) = crate::utf8::utf8_lead_back(run, run.len());
     if back as usize == run.len() {
         // The lead is in an earlier run; the counter already covers it.
         return 0;
