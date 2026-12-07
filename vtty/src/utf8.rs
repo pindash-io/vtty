@@ -7,6 +7,9 @@ use vtty_core::Perform;
 
 use crate::limits::MAX_UTF8_CONTINUATIONS;
 
+#[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
+use vtty_simd::decode_utf8_n;
+
 /// A partially-decoded UTF-8 code point carried across `advance` calls.
 ///
 /// Multi-byte code points are decoded incrementally.
@@ -74,24 +77,6 @@ const fn utf8_lead(lead: u8) -> (usize, u32) {
         0xe0..=0xef => (3, (lead & 0x0f) as u32),
         0xf0..=0xf4 => (4, (lead & 0x07) as u32),
         _ => (0, 0),
-    }
-}
-
-/// Decode `N` validated UTF-8 bytes (lead + `N-1` continuations). `N` is
-/// 2/3/4; the `match N` folds to per-length shifts at compile time.
-#[cfg(feature = "simd")]
-#[inline(always)]
-pub(crate) const fn decode_utf8_n<const N: usize>(b: &[u8; N]) -> u32 {
-    debug_assert!(matches!(N, 2..=4), "decode length must be 2..=4");
-    match N {
-        2 => ((b[0] as u32 & 0x1f) << 6) | (b[1] as u32 & 0x3f),
-        3 => ((b[0] as u32 & 0x0f) << 12) | ((b[1] as u32 & 0x3f) << 6) | (b[2] as u32 & 0x3f),
-        _ => {
-            ((b[0] as u32 & 0x07) << 18)
-                | ((b[1] as u32 & 0x3f) << 12)
-                | ((b[2] as u32 & 0x3f) << 6)
-                | (b[3] as u32 & 0x3f)
-        }
     }
 }
 
@@ -277,7 +262,7 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
                             && matches!(chunk[9], 0xe0..=0xef)
                             && n + 4 <= BATCH
                         {
-                            let cps = crate::simd::decode_3byte_dispatch(chunk);
+                            let cps = vtty_simd::decode_3byte_dispatch(chunk);
                             buf[n..n + 4].copy_from_slice(&cps);
                             n += 4;
                             // The 4-wide fill bypasses `push_cp`'s flush-at-32 guard, so flush here.
@@ -331,9 +316,9 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     let mut buf = [0_u32; BATCH];
     let mut i = 0;
     while i < s.len() {
-        let (count, consumed) = crate::simd::decode_block_dispatch(&s[i..], &mut buf);
+        let (count, consumed) = vtty_simd::transcode_utf8(&s[i..], &mut buf);
         // A control-free block dispatches the whole run in one call.
-        if !crate::simd::any_control(&buf[..count]) {
+        if !vtty_simd::any_control(&buf[..count]) {
             p.print_codepoints(&buf[..count]);
         } else {
             let mut start = 0;
