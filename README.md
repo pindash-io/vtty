@@ -21,6 +21,7 @@
 | [`vtty`](vtty)                   | Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and no_std support. |
 | [`vtty_core`](vtty_core)         | Perform contract, terminal model types and the State sink.                           |
 | [`vtty_codec`](vtty_codec)       | Compact no_std binary Encode and Decode.                                             |
+| [`vtty_simd`](vtty_simd)         | SWAR and SIMD byte-scanning primitives.                                              |
 | [`vtty_width`](vtty_width)       | Display cell widths and emoji segmentation for terminals.                            |
 | [`vtty_grapheme`](vtty_grapheme) | UAX #29 grapheme cluster segmentation with terminal cell widths.                     |
 | [`vtty_status`](vtty_status)     | OSC 7501 Program Status Protocol codec and Perform hook.                             |
