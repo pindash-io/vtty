@@ -138,7 +138,9 @@ fn first_stop_in_word<const N: usize>(
     bytes: &[u8],
     stop_mask: impl Fn(u64) -> u64,
 ) -> Option<usize> {
-    debug_assert!(N > 0 && N.is_multiple_of(8), "probe window is whole words");
+    const {
+        assert!(N > 0 && N.is_multiple_of(8), "probe window is whole words");
+    }
     first_stop_word(bytes.first_chunk::<N>()?.as_chunks::<8>().0, stop_mask)
 }
 
@@ -182,9 +184,6 @@ pub fn is_printable_ascii(bytes: &[u8]) -> bool {
 /// Index of the first high-bit (`>= 0x80`) byte, or `bytes.len()`.
 #[inline(always)]
 pub fn first_non_ascii(bytes: &[u8]) -> usize {
-    if let Some(n) = first_stop_in_word::<8>(bytes, non_ascii_mask) {
-        return n;
-    }
     scan_or_simd!(
         bytes,
         non_ascii_mask,
@@ -205,9 +204,6 @@ const fn osc_stop_mask(w: u64) -> u64 {
 /// [`is_osc_boundary`] for the class. The rest are `OSC_PUT` bytes.
 #[inline(always)]
 pub fn first_osc_boundary(bytes: &[u8]) -> usize {
-    if let Some(n) = first_stop_in_word::<8>(bytes, osc_stop_mask) {
-        return n;
-    }
     scan_or_simd!(
         bytes,
         osc_stop_mask,
@@ -232,9 +228,6 @@ const fn dcs_stop_mask(w: u64) -> u64 {
 /// [`is_dcs_boundary`] for the class.
 #[inline(always)]
 pub fn first_dcs_boundary(bytes: &[u8]) -> usize {
-    if let Some(n) = first_stop_in_word::<8>(bytes, dcs_stop_mask) {
-        return n;
-    }
     scan_or_simd!(
         bytes,
         dcs_stop_mask,
