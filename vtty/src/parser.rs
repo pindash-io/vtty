@@ -723,64 +723,57 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         let b = bytes[i];
         let state = self.state;
 
-        // ESC aborts the sequence and starts over.
-        if b == 0x1b {
-            self.clear_seq_state();
-        }
-
-        // 8-bit C1 (DEC "anywhere"): the string exit fires first, then
-        // execute or re-enter.
-        if matches!(b, 0x80..=0x9f) {
-            match state {
-                ParseState::OscString => self.osc_end(p, false, bytes, i),
-                ParseState::DcsPassthrough => p.unhook(),
-                _ => {}
-            }
-            self.clear_seq_state();
-            let (action, next) = Self::c1_transition(b);
-            self.apply(p, action, b);
-            self.state = next;
-            return i + 1;
-        }
-
-        // Rare bytes only: the common shapes dispatch inline in `advance`. A
-        // `Csi*` final byte always dispatches, so skip the table lookup.
-        if !self.force_cold()
-            && matches!(b, 0x40..=0x7e)
-            && matches!(
-                state,
-                ParseState::CsiEntry | ParseState::CsiParam | ParseState::CsiIntermediate
-            )
-        {
-            // Same trailing-empty sentinel as the bulk/apply CSI paths.
-            self.dispatch_csi(p, b);
-            self.state = ParseState::Ground;
-            return i + 1;
-        }
-
-        // Parameter / intermediate accumulation for CSI, DCS and ESC states.
-        match state {
-            ParseState::CsiEntry
-            | ParseState::CsiParam
-            | ParseState::CsiIntermediate
-            | ParseState::DcsEntry
-            | ParseState::DcsParam
-            | ParseState::DcsIntermediate => match b {
-                0x20..=0x2f => {
-                    self.push_intermediate(b);
+        match b {
+            // ESC aborts the sequence and starts over, then the table re-enters.
+            0x1b => self.clear_seq_state(),
+            // 8-bit C1 (DEC "anywhere"): the string exit fires first, then
+            // execute or re-enter.
+            0x80..=0x9f => {
+                match state {
+                    ParseState::OscString => self.osc_end(p, false, bytes, i),
+                    ParseState::DcsPassthrough => p.unhook(),
+                    _ => {}
                 }
-                b'0'..=b'9' => self.param_digit(b),
-                b':' => self.param_colon(),
-                b';' => self.param_semicolon(),
-                b'<' | b'=' | b'>' | b'?' => {
+                self.clear_seq_state();
+                let (action, next) = Self::c1_transition(b);
+                self.apply(p, action, b);
+                self.state = next;
+                return i + 1;
+            }
+            // Rare bytes only: the common shapes dispatch inline in `advance`.
+            // A `Csi*` final byte always dispatches, so skip the table lookup.
+            0x40..=0x7e
+                if !self.force_cold()
+                    && matches!(
+                        state,
+                        ParseState::CsiEntry | ParseState::CsiParam | ParseState::CsiIntermediate
+                    ) =>
+            {
+                // Same trailing-empty sentinel as the bulk/apply CSI paths.
+                self.dispatch_csi(p, b);
+                self.state = ParseState::Ground;
+                return i + 1;
+            }
+            // Parameter / intermediate accumulation for CSI, DCS and ESC states.
+            _ => match state {
+                ParseState::CsiEntry
+                | ParseState::CsiParam
+                | ParseState::CsiIntermediate
+                | ParseState::DcsEntry
+                | ParseState::DcsParam
+                | ParseState::DcsIntermediate => match b {
+                    0x20..=0x2f => self.push_intermediate(b),
+                    b'0'..=b'9' => self.param_digit(b),
+                    b':' => self.param_colon(),
+                    b';' => self.param_semicolon(),
+                    b'<' | b'=' | b'>' | b'?' => self.push_intermediate(b),
+                    _ => {}
+                },
+                ParseState::Escape | ParseState::EscapeIntermediate if matches!(b, 0x20..=0x2f) => {
                     self.push_intermediate(b);
                 }
                 _ => {}
             },
-            ParseState::Escape | ParseState::EscapeIntermediate if matches!(b, 0x20..=0x2f) => {
-                self.push_intermediate(b);
-            }
-            _ => {}
         }
 
         let (action, next) = transition(state, b);
