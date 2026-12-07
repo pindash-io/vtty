@@ -108,6 +108,31 @@ const fn utf8_second_byte_valid(lead: u8, second: u8) -> bool {
     }
 }
 
+/// Walks back from `i` over continuation bytes to the lead, returning
+/// `(back, need)`.
+///
+/// `back` is the continuations walked; `need` is the continuations the lead
+/// requires (`0` when the byte before the walk is no lead). A lead outside the
+/// slice reads as `back as usize == i`.
+pub(crate) const fn utf8_lead_back(bytes: &[u8], i: usize) -> (u8, u8) {
+    let mut back = 0_u8;
+    let mut j = i;
+    while j > 0 && back < 3 && matches!(bytes[j - 1], 0x80..=0xbf) {
+        j -= 1;
+        back += 1;
+    }
+    if j == 0 {
+        return (back, 0);
+    }
+    let need = match bytes[j - 1] {
+        0xc2..=0xdf => 1,
+        0xe0..=0xef => 2,
+        0xf0..=0xf4 => 3,
+        _ => 0,
+    };
+    (back, need)
+}
+
 /// If `s` ends with a partial UTF-8 sequence, return its length and the
 /// partial to carry into the next call.
 pub(crate) const fn trailing_partial(s: &[u8]) -> Option<(usize, PartialUtf8)> {
