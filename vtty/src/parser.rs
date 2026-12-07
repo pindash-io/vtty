@@ -285,33 +285,10 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         }
         let mut i = 0;
 
-        // Payload bytes stay raw, split UTF-8 included; the partial carry-over
-        // is ground-only.
-        let ground = self.state == ParseState::Ground;
-
-        // Complete a carried-over partial code point.
-        if ground && self.partial.pending() {
-            // A continuation advances the sequence; any other byte drops it and
-            // prints `U+FFFD`.
-            while i < bytes.len() {
-                if !self.partial.feed(bytes[i]) {
-                    p.print(char::REPLACEMENT_CHARACTER);
-                    break;
-                }
-                i += 1;
-                if self.partial.pending() {
-                    continue;
-                }
-                // Check the numeric value first: control ranges need no `char`, so only
-                // the print branch converts.
-                let cp = self.partial.codepoint();
-                if matches!(cp, 0x00..=0x1f | 0x7f | 0x80..=0x9f) {
-                    p.execute(cp as u8);
-                } else {
-                    p.print(char::from_u32(cp).unwrap_or(char::REPLACEMENT_CHARACTER));
-                }
-                break;
-            }
+        // Complete a carried-over partial code point (ground-only; payload
+        // bytes keep split UTF-8 raw).
+        if self.state == ParseState::Ground && self.partial.pending() {
+            i = self.complete_partial(p, bytes, i);
         }
 
         // Only string payloads skip the scan: a chunk may start mid-CSI and
@@ -322,12 +299,13 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         );
 
         // One detection per chunk; the ground loop takes the prefix length.
-        let valid_end = match (!payload).then(|| trailing_partial(bytes)).flatten() {
-            Some((v, partial)) => {
-                self.partial = partial;
-                v
-            }
-            None => bytes.len(),
+        let valid_end = if payload {
+            bytes.len()
+        } else if let Some((v, partial)) = trailing_partial(&bytes[i..]) {
+            self.partial = partial;
+            i + v
+        } else {
+            bytes.len()
         };
 
         let force_cold = self.force_cold();
@@ -361,6 +339,35 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         if self.state == ParseState::OscString && self.osc.buffer.is_deferred() {
             self.osc_flush(bytes, bytes.len());
         }
+    }
+
+    /// Completes a carried-over partial code point, advancing `i` past its
+    /// continuation bytes.
+    ///
+    /// A non-continuation byte drops the partial and prints `U+FFFD`; that
+    /// byte is then re-processed by the main loop.
+    #[inline]
+    fn complete_partial<P: Perform>(&mut self, p: &mut P, bytes: &[u8], mut i: usize) -> usize {
+        while i < bytes.len() {
+            if !self.partial.feed(bytes[i]) {
+                p.print(char::REPLACEMENT_CHARACTER);
+                break;
+            }
+            i += 1;
+            if self.partial.pending() {
+                continue;
+            }
+            // Check the numeric value first: control ranges need no `char`, so only
+            // the print branch converts.
+            let cp = self.partial.codepoint();
+            if matches!(cp, 0x00..=0x1f | 0x7f | 0x80..=0x9f) {
+                p.execute(cp as u8);
+            } else {
+                p.print(char::from_u32(cp).unwrap_or(char::REPLACEMENT_CHARACTER));
+            }
+            break;
+        }
+        i
     }
 
     /// Returns to the ground state, dropping any partial code point and OSC
@@ -446,61 +453,63 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                 // Control and high-bit bytes are already rejected, so this run needs
                 // no UTF-8 check.
                 let mut end = pos + n;
+
                 // Fused print+LF: a trailing `\n` or `\r\n` is one
                 // `print_line`/`print_crlf_line` call.
-                if end < valid && run[end] == b'\n' {
-                    p.print_line(&run[pos..end]);
-                    pos = end + 1;
-                    continue;
-                }
-                if end + 1 < valid && run[end] == b'\r' && run[end + 1] == b'\n' {
-                    // CRLF storm: one SWAR word per line, dispatched without re-entering
-                    // the loop.
-                    loop {
-                        p.print_crlf_line(&run[pos..end]);
-                        pos = end + 2;
-                        if pos >= valid {
-                            break;
+                match run.get(end..valid) {
+                    Some(&[b'\r', b'\n', ..]) => {
+                        // CRLF storm: one SWAR word per line, dispatched without re-entering
+                        // the loop.
+                        loop {
+                            p.print_crlf_line(&run[pos..end]);
+                            pos = end + 2;
+                            if pos >= valid {
+                                break;
+                            }
+                            let Some(n) = first_non_printable_ascii_word(&run[pos..valid]) else {
+                                break; // run longer than one word (or no full word)
+                            };
+                            if n == 0 {
+                                break; // non-printable at `pos`: general path
+                            }
+                            let next_end = pos + n;
+                            if !matches!(run.get(next_end..valid), Some(&[b'\r', b'\n', ..])) {
+                                // Not a CRLF line: dispatch the bytes, then fall back.
+                                p.print_bytes(&run[pos..next_end]);
+                                pos = next_end;
+                                break;
+                            }
+                            end = next_end;
                         }
-                        let Some(n) = first_non_printable_ascii_word(&run[pos..valid]) else {
-                            break; // run longer than one word (or no full word)
-                        };
-                        if n == 0 {
-                            break; // non-printable at `pos`: general path
-                        }
-                        let next_end = pos + n;
-                        if next_end + 1 >= valid
-                            || run[next_end] != b'\r'
-                            || run[next_end + 1] != b'\n'
-                        {
-                            // Not a CRLF line: dispatch the bytes, then fall back.
-                            p.print_bytes(&run[pos..next_end]);
-                            pos = next_end;
-                            break;
-                        }
-                        end = next_end;
+                        continue;
                     }
-                    continue;
+                    Some(&[b'\n', ..]) => {
+                        p.print_line(&run[pos..end]);
+                        pos = end + 1;
+                        continue;
+                    }
+                    _ => {
+                        p.print_bytes(&run[pos..end]);
+                        pos = end;
+                    }
                 }
-                p.print_bytes(&run[pos..end]);
-                pos = end;
             }
             if pos >= valid {
                 break;
             }
-            let mut b = run[pos];
+            let b = run[pos];
             // Bulk CSI: final byte and params (plus a private marker) in one
             // pass; anything else bails.
-            if !self.force_cold() && b == 0x1b && matches!(run.get(pos + 1), Some(&b'[')) {
+            if !self.force_cold() && matches!(run.get(pos..valid), Some(&[0x1b, b'[', ..])) {
                 // CSI storm: dispatch consecutive `ESC [ …` without a rescan per
                 // sequence; the general `match` below takes the rest.
-                while pos + 1 < valid && run[pos] == 0x1b && run[pos + 1] == b'[' {
+                while matches!(run.get(pos..valid), Some(&[0x1b, b'[', ..])) {
                     let Some(consumed) = self.try_dispatch_csi(p, &run[pos + 2..valid]) else {
                         break;
                     };
                     pos += 2 + consumed;
                 }
-                if pos + 1 >= valid || run[pos] != 0x1b || run[pos + 1] != b'[' {
+                if !matches!(run.get(pos..valid), Some(&[0x1b, b'[', ..])) {
                     continue;
                 }
             }
@@ -513,16 +522,13 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                 }
                 0x00..=0x1f | 0x7f => {
                     // C0 cluster (`\r\n`, `\t\t`): one loop; ESC breaks out.
-                    loop {
+                    p.execute(b);
+                    pos += 1;
+                    while let Some(&b) = run.get(pos..valid).and_then(<[u8]>::first)
+                        && !matches!(b, 0x1b | 0x20..=0x7e | 0x80..)
+                    {
                         p.execute(b);
                         pos += 1;
-                        if pos >= valid {
-                            break;
-                        }
-                        b = run[pos];
-                        if b == 0x1b || !matches!(b, 0x7f | ..0x20) {
-                            break;
-                        }
                     }
                 }
                 0x80..=0x9f => {
@@ -591,41 +597,32 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     /// an intermediate, a marker, C0/DEL, a high byte, or an end past this run.
     #[inline(always)]
     fn try_dispatch_csi<P: Perform>(&mut self, p: &mut P, seq: &[u8]) -> Option<usize> {
-        let &first = seq.first()?;
-
-        if first == b'?'
-            && let Some(consumed) = self.dispatch_dec_mode(p, seq)
-        {
-            return Some(consumed);
-        } else if first.is_ascii_digit()
-            && let Some(consumed) = self.dispatch_params(p, seq)
-        {
-            return Some(consumed);
-        } else if matches!(first, 0x40..=0x7e) {
-            // `CSI <final>`: no params or intermediates, so no accumulator to
-            // touch.
-            p.csi_dispatch(&[], 0, &[], first);
-            return Some(1);
+        match seq.first()? {
+            b'?' if let Some(consumed) = self.dispatch_dec_mode(p, seq) => Some(consumed),
+            b'0'..=b'9' if let Some(consumed) = self.dispatch_params(p, seq) => Some(consumed),
+            &b @ 0x40..=0x7e => {
+                // `CSI <final>`: no params or intermediates, so no accumulator to
+                // touch.
+                p.csi_dispatch(&[], 0, &[], b);
+                Some(1)
+            }
+            _ => self.dispatch_csi_loop(p, seq, 0),
         }
-
-        self.dispatch_csi_loop(p, seq, 0)
     }
 
     /// `CSI ? <digits> h|l`: the private-mode shape shells and TUIs emit.
     #[inline(always)]
     fn dispatch_dec_mode<P: Perform>(&self, p: &mut P, seq: &[u8]) -> Option<usize> {
         let mut i = 1;
-        if !seq.get(i).is_some_and(u8::is_ascii_digit) {
+        if !matches!(seq.get(i), Some(b'0'..=b'9')) {
             return None;
         }
         let mode = param_at(seq, &mut i);
-        match seq.get(i) {
-            Some(&next @ (b'h' | b'l')) => {
-                p.csi_dispatch(&[mode], 0, b"?", next);
-                Some(i + 1)
-            }
-            _ => None,
-        }
+        let &next @ (b'h' | b'l') = seq.get(i)? else {
+            return None;
+        };
+        p.csi_dispatch(&[mode], 0, b"?", next);
+        Some(i + 1)
     }
 
     /// One param, two params, or a longer `;`-list, all ending in one final
@@ -635,11 +632,9 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         let mut i = 0;
         let first = param_at(seq, &mut i);
 
-        if let Some(&next) = seq.get(i) {
-            if matches!(next, 0x40..=0x7e) {
-                return Some(dispatch_final(p, &[first], seq, i));
-            }
-            if next == b';' {
+        match seq.get(i) {
+            Some(&(0x40..=0x7e)) => return Some(dispatch_final(p, &[first], seq, i)),
+            Some(&b';') => {
                 let mut j = i + 1;
                 let second = param_at(seq, &mut j);
                 // A second param needs a digit; `CSI r;H` reports the `-1` the loop
@@ -653,6 +648,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                     return Some(consumed);
                 }
             }
+            _ => {}
         }
 
         self.params.param = first;
@@ -671,25 +667,25 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         seq: &[u8],
         mut i: usize,
     ) -> Option<usize> {
-        while i < seq.len() {
-            if self.param_byte(seq[i]) {
+        while let Some(&b) = seq.get(i) {
+            if self.param_byte(b) {
                 i += 1;
                 continue;
             }
-            match seq[i] {
+            match b {
                 0x3c..=0x3f => {
                     // A private marker is only valid as a prefix; after params, bail to
                     // the cold path.
                     if self.params.len != 0 || !self.params.empty || self.intermediates.len != 0 {
                         return None;
                     }
-                    self.push_intermediate(seq[i]);
+                    self.push_intermediate(b);
                     i += 1;
                 }
                 0x40..=0x7e => {
                     // Param-less CSI dispatches `[]`; a trailing empty param (ConPTY's
                     // `SGR …;m`) is `-1`.
-                    self.dispatch_csi(p, seq[i]);
+                    self.dispatch_csi(p, b);
                     return Some(i + 1);
                 }
                 _ => return None,
@@ -1127,7 +1123,11 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     /// cannot overflow and the saturating arithmetic is unnecessary.
     #[inline(always)]
     const fn param_digit(&mut self, b: u8) {
-        let param = self.params.param * 10 + (b - b'0') as i32;
+        let param = self
+            .params
+            .param
+            .saturating_mul(10)
+            .saturating_add((b - b'0') as i32);
         self.params.param = if param < MAX_PARAM_VALUE {
             param
         } else {
@@ -1246,17 +1246,19 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
 #[inline(always)]
 const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     let mut v = 0_i32;
-    while *i < seq.len() {
-        let d = seq[*i];
+    let mut idx = *i;
+    while idx < seq.len() {
+        let d = seq[idx];
         if !d.is_ascii_digit() {
             break;
         }
-        v = v * 10 + (d - b'0') as i32;
+        v = v.saturating_mul(10).saturating_add((d - b'0') as i32);
         if v > MAX_PARAM_VALUE {
             v = MAX_PARAM_VALUE;
         }
-        *i += 1;
+        idx += 1;
     }
+    *i = idx;
     v
 }
 
