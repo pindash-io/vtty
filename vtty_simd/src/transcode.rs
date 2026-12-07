@@ -1,12 +1,16 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+// Adapted from simdutf (MIT/Apache-2.0, Copyright 2021 The simdutf authors):
+// <https://github.com/simdutf/simdutf>.
+
 //! SIMD UTF-8→UTF-32 transcode: a 64-byte block kernel plus a scalar fallback.
 //!
-//! The shuffle and big-index tables reimplement simdutf's
+//! The shuffle and big-index tables reimplement [simdutf]'s
 //! `shufutf8`/`utf8bigindex` algorithm as `const fn`, so no table data is
-//! checked in. Derived from simdutf (MIT/Apache-2.0), Copyright 2021 The
-//! simdutf authors: <https://github.com/simdutf/simdutf>.
+//! checked in.
+//!
+//! [simdutf]: <https://github.com/simdutf/simdutf>
 
 use fearless_simd::{Level, Simd, prelude::*, u8x16, u16x8, u32x4};
 
