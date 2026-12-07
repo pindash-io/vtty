@@ -405,9 +405,21 @@ pub(crate) fn decode_utf8<P: Perform>(p: &mut P, bytes: &[u8], valid: usize, pos
     const BATCH: usize = 32;
     let mut buf = [0_u32; BATCH];
     let mut n = 0;
-    let mut it = utf8_iter::Utf8Chars::new(&bytes[pos..valid]);
-    while let Some(c) = it.next() {
-        let cp = u32::from(c);
+    let window = &bytes[pos..valid];
+    let mut consumed = 0;
+    // Valid chars, then one `U+FFFD` per invalid maximal subpart, as
+    // `(code point, byte length)` pairs.
+    let cps = window.utf8_chunks().flat_map(|chunk| {
+        chunk
+            .valid()
+            .chars()
+            .map(|c| (u32::from(c), c.len_utf8()))
+            .chain(
+                (!chunk.invalid().is_empty())
+                    .then_some((char::REPLACEMENT_CHARACTER as u32, chunk.invalid().len())),
+            )
+    });
+    for (cp, len) in cps {
         if cp < 0xa0 {
             // A C1 control (U+0080..=U+009F) decoded from its 2-byte form.
             flush_cps(p, &buf, &mut n);
@@ -415,15 +427,12 @@ pub(crate) fn decode_utf8<P: Perform>(p: &mut P, bytes: &[u8], valid: usize, pos
         } else {
             push_cp(p, &mut buf, &mut n, cp);
         }
-        let rest = it.as_slice();
-        if rest.is_empty() || rest[0] < 0xa0 {
+        consumed += len;
+        if matches!(window.get(consumed), None | Some(..0xa0)) {
             break;
         }
     }
     flush_cps(p, &buf, &mut n);
-    // The consumed byte count is not `c.len_utf8()` for invalid UTF-8
-    // (U+FFFD is 3 bytes but a lone byte consumes 1).
-    let consumed = (valid - pos) - it.as_slice().len();
     consumed.max(1)
 }
 

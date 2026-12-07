@@ -44,7 +44,6 @@ bitflags = "2"
 const-hex = { version = "1.20.0", default-features = false }
 smallvec = { version = "2.0.0-rc.1", default-features = false }
 compact_str = { version = "0.10.0", default-features = false }
-utf8_iter = "1"
 
 icu_properties = { version = "=2.4.0", features = ["compiled_data", "alloc"] }
 icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }

@@ -1129,7 +1129,6 @@ dependencies = [
  "rio-vt",
  "simdutf8",
  "smallvec 2.0.0-rc.1",
- "utf8_iter",
  "vte",
  "vtty_codec",
  "vtty_core",

@@ -32,7 +32,6 @@ vtty_status = { workspace = true, optional = true }
 
 bitflags.workspace = true
 smallvec.workspace = true
-utf8_iter.workspace = true
 
 simdutf8 = { workspace = true, optional = true }
 
