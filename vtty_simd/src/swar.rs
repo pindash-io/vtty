@@ -19,21 +19,6 @@ const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
 const SPLAT_7F: u64 = 0x7f7f_7f7f_7f7f_7f7f;
 const SPLAT_80: u64 = 0x8080_8080_8080_8080;
 
-/// SWAR byte-equality mask.
-///
-/// Bits set where the little-endian word `w` holds `b`. The classic zero-byte
-/// detector (`x.wrapping_sub(SPLAT_01) & !x & SPLAT_80`) applied to the
-/// byte's splat.
-///
-/// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
-/// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
-/// truncates the `+7`).
-#[inline(always)]
-const fn swar_byte_eq(w: u64, b: u8) -> u64 {
-    let x = w ^ (SPLAT_01 * (b as u64));
-    x.wrapping_sub(SPLAT_01) & !x & SPLAT_80
-}
-
 /// Minimum run length that pays for the SIMD dispatch; below it the SWAR path
 /// is faster, and ANSI-dense input produces runs this short.
 #[cfg(feature = "simd")]
@@ -59,14 +44,29 @@ macro_rules! scan_or_simd {
     }};
 }
 
+/// SWAR byte-equality mask.
+///
+/// Bits set where the little-endian word `w` holds `b`. The classic zero-byte
+/// detector (`x.wrapping_sub(SPLAT_01) & !x & SPLAT_80`) applied to the
+/// byte's splat.
+///
+/// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
+/// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
+/// truncates the `+7`).
+#[inline(always)]
+const fn swar_byte_eq(w: u64, b: u8) -> u64 {
+    let x = w ^ (SPLAT_01 * (b as u64));
+    x.wrapping_sub(SPLAT_01) & !x & SPLAT_80
+}
+
 /// SWAR scan over whole words.
 ///
 /// Index of the first byte whose `stop_mask` bit is set, or `None` when every
 /// word is clear.
 #[inline(always)]
-fn first_stop_word(bytes: &[u8], stop_mask: impl Fn(u64) -> u64) -> Option<usize> {
-    for (i, chunk) in bytes.as_chunks::<8>().0.iter().enumerate() {
-        let stop = stop_mask(u64::from_le_bytes(*chunk));
+fn first_stop_word(words: &[[u8; 8]], stop_mask: impl Fn(u64) -> u64) -> Option<usize> {
+    for (i, &word) in words.iter().enumerate() {
+        let stop = stop_mask(u64::from_le_bytes(word));
         if stop == 0 {
             continue;
         }
@@ -87,7 +87,7 @@ fn first_where(
 ) -> usize {
     let whole = bytes.len() & !7;
     let (words, tail) = bytes.split_at(whole);
-    if let Some(i) = first_stop_word(words, stop_mask) {
+    if let Some(i) = first_stop_word(words.as_chunks::<8>().0, stop_mask) {
         return i;
     }
     whole + tail.iter().position(is_stop).unwrap_or(tail.len())
@@ -139,7 +139,7 @@ fn first_stop_in_word<const N: usize>(
     stop_mask: impl Fn(u64) -> u64,
 ) -> Option<usize> {
     debug_assert!(N > 0 && N.is_multiple_of(8), "probe window is whole words");
-    first_stop_word(bytes.get(..N)?, stop_mask)
+    first_stop_word(bytes.first_chunk::<N>()?.as_chunks::<8>().0, stop_mask)
 }
 
 /// `first_stop_in_word` for the ground state's printable-run scan.
