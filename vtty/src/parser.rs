@@ -767,7 +767,8 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                     b'0'..=b'9' => self.param_digit(b),
                     b':' => self.param_colon(),
                     b';' => self.param_semicolon(),
-                    b'<' | b'=' | b'>' | b'?' => self.push_intermediate(b),
+                    // Private markers (`<` `=` `>` `?`).
+                    0x3c..=0x3f => self.push_intermediate(b),
                     _ => {}
                 },
                 ParseState::Escape | ParseState::EscapeIntermediate if matches!(b, 0x20..=0x2f) => {
