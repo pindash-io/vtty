@@ -7,14 +7,13 @@
 
 #[cfg(feature = "simd")]
 use crate::byte::is_esc;
-use crate::byte::{CAN, DEL, ESC, SEMICOLON};
+use crate::byte::{CAN, DEL, ESC, SEMICOLON, SUB};
 use crate::byte::{is_dcs_boundary, is_non_ascii, is_non_printable, is_osc_boundary};
 
 /// Byte-splat constants.
 ///
 /// Byte `xx` repeated in every lane of a 64-bit word.
 const SPLAT_01: u64 = 0x0101_0101_0101_0101;
-const SPLAT_03: u64 = 0x0303_0303_0303_0303;
 const SPLAT_SPACE: u64 = 0x2020_2020_2020_2020;
 const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
 const SPLAT_80: u64 = 0x8080_8080_8080_8080;
@@ -209,10 +208,11 @@ pub fn first_osc_boundary(bytes: &[u8]) -> usize {
 /// `b >= DEL`, or `CAN`/`SUB`/`ESC`.
 #[inline(always)]
 const fn dcs_stop_mask(w: u64) -> u64 {
-    // CAN (0x18), SUB (0x1A), ESC (0x1B) share the top six bits; EM (0x19)
-    // does too, so exclude it.
-    let cancel_or_esc = swar_byte_eq(w & !SPLAT_03, CAN) & !swar_byte_eq(w, 0x19);
-    (w & SPLAT_80) | cancel_or_esc | swar_byte_eq(w, DEL)
+    (w & SPLAT_80)
+        | swar_byte_eq(w, CAN)
+        | swar_byte_eq(w, SUB)
+        | swar_byte_eq(w, ESC)
+        | swar_byte_eq(w, DEL)
 }
 
 /// Index of the first byte that ends a DCS passthrough run; see
@@ -270,5 +270,13 @@ mod tests {
                 "DCS boundary at len {len}"
             );
         }
+    }
+
+    /// `EM` (0x19) then `CAN` (0x18) — the fuzz-crash pattern. `swar_byte_eq`'s
+    /// borrow false-positives must not cancel the CAN match.
+    #[test]
+    fn dcs_stop_mask_flags_can_after_em() {
+        let word = [0x19, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x13];
+        assert_eq!(first_dcs_boundary(&word), 1, "CAN after EM is a boundary");
     }
 }
