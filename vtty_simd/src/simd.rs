@@ -3,9 +3,10 @@
 
 //! SIMD-accelerated byte scans for the hot paths.
 
+use fearless_simd::{Level, Simd, mask8x16, prelude::*, u8x16, u32x4};
+
 use crate::byte::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB};
 use crate::byte::{is_dcs_boundary, is_esc, is_non_ascii, is_non_printable, is_osc_boundary};
-use crate::fearless_simd::{Level, Simd, mask8x16, prelude::*, u8x16};
 
 /// What terminates the scan run.
 #[derive(Clone, Copy)]
@@ -240,4 +241,56 @@ fn first_set<S: Simd>(mask: mask8x16<S>) -> usize {
         .iter()
         .position(|&m| m != 0)
         .unwrap_or(16)
+}
+
+/// One UTF-8 byte's seven payload bits.
+///
+/// The lead and continuation markers sit above them.
+pub(super) const PAYLOAD_MASK: u32 = 0x7f;
+
+/// Mask + shift + or a shuffled `u32x4` (the 3-byte `0x924` layout) into four
+/// code points. Shared by [`decode_3byte`] and the 2/3-byte-mix table path.
+#[inline(always)]
+pub(super) fn finish_u32x4_3byte<S: Simd>(simd: S, p: u32x4<S>) -> [u32; 4] {
+    let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
+    let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
+    let high = simd.shr_u32x4(p & simd.splat_u32x4(0x0f0000), 4);
+    ((ascii | middle) | high).into()
+}
+
+/// Decode four consecutive 3-byte code points from 16 bytes (the last 4 are
+/// ignored). The simdutf `0x924` fast path: one fixed shuffle gathers each
+/// 3-byte group into a u32 lane, then mask + shift + or.
+#[inline(always)]
+pub(super) fn decode_3byte<S: Simd>(simd: S, bytes: &[u8; 16]) -> [u32; 4] {
+    let v = u8x16::load_array_ref(simd, bytes);
+    // Gather [2,1,0] [5,4,3] [8,7,6] [11,10,9] into four little-endian u32
+    // lanes. Index 0 pads the high byte of each lane; `finish_u32x4_3byte`
+    // ignores that byte, so every index is in range and `swizzle_dyn` suffices.
+    let sh = u8x16::load_array(simd, [2, 1, 0, 0, 5, 4, 3, 0, 8, 7, 6, 0, 11, 10, 9, 0]);
+    let perm = simd.swizzle_dyn_u8x16(v, sh);
+    finish_u32x4_3byte(simd, perm.bitcast())
+}
+
+/// Decode four consecutive 3-byte code points (12 bytes) into `[u32; 4]` via
+/// the architecture baseline.
+#[inline(always)]
+pub fn decode_3byte_dispatch(bytes: &[u8; 16]) -> [u32; 4] {
+    let level = Level::baseline();
+    dispatch!(level, simd => decode_3byte(simd, bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_3byte_decodes_four_cjk() {
+        // 中 (U+4E2D) 文 (U+6587) 日 (U+65E5) 本 (U+672C)
+        let bytes = [
+            0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac, 0, 0, 0, 0,
+        ];
+        let out = dispatch!(Level::baseline(), simd => decode_3byte(simd, &bytes));
+        assert_eq!(out, [0x4e2d, 0x6587, 0x65e5, 0x672c]);
+    }
 }

@@ -48,16 +48,16 @@ The parser is O(n) and bounds every buffer it owns:
 | `parser.rs`      | `Parser` state machine, inline per-state dispatch, boundary scans |
 | `table.rs`       | compile-time DEC VT500 transition table                           |
 | `utf8.rs`        | incremental UTF-8 decoding                                        |
-| `simd.rs`        | SIMD UTF-8 transcode (`simd_transcode`)                           |
-| `utf8_tables.rs` | compile-time SIMD transcode tables (`simd_transcode`)             |
 
 `vtty_simd` (byte scanning):
 
-| file      | role                                                   |
-| ---       | ---                                                    |
-| `byte.rs` | byte classes: predicates and constants                 |
-| `swar.rs` | SWAR scanners and the scan entry points                |
-| `simd.rs` | SIMD scans, `first_set`, and the `dispatch!` macro      |
+| file           | role                                                   |
+| ---            | ---                                                    |
+| `byte.rs`      | byte classes: predicates and constants                 |
+| `swar.rs`      | SWAR scanners and the scan entry points                |
+| `simd.rs`      | SIMD scans, `first_set`, and the `dispatch!` macro      |
+| `utf8.rs`      | scalar UTF-8 decode helper                             |
+| `transcode.rs` | SIMD UTF-8→UTF-32 transcode + tables (`transcode`)     |
 
 `vtty_core` (contract + model + wire):
 
@@ -96,7 +96,7 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 - `trailing_partial` detects a split code point; the partial is carried in `Parser`. `decode_utf8` dispatches multi-byte runs; with `simd` it validates a window via `simdutf8` and batch-dispatches (ASCII via `print_bytes`, non-ASCII via `print_codepoints`, C1 via `execute`).
 - Malformed input follows W3C "Substitution of Maximal Subparts": one `U+FFFD` per invalid maximal subpart; standalone C1 keeps `execute` semantics (same as `vte`, `rio-vt`, ghostty).
 - `simd`: `vtty_simd` provides the boundary scans — SWAR for short runs, `fearless_simd` baseline dispatch (SSE2 on x86, NEON on aarch64) for long ones.
-- `simd_transcode`: `decode_block` transcodes a validated window in 64-byte blocks (one end-of-code-point mask per block, 12-byte chunk loop) via `decode_utf8_12` (the `0x924` 3-byte fast path + `utf8bigindex`/`shufutf8` tables, computed by `const fn` in `utf8_tables.rs`).
+- `simd_transcode`: `vtty_simd::transcode_utf8` transcodes a validated window in 64-byte blocks (one end-of-code-point mask per block, 12-byte chunk loop) via `decode_utf8_12` (the `0x924` 3-byte fast path + `utf8bigindex`/`shufutf8` tables, computed by `const fn`).
 
 ## Public API
 

@@ -103,12 +103,8 @@ extern crate std;
 
 mod limits;
 mod parser;
-#[cfg(feature = "simd")]
-mod simd;
 mod table;
 mod utf8;
-#[cfg(feature = "simd_transcode")]
-mod utf8_tables;
 
 pub use vtty_core::*;
 #[cfg(feature = "status")]

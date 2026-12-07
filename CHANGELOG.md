@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `parse_effects` now collects from `Effects`, so a sink that applies effects no longer builds an intermediate list.
 - Moved the DEC Special Graphics glyph table into `Charset`, as a 32-entry array indexed by code point. `Charset::Dec.map` no longer range-checks before the lookup: the table's length is the range.
+- Moved the SIMD UTF-8→UTF-32 transcode (tables + block kernel) from `vtty` to `vtty_simd`, behind the new `vtty_simd/transcode` feature; `vtty`'s `simd_transcode` now forwards to it.
 
 ### Removed
 
