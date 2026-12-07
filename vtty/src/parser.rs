@@ -500,16 +500,17 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
             let b = run[pos];
             // Bulk CSI: final byte and params (plus a private marker) in one
             // pass; anything else bails.
-            if !self.force_cold() && matches!(run.get(pos..valid), Some(&[0x1b, b'[', ..])) {
+            if !self.force_cold() {
                 // CSI storm: dispatch consecutive `ESC [ …` without a rescan per
                 // sequence; the general `match` below takes the rest.
-                while let Some(&[0x1b, b'[', ref seq @ ..]) = run.get(pos..valid) {
-                    let Some(consumed) = self.try_dispatch_csi(p, seq) else {
-                        break;
-                    };
+                let mut dispatched = false;
+                while let Some(&[0x1b, b'[', ref seq @ ..]) = run.get(pos..valid)
+                    && let Some(consumed) = self.try_dispatch_csi(p, seq)
+                {
                     pos += 2 + consumed;
+                    dispatched = true;
                 }
-                if !matches!(run.get(pos..valid), Some(&[0x1b, b'[', ..])) {
+                if dispatched && !matches!(run.get(pos..valid), Some(&[0x1b, b'[', ..])) {
                     continue;
                 }
             }
