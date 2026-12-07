@@ -7,16 +7,16 @@
 
 #[cfg(feature = "simd")]
 use crate::byte::is_esc;
-use crate::byte::{CAN, DEL, ESC, SEMICOLON, SUB};
+use crate::byte::{CAN, DEL, ESC, SEMICOLON};
 use crate::byte::{is_dcs_boundary, is_non_ascii, is_non_printable, is_osc_boundary};
 
 /// Byte-splat constants.
 ///
 /// Byte `xx` repeated in every lane of a 64-bit word.
 const SPLAT_01: u64 = 0x0101_0101_0101_0101;
+const SPLAT_03: u64 = 0x0303_0303_0303_0303;
 const SPLAT_SPACE: u64 = 0x2020_2020_2020_2020;
 const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
-const SPLAT_7F: u64 = 0x7f7f_7f7f_7f7f_7f7f;
 const SPLAT_80: u64 = 0x8080_8080_8080_8080;
 
 /// Minimum run length that pays for the SIMD dispatch; below it the SWAR path
@@ -114,10 +114,8 @@ const fn esc_mask(w: u64) -> u64 {
 #[inline(always)]
 const fn non_printable_mask(w: u64) -> u64 {
     let lt_20 = w.wrapping_sub(SPLAT_SPACE) & !w & SPLAT_80; // b < 0x20
-    let gt_del = w & SPLAT_80; // b > DEL
-    let x = w ^ SPLAT_7F;
-    let eq_7f = x.wrapping_sub(SPLAT_01) & !x & SPLAT_80; // b == DEL
-    lt_20 | gt_del | eq_7f
+    let ge_7f = (w & SPLAT_80) | swar_byte_eq(w, DEL); // b >= DEL
+    lt_20 | ge_7f
 }
 
 /// SWAR mask for non-ASCII bytes (`b >= 0x80`).
@@ -170,7 +168,7 @@ pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
 }
 
 /// Whether every byte is printable ASCII (`0x20..=0x7e`).
-#[inline]
+#[inline(always)]
 pub fn is_printable_ascii(bytes: &[u8]) -> bool {
     first_non_printable_ascii(bytes) == bytes.len()
 }
@@ -208,14 +206,13 @@ pub fn first_osc_boundary(bytes: &[u8]) -> usize {
 
 /// SWAR mask for DCS boundaries.
 ///
-/// `> DEL`, `CAN`, `SUB`, `ESC`, `DEL`.
+/// `b >= DEL`, or `CAN`/`SUB`/`ESC`.
 #[inline(always)]
 const fn dcs_stop_mask(w: u64) -> u64 {
-    (w & SPLAT_80)
-        | swar_byte_eq(w, CAN)
-        | swar_byte_eq(w, SUB)
-        | swar_byte_eq(w, ESC)
-        | swar_byte_eq(w, DEL)
+    // CAN (0x18), SUB (0x1A), ESC (0x1B) share the top six bits; EM (0x19)
+    // does too, so exclude it.
+    let cancel_or_esc = swar_byte_eq(w & !SPLAT_03, CAN) & !swar_byte_eq(w, 0x19);
+    (w & SPLAT_80) | cancel_or_esc | swar_byte_eq(w, DEL)
 }
 
 /// Index of the first byte that ends a DCS passthrough run; see
