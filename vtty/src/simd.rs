@@ -126,10 +126,9 @@ fn decode_utf8_12<S: Simd>(
 #[cfg(feature = "simd_transcode")]
 #[inline(always)]
 fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
-    let n = bytes.len();
     let mut written = 0;
     let mut pos = 0;
-    if n >= 76 {
+    if bytes.len() >= 76 {
         // 64-bit continuation mask from the first 64 bytes (4-way unrolled).
         // A continuation byte is `10xxxxxx`: as a signed byte it is `< -64`.
         let cont_mark = simd.splat_i8x16(-64);
@@ -165,8 +164,7 @@ fn decode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usiz
         return (written, pos);
     }
     // Sub-64-byte tail: scalar decode.
-    while pos < n {
-        let b0 = bytes[pos];
+    while let Some(&b0) = bytes.get(pos) {
         let (cp, len) = match b0 {
             0x00..=0x7f => (b0 as u32, 1),
             0xe0..=0xef if let Some(chunk) = bytes[pos..].first_chunk::<3>() => {

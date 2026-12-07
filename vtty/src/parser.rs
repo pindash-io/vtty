@@ -667,25 +667,25 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         seq: &[u8],
         mut i: usize,
     ) -> Option<usize> {
-        while i < seq.len() {
-            if self.param_byte(seq[i]) {
+        while let Some(&b) = seq.get(i) {
+            if self.param_byte(b) {
                 i += 1;
                 continue;
             }
-            match seq[i] {
+            match b {
                 0x3c..=0x3f => {
                     // A private marker is only valid as a prefix; after params, bail to
                     // the cold path.
                     if self.params.len != 0 || !self.params.empty || self.intermediates.len != 0 {
                         return None;
                     }
-                    self.push_intermediate(seq[i]);
+                    self.push_intermediate(b);
                     i += 1;
                 }
                 0x40..=0x7e => {
                     // Param-less CSI dispatches `[]`; a trailing empty param (ConPTY's
                     // `SGR …;m`) is `-1`.
-                    self.dispatch_csi(p, seq[i]);
+                    self.dispatch_csi(p, b);
                     return Some(i + 1);
                 }
                 _ => return None,
