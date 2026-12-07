@@ -65,11 +65,10 @@ macro_rules! dispatch {
 /// cost more than the scan.
 macro_rules! scan_or_fast {
     ($bytes:expr, $kind:ident, $is_stop:expr) => {{
-        if matches!($bytes.first(), Some(b) if $is_stop(b)) {
-            return 0;
-        }
-        if matches!($bytes.get(1), Some(b) if $is_stop(b)) {
-            return 1;
+        match $bytes {
+            [b0, ..] if $is_stop(b0) => return 0,
+            [_, b1, ..] if $is_stop(b1) => return 1,
+            _ => {}
         }
         let level = Level::baseline();
         dispatch!(level, simd => first_matching(simd, $bytes, ScanKind::$kind))
