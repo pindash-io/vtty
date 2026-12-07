@@ -317,10 +317,7 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     let mut i = 0;
     while i < s.len() {
         let (count, consumed) = vtty_simd::transcode_utf8(&s[i..], &mut buf);
-        // A control-free block dispatches the whole run in one call.
-        if !vtty_simd::any_control(&buf[..count]) {
-            p.print_codepoints(&buf[..count]);
-        } else {
+        if vtty_simd::any_control(&buf[..count]) {
             let mut start = 0;
             for k in 0..count {
                 let cp = buf[k];
@@ -335,6 +332,9 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
             if start < count {
                 p.print_codepoints(&buf[start..count]);
             }
+        } else {
+            // A control-free block dispatches the whole run in one call.
+            p.print_utf8(&s[i..i + consumed]);
         }
         i += consumed;
     }
@@ -527,8 +527,12 @@ mod decode_utf8_tests {
             execs: Vec<u8>,
         }
         impl Perform for Sink {
-            fn print_codepoints(&mut self, cps: &[u32]) {
-                self.cps.extend_from_slice(cps);
+            fn print_utf8(&mut self, s: &[u8]) {
+                self.cps.extend(
+                    s.utf8_chunks()
+                        .flat_map(|chunk| chunk.valid().chars())
+                        .map(|c| c as u32),
+                );
                 self.calls += 1;
             }
             fn print_bytes(&mut self, s: &[u8]) {
@@ -539,7 +543,7 @@ mod decode_utf8_tests {
             }
         }
 
-        // A short mixed window decodes into one print_codepoints run
+        // A short mixed window decodes into one print_utf8 run
         // (ASCII + CJK + emoji together), not per-boundary callbacks.
         let input = "日本語 🚀 ".as_bytes();
         let mut sink = Sink {
@@ -550,7 +554,7 @@ mod decode_utf8_tests {
         };
         let consumed = decode_utf8(&mut sink, input, input.len(), 0);
         assert_eq!(consumed, input.len());
-        assert_eq!(sink.calls, 1, "one batched print_codepoints");
+        assert_eq!(sink.calls, 1, "one batched print_utf8");
         let expected: Vec<u32> = "日本語 🚀 ".chars().map(|c| c as u32).collect();
         assert_eq!(sink.cps, expected);
         assert!(sink.execs.is_empty());
