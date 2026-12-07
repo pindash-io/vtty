@@ -503,8 +503,8 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
             if !self.force_cold() && matches!(run.get(pos..valid), Some(&[0x1b, b'[', ..])) {
                 // CSI storm: dispatch consecutive `ESC [ …` without a rescan per
                 // sequence; the general `match` below takes the rest.
-                while matches!(run.get(pos..valid), Some(&[0x1b, b'[', ..])) {
-                    let Some(consumed) = self.try_dispatch_csi(p, &run[pos + 2..valid]) else {
+                while let Some(&[0x1b, b'[', ref seq @ ..]) = run.get(pos..valid) {
+                    let Some(consumed) = self.try_dispatch_csi(p, seq) else {
                         break;
                     };
                     pos += 2 + consumed;
@@ -639,13 +639,17 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                 let second = param_at(seq, &mut j);
                 // A second param needs a digit; `CSI r;H` reports the `-1` the loop
                 // would push.
-                if j > i + 1 && matches!(seq.get(j), Some(0x40..=0x7e)) {
-                    return Some(dispatch_final(p, &[first, second], seq, j));
-                }
-                if seq.get(j) == Some(&b';')
-                    && let Some(consumed) = self.dispatch_param_list(p, seq, j, first, second)
-                {
-                    return Some(consumed);
+                match seq.get(j) {
+                    Some(&(0x40..=0x7e)) if j > i + 1 => {
+                        return Some(dispatch_final(p, &[first, second], seq, j));
+                    }
+                    Some(&b';')
+                        if let Some(consumed) =
+                            self.dispatch_param_list(p, seq, j, first, second) =>
+                    {
+                        return Some(consumed);
+                    }
+                    _ => {}
                 }
             }
             _ => {}
