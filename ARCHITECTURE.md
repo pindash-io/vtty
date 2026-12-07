@@ -7,6 +7,7 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 - `vtty`: the parser facade over `vtty_core`, plus the feature-gated wire protocols.
 - `vtty_core`: the irreducible core — the `Perform`/`Event`/`Recording` contract, terminal model types, the byte-cursor `State` sink, and the winit-free keyboard model + encoders. Shared with `vtty_codec`.
 - `vtty_codec`: `no_std` binary `Encode`/`Decode` codec (generic + `vtty_core` impls).
+- `vtty_simd`: SWAR + SIMD byte-scanning primitives (byte classes, boundary scans, baseline dispatch) shared by `vtty` and `vtty_width`.
 - `vtty_width`: the three-layer display cell-width model — per-char width (Layer 1), the emoji DFA (Layer 2), and the write-order derived width (`write_order`, Layer 3), plus the byte↔cell walkers.
 - `vtty_grapheme`: UAX #29 grapheme cluster segmentation.
 - `vtty_status`: `OSC 7501` Program Status Protocol.
@@ -19,7 +20,7 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 - **Zero-allocation hot path**: `Parser::advance` dispatches to a `Perform` sink; the owned `Event` API (`parse_events`) is tests/tooling only.
 - **Panic-free**: `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic`.
 - **`no_std` by default**: `simd` (default) enables SIMD; `simd_transcode` adds the UTF-8→UTF-32 path.
-- **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional, so a build has one shape; the SIMD paths are the only per-parser choice.
+- **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional; SIMD is a compile-time feature (`simd`), not a per-parser toggle.
 - **Byte-accurate UTF-8**: partial code points are carried across calls.
 
 ## Resource limits
@@ -46,11 +47,17 @@ The parser is O(n) and bounds every buffer it owns:
 | `limits.rs`      | single source of truth for the parser resource limits             |
 | `parser.rs`      | `Parser` state machine, inline per-state dispatch, boundary scans |
 | `table.rs`       | compile-time DEC VT500 transition table                           |
-| `scan.rs`        | SWAR boundary scanners                                            |
 | `utf8.rs`        | incremental UTF-8 decoding                                        |
-| `simd.rs`        | SIMD byte scans + UTF-8 transcode (`simd` + `simd_transcode`) |
-| `utf8_tables.rs` | compile-time SIMD transcode tables (`simd_transcode`)         |
-| `utils.rs`       | byte classes shared by the scalar and vector scanners             |
+| `simd.rs`        | SIMD UTF-8 transcode (`simd_transcode`)                           |
+| `utf8_tables.rs` | compile-time SIMD transcode tables (`simd_transcode`)             |
+
+`vtty_simd` (byte scanning):
+
+| file      | role                                                   |
+| ---       | ---                                                    |
+| `byte.rs` | byte classes: predicates and constants                 |
+| `swar.rs` | SWAR scanners and the scan entry points                |
+| `simd.rs` | SIMD scans, `first_set`, and the `dispatch!` macro      |
 
 `vtty_core` (contract + model + wire):
 
@@ -88,7 +95,7 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 
 - `trailing_partial` detects a split code point; the partial is carried in `Parser`. `decode_utf8` dispatches multi-byte runs; with `simd` it validates a window via `simdutf8` and batch-dispatches (ASCII via `print_bytes`, non-ASCII via `print_codepoints`, C1 via `execute`).
 - Malformed input follows W3C "Substitution of Maximal Subparts": one `U+FFFD` per invalid maximal subpart; standalone C1 keeps `execute` semantics (same as `vte`, `rio-vt`, ghostty).
-- `simd`: `fearless_simd` baseline dispatch (SSE2 on x86, NEON on aarch64); `first_non_printable`/`first_esc` scan 16 bytes at a time.
+- `simd`: `vtty_simd` provides the boundary scans — SWAR for short runs, `fearless_simd` baseline dispatch (SSE2 on x86, NEON on aarch64) for long ones.
 - `simd_transcode`: `decode_block` transcodes a validated window in 64-byte blocks (one end-of-code-point mask per block, 12-byte chunk loop) via `decode_utf8_12` (the `0x924` 3-byte fast path + `utf8bigindex`/`shufutf8` tables, computed by `const fn` in `utf8_tables.rs`).
 
 ## Public API

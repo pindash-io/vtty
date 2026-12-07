@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Added `Effects`, a cursor that decodes one `SgrEffect` at a time, and `two_simple_effects` for the two-parameter form (`1;31`).
+- Added the `vtty_simd` crate: SWAR and SIMD byte-scanning primitives shared by `vtty` and `vtty_width`.
 
 ### Changed
 
@@ -19,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Removed `dec_special_graphics`; translate through `Charset::Dec.map` instead.
 - Removed `two_effects`: it covered only `1;38;2;r;g;b`, and `Effects` decodes that shape without a special case.
+- Removed `Parser::with_simd`: SIMD is now a compile-time feature (`simd`), not a per-parser toggle.
 
 ## [0.2.1] (2026-11-21)
 
