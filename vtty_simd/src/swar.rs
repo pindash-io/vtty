@@ -155,17 +155,11 @@ pub fn first_non_printable_ascii_word(bytes: &[u8]) -> Option<usize> {
 #[inline(always)]
 pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
     // ANSI-dense input and short lines leave 0- and 1-byte runs, where a full
-    // 8-byte SWAR word is overkill.
-    if matches!(bytes.first(), Some(b) if is_non_printable(b)) {
-        return 0;
-    }
-    if matches!(bytes.get(1), Some(b) if is_non_printable(b)) {
-        return 1;
-    }
-    // One SWAR word over the first 8 bytes catches short runs (a word then ESC
-    // or CR/LF) without the SIMD dispatch; long runs fall through to it.
-    if let Some(n) = first_non_printable_ascii_word(bytes) {
-        return n;
+    // SWAR/SIMD probe is overkill.
+    match bytes {
+        [b0, ..] if is_non_printable(b0) => return 0,
+        [_, b1, ..] if is_non_printable(b1) => return 1,
+        _ => {}
     }
     scan_or_simd!(
         bytes,
