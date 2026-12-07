@@ -16,23 +16,7 @@ use crate::byte::{is_dcs_boundary, is_non_ascii, is_non_printable, is_osc_bounda
 const SPLAT_01: u64 = 0x0101_0101_0101_0101;
 const SPLAT_SPACE: u64 = 0x2020_2020_2020_2020;
 const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
-const SPLAT_7F: u64 = 0x7f7f_7f7f_7f7f_7f7f;
 const SPLAT_80: u64 = 0x8080_8080_8080_8080;
-
-/// SWAR byte-equality mask.
-///
-/// Bits set where the little-endian word `w` holds `b`. The classic zero-byte
-/// detector (`x.wrapping_sub(SPLAT_01) & !x & SPLAT_80`) applied to the
-/// byte's splat.
-///
-/// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
-/// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
-/// truncates the `+7`).
-#[inline(always)]
-const fn swar_byte_eq(w: u64, b: u8) -> u64 {
-    let x = w ^ (SPLAT_01 * (b as u64));
-    x.wrapping_sub(SPLAT_01) & !x & SPLAT_80
-}
 
 /// Minimum run length that pays for the SIMD dispatch; below it the SWAR path
 /// is faster, and ANSI-dense input produces runs this short.
@@ -59,14 +43,29 @@ macro_rules! scan_or_simd {
     }};
 }
 
+/// SWAR byte-equality mask.
+///
+/// Bits set where the little-endian word `w` holds `b`. The classic zero-byte
+/// detector (`x.wrapping_sub(SPLAT_01) & !x & SPLAT_80`) applied to the
+/// byte's splat.
+///
+/// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
+/// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
+/// truncates the `+7`).
+#[inline(always)]
+const fn swar_byte_eq(w: u64, b: u8) -> u64 {
+    let x = w ^ (SPLAT_01 * (b as u64));
+    x.wrapping_sub(SPLAT_01) & !x & SPLAT_80
+}
+
 /// SWAR scan over whole words.
 ///
 /// Index of the first byte whose `stop_mask` bit is set, or `None` when every
 /// word is clear.
 #[inline(always)]
-fn first_stop_word(bytes: &[u8], stop_mask: impl Fn(u64) -> u64) -> Option<usize> {
-    for (i, chunk) in bytes.as_chunks::<8>().0.iter().enumerate() {
-        let stop = stop_mask(u64::from_le_bytes(*chunk));
+fn first_stop_word(words: &[[u8; 8]], stop_mask: impl Fn(u64) -> u64) -> Option<usize> {
+    for (i, &word) in words.iter().enumerate() {
+        let stop = stop_mask(u64::from_le_bytes(word));
         if stop == 0 {
             continue;
         }
@@ -87,7 +86,7 @@ fn first_where(
 ) -> usize {
     let whole = bytes.len() & !7;
     let (words, tail) = bytes.split_at(whole);
-    if let Some(i) = first_stop_word(words, stop_mask) {
+    if let Some(i) = first_stop_word(words.as_chunks::<8>().0, stop_mask) {
         return i;
     }
     whole + tail.iter().position(is_stop).unwrap_or(tail.len())
@@ -114,10 +113,8 @@ const fn esc_mask(w: u64) -> u64 {
 #[inline(always)]
 const fn non_printable_mask(w: u64) -> u64 {
     let lt_20 = w.wrapping_sub(SPLAT_SPACE) & !w & SPLAT_80; // b < 0x20
-    let gt_del = w & SPLAT_80; // b > DEL
-    let x = w ^ SPLAT_7F;
-    let eq_7f = x.wrapping_sub(SPLAT_01) & !x & SPLAT_80; // b == DEL
-    lt_20 | gt_del | eq_7f
+    let ge_7f = (w & SPLAT_80) | swar_byte_eq(w, DEL); // b >= DEL
+    lt_20 | ge_7f
 }
 
 /// SWAR mask for non-ASCII bytes (`b >= 0x80`).
@@ -138,8 +135,10 @@ fn first_stop_in_word<const N: usize>(
     bytes: &[u8],
     stop_mask: impl Fn(u64) -> u64,
 ) -> Option<usize> {
-    debug_assert!(N > 0 && N.is_multiple_of(8), "probe window is whole words");
-    first_stop_word(bytes.get(..N)?, stop_mask)
+    const {
+        assert!(N > 0 && N.is_multiple_of(8), "probe window is whole words");
+    }
+    first_stop_word(bytes.first_chunk::<N>()?.as_chunks::<8>().0, stop_mask)
 }
 
 /// `first_stop_in_word` for the ground state's printable-run scan.
@@ -153,17 +152,11 @@ pub fn first_non_printable_ascii_word(bytes: &[u8]) -> Option<usize> {
 #[inline(always)]
 pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
     // ANSI-dense input and short lines leave 0- and 1-byte runs, where a full
-    // 8-byte SWAR word is overkill.
-    if matches!(bytes.first(), Some(b) if is_non_printable(b)) {
-        return 0;
-    }
-    if matches!(bytes.get(1), Some(b) if is_non_printable(b)) {
-        return 1;
-    }
-    // One SWAR word over the first 8 bytes catches short runs (a word then ESC
-    // or CR/LF) without the SIMD dispatch; long runs fall through to it.
-    if let Some(n) = first_non_printable_ascii_word(bytes) {
-        return n;
+    // SWAR/SIMD probe is overkill.
+    match bytes {
+        [b0, ..] if is_non_printable(b0) => return 0,
+        [_, b1, ..] if is_non_printable(b1) => return 1,
+        _ => {}
     }
     scan_or_simd!(
         bytes,
@@ -174,7 +167,7 @@ pub fn first_non_printable_ascii(bytes: &[u8]) -> usize {
 }
 
 /// Whether every byte is printable ASCII (`0x20..=0x7e`).
-#[inline]
+#[inline(always)]
 pub fn is_printable_ascii(bytes: &[u8]) -> bool {
     first_non_printable_ascii(bytes) == bytes.len()
 }
@@ -182,9 +175,6 @@ pub fn is_printable_ascii(bytes: &[u8]) -> bool {
 /// Index of the first high-bit (`>= 0x80`) byte, or `bytes.len()`.
 #[inline(always)]
 pub fn first_non_ascii(bytes: &[u8]) -> usize {
-    if let Some(n) = first_stop_in_word::<8>(bytes, non_ascii_mask) {
-        return n;
-    }
     scan_or_simd!(
         bytes,
         non_ascii_mask,
@@ -205,9 +195,6 @@ const fn osc_stop_mask(w: u64) -> u64 {
 /// [`is_osc_boundary`] for the class. The rest are `OSC_PUT` bytes.
 #[inline(always)]
 pub fn first_osc_boundary(bytes: &[u8]) -> usize {
-    if let Some(n) = first_stop_in_word::<8>(bytes, osc_stop_mask) {
-        return n;
-    }
     scan_or_simd!(
         bytes,
         osc_stop_mask,
@@ -218,7 +205,7 @@ pub fn first_osc_boundary(bytes: &[u8]) -> usize {
 
 /// SWAR mask for DCS boundaries.
 ///
-/// `> DEL`, `CAN`, `SUB`, `ESC`, `DEL`.
+/// `b >= DEL`, or `CAN`/`SUB`/`ESC`.
 #[inline(always)]
 const fn dcs_stop_mask(w: u64) -> u64 {
     (w & SPLAT_80)
@@ -232,9 +219,6 @@ const fn dcs_stop_mask(w: u64) -> u64 {
 /// [`is_dcs_boundary`] for the class.
 #[inline(always)]
 pub fn first_dcs_boundary(bytes: &[u8]) -> usize {
-    if let Some(n) = first_stop_in_word::<8>(bytes, dcs_stop_mask) {
-        return n;
-    }
     scan_or_simd!(
         bytes,
         dcs_stop_mask,
@@ -286,5 +270,13 @@ mod tests {
                 "DCS boundary at len {len}"
             );
         }
+    }
+
+    /// `EM` (0x19) then `CAN` (0x18) — the fuzz-crash pattern. `swar_byte_eq`'s
+    /// borrow false-positives must not cancel the CAN match.
+    #[test]
+    fn dcs_stop_mask_flags_can_after_em() {
+        let word = [0x19, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x13];
+        assert_eq!(first_dcs_boundary(&word), 1, "CAN after EM is a boundary");
     }
 }
