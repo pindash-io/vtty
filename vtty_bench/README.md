@@ -11,14 +11,14 @@ cargo bench -p vtty_bench
 `vtty`'s scans are SIMD by default. Compare builds with Criterion baselines:
 
 ```bash
-# SIMD (default features)
+# SIMD scans + UTF-8 transcode (default)
 cargo bench -p vtty_bench -- --save-baseline simd
+
+# SIMD scans only
+cargo bench -p vtty_bench --no-default-features --features simd -- --save-baseline scans
 
 # SWAR only
 cargo bench -p vtty_bench --no-default-features -- --save-baseline swar
-
-# SIMD UTF-8 transcode
-cargo bench -p vtty_bench --features simd_transcode -- --save-baseline transcode
 ```
 
 Compare a saved baseline with `--baseline <name>`; see the [Criterion book](https://bheisler.github.io/criterion.rs/book/index.html).
