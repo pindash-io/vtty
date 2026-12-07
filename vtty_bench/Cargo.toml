@@ -10,9 +10,15 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+default = ["simd", "simd_transcode"]
+# SIMD-accelerated scans (forwarded to `vtty`).
+simd = ["vtty/simd"]
+# SIMD UTF-8 transcode (implies `simd`).
+simd_transcode = ["vtty/simd_transcode"]
+
 [dependencies]
-# `simd_transcode` enables the SIMD UTF-8 transcoder.
-vtty = { workspace = true, features = ["simd", "simd_transcode"] }
+vtty = { workspace = true }
 
 [dev-dependencies]
 # The comparison parsers are only exercised by the `[[bench]]` target, so they
