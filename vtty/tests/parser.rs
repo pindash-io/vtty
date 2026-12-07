@@ -67,8 +67,8 @@ fn print_ascii_and_utf8() {
     assert_eq!(c.executed, vec![b'\n']);
 }
 
-/// Records `print_codepoints` batches apart from lone `print` calls, so the
-/// bulk non-ASCII path can be asserted.
+/// Records `print_utf8`/`print_codepoints` batches apart from lone `print`
+/// calls, so the bulk non-ASCII path can be asserted.
 #[cfg(feature = "simd")]
 #[derive(Default)]
 struct CodepointBatches {
@@ -81,6 +81,14 @@ impl Perform for CodepointBatches {
     fn print_codepoints(&mut self, codepoints: &[u32]) {
         self.batches.push(codepoints.to_vec());
     }
+    fn print_utf8(&mut self, s: &[u8]) {
+        self.batches.push(
+            s.utf8_chunks()
+                .flat_map(|chunk| chunk.valid().chars())
+                .map(|c| c as u32)
+                .collect(),
+        );
+    }
     fn print(&mut self, c: char) {
         self.batches.push(vec![c as u32]);
     }
@@ -91,7 +99,7 @@ impl Perform for CodepointBatches {
 
 #[cfg(feature = "simd")]
 #[test]
-fn print_codepoints_batches_utf8_runs() {
+fn print_utf8_batches_utf8_runs() {
     // 11 x 3 bytes of CJK, no ESC: long enough for the SIMD batch (32-byte
     // probe window).
     let text = "中中中中中中中中中中中";
