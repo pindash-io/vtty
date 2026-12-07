@@ -31,6 +31,14 @@ vt100.workspace = true
 vte.workspace = true
 vtparse.workspace = true
 
+[[bin]]
+name = "pgo"
+path = "src/bin/pgo.rs"
+# A PGO profiling workload (`cargo run --release --bin pgo`), not a Criterion
+# benchmark; keep it out of `cargo bench` so the harness doesn't reject
+# Criterion's `--save-baseline`/`--baseline`.
+bench = false
+
 [[bench]]
 name = "vt_input"
 harness = false
