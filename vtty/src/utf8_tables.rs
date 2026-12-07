@@ -65,84 +65,50 @@ const fn codepoint_count(mask: u32) -> u8 {
 /// Classifies a 12-bit mask into `(shuffle index, consumed bytes)`.
 const fn classify(mask: u32) -> (u8, u8) {
     let sizes = codepoint_sizes(mask);
-    let len = codepoint_count(mask);
-    if len >= 6
-        && sizes[0] <= 2
-        && sizes[1] <= 2
-        && sizes[2] <= 2
-        && sizes[3] <= 2
-        && sizes[4] <= 2
-        && sizes[5] <= 2
-    {
-        let s = [sizes[0], sizes[1], sizes[2], sizes[3], sizes[4], sizes[5]];
-        return (rank6(s), s[0] + s[1] + s[2] + s[3] + s[4] + s[5]);
+    match (codepoint_count(mask), &sizes) {
+        (
+            6..,
+            &[
+                a @ ..=2,
+                b @ ..=2,
+                c @ ..=2,
+                d @ ..=2,
+                e @ ..=2,
+                f @ ..=2,
+                ..,
+            ],
+        ) => (rank6([a, b, c, d, e, f]), a + b + c + d + e + f),
+        (4.., &[a @ ..=3, b @ ..=3, c @ ..=3, d @ ..=3, ..]) => {
+            (rank4([a, b, c, d]), a + b + c + d)
+        }
+        (3.., &[a @ ..=4, b @ ..=4, c @ ..=4, ..]) => (rank3([a, b, c]), a + b + c),
+        _ => (209, 12),
     }
-    if len >= 4 && sizes[0] <= 3 && sizes[1] <= 3 && sizes[2] <= 3 && sizes[3] <= 3 {
-        let s = [sizes[0], sizes[1], sizes[2], sizes[3]];
-        return (rank4(s), s[0] + s[1] + s[2] + s[3]);
-    }
-    if len >= 3 && sizes[0] <= 4 && sizes[1] <= 4 && sizes[2] <= 4 {
-        let s = [sizes[0], sizes[1], sizes[2]];
-        return (rank3(s), s[0] + s[1] + s[2]);
-    }
-    (209, 12)
 }
 
 /// Writes one code point's shuffle entry.
 ///
 /// Its `n` bytes reversed into the first `n` lanes, `0xff` padding the rest,
 /// then advance `pos` by `n`.
-const fn put(out: &mut [u8; 16], o: usize, lane: usize, n: u8, pos: &mut u8) {
+/// Writes one code point's `n` bytes reversed into `out` at `o`, then
+/// advances `pos` by `n`. The lane tail is pre-filled with `0xff`.
+const fn put(out: &mut [u8; 16], o: usize, n: u8, pos: &mut u8) {
     let size = n as usize;
     let mut j = 0_usize;
-    while j < lane {
-        out[o + j] = if j < size {
-            *pos + (size - 1 - j) as u8
-        } else {
-            0xff
-        };
+    while j < size {
+        out[o + j] = *pos + (size - 1 - j) as u8;
         j += 1;
     }
     *pos += n;
 }
 
-/// Six code points of 1..=2 bytes → six u16 lanes (12 shuffle entries).
-const fn shuf_case12(s: [u8; 6]) -> [u8; 16] {
-    let mut out = [0_u8; 16];
+/// One code point per `lane`-byte lane, its bytes reversed, the tail `0xff`.
+const fn shuf(s: &[u8], lane: usize) -> [u8; 16] {
+    let mut out = [0xff_u8; 16];
     let mut pos: u8 = 0;
-    let mut o = 0_usize;
     let mut i = 0_usize;
-    while i < 6 {
-        put(&mut out, o, 2, s[i], &mut pos);
-        o += 2;
-        i += 1;
-    }
-    out
-}
-
-/// Four code points of 1..=3 bytes → four u32 lanes.
-const fn shuf_case123(s: [u8; 4]) -> [u8; 16] {
-    let mut out = [0_u8; 16];
-    let mut pos: u8 = 0;
-    let mut o = 0_usize;
-    let mut i = 0_usize;
-    while i < 4 {
-        put(&mut out, o, 4, s[i], &mut pos);
-        o += 4;
-        i += 1;
-    }
-    out
-}
-
-/// Three code points of 1..=4 bytes → three u32 lanes.
-const fn shuf_case1234(s: [u8; 3]) -> [u8; 16] {
-    let mut out = [0_u8; 16];
-    let mut pos: u8 = 0;
-    let mut o = 0_usize;
-    let mut i = 0_usize;
-    while i < 3 {
-        put(&mut out, o, 4, s[i], &mut pos);
-        o += 4;
+    while i < s.len() {
+        put(&mut out, lane * i, s[i], &mut pos);
         i += 1;
     }
     out
@@ -171,14 +137,17 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case12: 6-tuples of 1..=2 (2^6).
     let mut code = 0_usize;
     while code < 64 {
-        table[idx] = shuf_case12([
-            digit(code, 2, 5),
-            digit(code, 2, 4),
-            digit(code, 2, 3),
-            digit(code, 2, 2),
-            digit(code, 2, 1),
-            digit(code, 2, 0),
-        ]);
+        table[idx] = shuf(
+            &[
+                digit(code, 2, 5),
+                digit(code, 2, 4),
+                digit(code, 2, 3),
+                digit(code, 2, 2),
+                digit(code, 2, 1),
+                digit(code, 2, 0),
+            ],
+            2,
+        );
         idx += 1;
         code += 1;
     }
@@ -186,12 +155,15 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case123: 4-tuples of 1..=3 (3^4).
     let mut code = 0_usize;
     while code < 81 {
-        table[idx] = shuf_case123([
-            digit(code, 3, 3),
-            digit(code, 3, 2),
-            digit(code, 3, 1),
-            digit(code, 3, 0),
-        ]);
+        table[idx] = shuf(
+            &[
+                digit(code, 3, 3),
+                digit(code, 3, 2),
+                digit(code, 3, 1),
+                digit(code, 3, 0),
+            ],
+            4,
+        );
         idx += 1;
         code += 1;
     }
@@ -199,7 +171,10 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case1234: 3-tuples of 1..=4 (4^3).
     let mut code = 0_usize;
     while code < 64 {
-        table[idx] = shuf_case1234([digit(code, 4, 2), digit(code, 4, 1), digit(code, 4, 0)]);
+        table[idx] = shuf(
+            &[digit(code, 4, 2), digit(code, 4, 1), digit(code, 4, 0)],
+            4,
+        );
         idx += 1;
         code += 1;
     }
@@ -248,11 +223,11 @@ mod tests {
     /// `sizes` code points into `lane`-byte lanes (reversed bytes,
     /// `0xff`-padded).
     fn ref_shuf(sizes: &[usize], lane: usize) -> [u8; 16] {
-        let mut out = [0_u8; 16];
+        let mut out = [0xff_u8; 16];
         let mut pos: u8 = 0;
         for (i, &s) in sizes.iter().enumerate() {
-            for j in 0..lane {
-                out[lane * i + j] = if j < s { pos + (s - 1 - j) as u8 } else { 0xff };
+            for j in 0..s {
+                out[lane * i + j] = pos + (s - 1 - j) as u8;
             }
             pos += s as u8;
         }
