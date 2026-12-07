@@ -203,20 +203,23 @@ fn push_sgr_color(
     default_id: ColorId,
     palette: &[u32],
 ) {
-    if id == default_id {
-        let _ = write!(s, ";{base}9");
-        return;
+    match id.0 {
+        n if n == default_id.0 => {
+            let _ = write!(s, ";{base}9");
+        }
+        0..=255 => {
+            let _ = write!(s, ";{base}8;5;{id}");
+        }
+        n => match palette.get(n as usize) {
+            Some(&rgb) => {
+                let [r, g, b] = u32_to_array(rgb);
+                let _ = write!(s, ";{base}8;2;{r};{g};{b}");
+            }
+            None => {
+                let _ = write!(s, ";{base}9");
+            }
+        },
     }
-    if id.0 <= 255 {
-        let _ = write!(s, ";{base}8;5;{id}");
-        return;
-    }
-    let Some(rgb) = palette.get(id.0 as usize) else {
-        let _ = write!(s, ";{base}9");
-        return;
-    };
-    let [r, g, b] = u32_to_array(*rgb);
-    let _ = write!(s, ";{base}8;2;{r};{g};{b}");
 }
 
 #[cfg(test)]
