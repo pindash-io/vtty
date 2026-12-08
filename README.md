@@ -6,7 +6,7 @@
 
 **Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and no_std support.**
 
-[![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/vtty)
+[![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/crates/vtty)
 [![docs.rs](https://docs.rs/vtty/badge.svg)](https://docs.rs/vtty)
 [![dependency status](https://deps.rs/repo/github/pindash-io/vtty/status.svg)](https://deps.rs/repo/github/pindash-io/vtty)
 [![Apache 2.0 or MIT license.](https://img.shields.io/badge/license-Apache--2.0_OR_MIT-blue.svg)](#license)
