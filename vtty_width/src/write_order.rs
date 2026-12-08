@@ -110,7 +110,7 @@ impl EmojiTrace {
         }
     }
 
-    /// Clear the re-open boundary at byte offset `abs`, dropping the sparse
+    /// Clears the re-open boundary at byte offset `abs`, dropping the sparse
     /// entry when it becomes empty.
     #[inline]
     pub fn clear_reopen(&mut self, abs: usize) {
@@ -124,8 +124,8 @@ impl EmojiTrace {
         }
     }
 
-    /// Clear the fresh bits in `[start, end)`; an erase removes the chars, so their
-    /// fresh-base markers must not survive the `splice_fb` boundary rule.
+    /// Clears the fresh bits in `[start, end)`; an erase removes the chars, so
+    /// their fresh-base markers must not survive the `splice_fb` boundary rule.
     #[inline]
     pub fn clear_fresh_range(&mut self, start: usize, end: usize) {
         if start >= end {
@@ -140,8 +140,8 @@ impl EmojiTrace {
         fb.retain(|&(_, flags)| flags != 0);
     }
 
-    /// Splice the trace through a `[pos, pos+old_len)` edit, keeping a boundary
-    /// marker and clearing the shifted copy of a pure insert.
+    /// Splices the trace through a `[pos, pos+old_len)` edit, keeping a
+    /// boundary marker and clearing the shifted copy of a pure insert.
     #[inline]
     pub fn splice_fb(&mut self, pos: usize, old_len: usize, diff: isize) {
         let fb = &mut self.boundaries.fb;
@@ -285,7 +285,7 @@ pub(crate) fn override_flush_width<T: Copy + Into<usize>>(
     }
 }
 
-/// Splice the sorted offsets through a `[pos, end) -> diff` byte edit.
+/// Splices the sorted offsets through a `[pos, end) -> diff` byte edit.
 ///
 /// Keep `t < pos`, drop `[pos, end)`, shift the rest by `diff`.
 #[inline]

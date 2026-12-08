@@ -51,11 +51,11 @@
 //!
 //! The emoji DFA is [`parley_emoji`](https://github.com/linebender/parley) (MIT).
 
-#![forbid(unsafe_code)]
-#![cfg_attr(docsrs, feature(doc_cfg))]
 #![no_std]
-#![warn(missing_debug_implementations)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![forbid(unsafe_code)]
 #![deny(missing_docs)]
+#![warn(missing_debug_implementations)]
 #![allow(
     clippy::cast_possible_truncation,
     reason = "terminal cell/pixel math truncates to fixed-size types where the range is known-safe"
