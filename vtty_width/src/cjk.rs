@@ -8,13 +8,13 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 static CJK_WIDTH: AtomicBool = AtomicBool::new(false);
 
-/// Sets whether Ambiguous chars are 2 cells wide.
+/// Sets the process-local CJK width mode (EAW "Ambiguous" = 2 cells).
 #[inline]
 pub fn set_cjk_width(wide: bool) {
     CJK_WIDTH.store(wide, Ordering::Relaxed);
 }
 
-/// Whether Ambiguous chars are 2 cells wide.
+/// Reads the process-local CJK width mode.
 #[inline]
 pub fn cjk_width() -> bool {
     CJK_WIDTH.load(Ordering::Relaxed)

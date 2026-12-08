@@ -119,8 +119,8 @@ impl<S: Source> Widths<S> {
         }
     }
 
-    /// Decodes the next char and advances `pos` past it. Only reached for
-    /// non-ASCII or control chars; printable-ASCII runs take the fast path.
+    /// The char at `pos` (advancing past it). Only non-ASCII or control
+    /// chars reach here; printable-ASCII runs take the fast path.
     #[inline]
     fn next_char(&mut self) -> Option<char> {
         let (c, n) = self.src.char_at(self.pos)?;
@@ -128,9 +128,7 @@ impl<S: Source> Widths<S> {
         Some(c)
     }
 
-    /// Decode the next char without advancing `pos`.
-    ///
-    /// The standalone-emoji lookahead.
+    /// The char at `pos` without advancing it — the standalone-emoji lookahead.
     #[inline]
     fn peek_char(&self) -> Option<char> {
         self.src.char_at(self.pos).map(|(c, _)| c)

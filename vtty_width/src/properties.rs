@@ -25,10 +25,8 @@ impl Properties {
     const WIDTH_SHIFT: u16 = 5;
     const WIDTH_MASK: u16 = 0b11;
 
-    /// Resolves a char's composite from the active backend.
-    ///
-    /// The baked table, the ICU4X runtime, or a degenerate width 1 when no
-    /// backend is compiled in.
+    /// The packed properties, from the baked table, the ICU4X runtime, or a
+    /// degenerate width-1 value when neither backend is compiled in.
     #[inline]
     pub fn get(ch: char) -> Self {
         cfg_select! {
@@ -98,9 +96,7 @@ impl Properties {
         Gcb::from_u8(((self.0 >> Self::GCB_SHIFT) & Self::GCB_MASK) as u8)
     }
 
-    /// Builds the composite from ICU4X runtime data (feature `icu`).
-    ///
-    /// The runtime counterpart of the baked [`Properties::get`].
+    /// The ICU4X runtime counterpart of the baked lookup (feature `icu`).
     #[cfg(feature = "icu")]
     pub fn from_icu(ch: char) -> Self {
         use icu_properties::CodePointSetData;
@@ -301,42 +297,45 @@ pub const fn cjk_fast_width(c: char) -> Option<usize> {
     // planes: split by plane so each lookup costs one compare plus its scan.
     // One flat `match` over all 23 ranges measured 22% slower per char, so the
     // plane split stays.
-    if cp < 0x10000 {
-        if matches!(
-            cp,
-            0x2E9B..=0x2EF3
-                | 0x2F00..=0x2FD5
-                | 0x2FF0..=0x3029
-                | 0x3041..=0x3096
-                | 0x309B..=0x30FF
-                | 0x3105..=0x312F
-                | 0x3131..=0x3163
-                | 0x3165..=0x318E
-                | 0x3190..=0x31E5
-                | 0x31EF..=0x321E
-                | 0x3220..=0x3247
-                | 0x3250..=0x3296
-                | 0xA490..=0xA4C6
-                | 0xF900..=0xFAFF
-                | 0xFE30..=0xFE52
-                | 0xFF01..=0xFF60
-        ) {
-            return Some(2);
+    match cp {
+        ..0x10000
+            if matches!(
+                cp,
+                0x2E9B..=0x2EF3
+                    | 0x2F00..=0x2FD5
+                    | 0x2FF0..=0x3029
+                    | 0x3041..=0x3096
+                    | 0x309B..=0x30FF
+                    | 0x3105..=0x312F
+                    | 0x3131..=0x3163
+                    | 0x3165..=0x318E
+                    | 0x3190..=0x31E5
+                    | 0x31EF..=0x321E
+                    | 0x3220..=0x3247
+                    | 0x3250..=0x3296
+                    | 0xA490..=0xA4C6
+                    | 0xF900..=0xFAFF
+                    | 0xFE30..=0xFE52
+                    | 0xFF01..=0xFF60
+            ) =>
+        {
+            Some(2)
         }
-        None
-    } else if matches!(
-        cp,
-        0x17000..=0x18CD5
-            | 0x18D80..=0x18DF2
-            | 0x1B000..=0x1B122
-            | 0x1B170..=0x1B2FB
-            | 0x1D300..=0x1D356
-            | 0x20000..=0x2FFFD
-            | 0x30000..=0x3FFFD
-    ) {
-        Some(2)
-    } else {
-        None
+        ..0x10000 => None,
+        _ if matches!(
+            cp,
+            0x17000..=0x18CD5
+                | 0x18D80..=0x18DF2
+                | 0x1B000..=0x1B122
+                | 0x1B170..=0x1B2FB
+                | 0x1D300..=0x1D356
+                | 0x20000..=0x2FFFD
+                | 0x30000..=0x3FFFD
+        ) =>
+        {
+            Some(2)
+        }
+        _ => None,
     }
 }
 
@@ -354,7 +353,10 @@ pub fn pua_fast_width(c: char) -> Option<usize> {
         || cp.wrapping_sub(0xF0000) < (0xFFFFD - 0xF0000 + 1)
         || cp.wrapping_sub(0x100000) < (0x10FFFD - 0x100000 + 1)
     {
-        return Some(if crate::cjk_width() { 2 } else { 1 });
+        return Some(match crate::cjk_width() {
+            true => 2,
+            false => 1,
+        });
     }
     None
 }

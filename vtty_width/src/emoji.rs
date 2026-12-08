@@ -279,14 +279,16 @@ pub(crate) const fn fresh_emoji_continues_from(
     c2: char,
     gcb2: Gcb,
 ) -> bool {
-    if matches!(c as u32, 0x30..=0x39 | 0x23 | 0x2A) {
-        // KeycapBase lead: only VS15/VS16/U+20E3 continue.
-        matches!(c2 as u32, 0xFE0E | 0xFE0F | 0x20E3)
-    } else if p.is_regional_indicator() {
-        p2.is_regional_indicator()
-    } else {
-        is_continuation_from(p2, c2)
-            || (matches!(gcb2, Gcb::Extend | Gcb::SpacingMark) && !is_halfwidth_sound_mark(c2))
+    match c as u32 {
+        0x30..=0x39 | 0x23 | 0x2A => {
+            // KeycapBase lead: only VS15/VS16/U+20E3 continue.
+            matches!(c2 as u32, 0xFE0E | 0xFE0F | 0x20E3)
+        }
+        _ if p.is_regional_indicator() => p2.is_regional_indicator(),
+        _ => {
+            is_continuation_from(p2, c2)
+                || (matches!(gcb2, Gcb::Extend | Gcb::SpacingMark) && !is_halfwidth_sound_mark(c2))
+        }
     }
 }
 
@@ -297,7 +299,7 @@ pub(crate) const fn fresh_emoji_continues_from(
 /// text-default 1: a VS16 after a keycap base is dropped because it is not
 /// `Extended_Pictographic`).
 #[inline]
-fn run_width(dfa: &EmojiDFA, lead: char, lead_ep: bool, keycap_end: bool) -> usize {
+fn run_width(dfa: EmojiDFA, lead: char, lead_ep: bool, keycap_end: bool) -> usize {
     if emoji_category(lead) == EmojiSegmentationCategory::KeycapBase {
         return if dfa.has_vs() && keycap_end { 2 } else { 1 };
     }
@@ -363,7 +365,7 @@ pub(crate) fn finalize_lead(
     followed_by_mark: bool,
 ) -> usize {
     let lead_w = if r.len > 1 && is_emoji_starter(r.lead_cat) {
-        run_width(&r.dfa, r.lead, r.lead_ep, r.keycap_end)
+        run_width(r.dfa, r.lead, r.lead_ep, r.keycap_end)
     } else {
         r.lead_w1
     };
