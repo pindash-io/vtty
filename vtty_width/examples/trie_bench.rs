@@ -11,7 +11,7 @@ use vtty_width::{cell_width, cell_widths};
 
 fn time(name: &str, f: impl Fn() -> usize) {
     let start = Instant::now();
-    let mut sum = 0usize;
+    let mut sum = 0_usize;
     for _ in 0..20 {
         sum = sum.wrapping_add(black_box(f()));
     }
@@ -23,7 +23,7 @@ fn main() {
     // The raw lookup: every BMP char (misses ASCII/CJK/PUA/emoji fast paths
     // for the combining/format/misc blocks).
     time("cell_width BMP x20", || {
-        (0..=0xFFFFu32)
+        (0..=0xFFFF_u32)
             .filter_map(char::from_u32)
             .map(|c| cell_width(c).unwrap_or(0))
             .sum()

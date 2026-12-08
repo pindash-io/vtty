@@ -38,9 +38,13 @@ pub fn width_icu(cp: char) -> usize {
         0x2D7F => 1,
         0x1160..=0x11FF | 0xD7B0..=0xD7C6 | 0xD7CB..=0xD7FB => 0,
         _ => match GC.get(cp) {
-            // Control and surrogate have no width; default-ignorable and extend
-            // chars are zero-width. The rest use East Asian Width.
-            GeneralCategory::Control | GeneralCategory::Surrogate => 0,
+            // Control and surrogate have no width; combining marks (Mn, Me,
+            // Mc) are zero cells. The rest use East Asian Width.
+            GeneralCategory::Control
+            | GeneralCategory::Surrogate
+            | GeneralCategory::NonspacingMark
+            | GeneralCategory::EnclosingMark
+            | GeneralCategory::SpacingMark => 0,
             _ if DI.contains(cp)
                 || GCB.get(cp) == GraphemeClusterBreak::Extend
                 || is_curated_zero_width(cp as u32) =>

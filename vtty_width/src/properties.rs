@@ -445,21 +445,6 @@ pub(crate) fn cell_width_from(p: Properties, c: char) -> Option<usize> {
         // Tag chars + cancel tag (U+E0020..=U+E007F): only appear inside a
         // tag-emoji sequence, so they contribute no cells.
         '\u{E0020}'..='\u{E007F}' => return Some(0),
-        // Khmer signs (U+17B4..=U+17D3, the spacing vowels ា ោ included) join
-        // their base rather than take a cell, matching the shell's cursor
-        // model.
-        '\u{17B4}'..='\u{17D3}' => return Some(0),
-        // Myanmar signs (U+102B..=U+103E, the medials/vowels/virama/asat
-        // included) join their base rather than take a cell.
-        '\u{102B}'..='\u{103E}'
-        | '\u{1056}'..='\u{1059}'
-        | '\u{105E}'..='\u{1060}'
-        | '\u{1062}'..='\u{1064}'
-        | '\u{1067}'..='\u{106D}'
-        | '\u{1071}'..='\u{1074}'
-        | '\u{1082}'..='\u{108D}'
-        | '\u{108F}'
-        | '\u{109A}'..='\u{109D}' => return Some(0),
         _ => {}
     }
 

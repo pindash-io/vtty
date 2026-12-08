@@ -91,6 +91,19 @@ fn khmer_signs_are_zero_width() {
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
+fn spacing_marks_are_zero_width() {
+    // Combining marks (Mc, the spacing vowels/medials) take no cell: the
+    // shell's cursor model counts them zero, so the spacing mark still
+    // renders against its base instead of advancing the grid.
+    assert_eq!(cell_width('\u{093E}'), Some(0)); // Devanagari ा
+    assert_eq!(cell_width('\u{0D3F}'), Some(0)); // Malayalam ി
+    assert_eq!(cell_width('\u{0DDA}'), Some(0)); // Sinhala ේ
+    // A spacing letter (Thai ำ, Lo) still takes one cell.
+    assert_eq!(cell_width('\u{0E33}'), Some(1)); // ำ
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
 fn myanmar_signs_are_zero_width() {
     // Myanmar signs (U+102B..=U+103E, …) join their base: the medials/vowels
     // (Mc/Mn) take no cell, matching the shell's cursor model.
