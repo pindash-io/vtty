@@ -91,6 +91,20 @@ fn khmer_signs_are_zero_width() {
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
+fn myanmar_signs_are_zero_width() {
+    // Myanmar signs (U+102B..=U+103E, …) join their base: the medials/vowels
+    // (Mc/Mn) take no cell, matching the shell's cursor model.
+    assert_eq!(cell_width('\u{1031}'), Some(0)); // ေ preposed vowel
+    assert_eq!(cell_width('\u{102C}'), Some(0)); // ာ
+    assert_eq!(cell_width('\u{103B}'), Some(0)); // ျ medial ya
+    assert_eq!(cell_width('\u{103A}'), Some(0)); // ် asat
+    // A base consonant still takes one cell.
+    assert_eq!(cell_width('\u{1010}'), Some(1)); // တ
+    assert_eq!(cell_widths("\u{1010}\u{1031}\u{102C}"), vec![1, 0, 0]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
 fn cell_widths_from_codepoints_matches_str() {
     // The code point path must agree with the `&str` path on every shape below.
     let samples = [
