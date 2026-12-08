@@ -77,6 +77,20 @@ fn combining_vs_spacing_acute() {
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
+fn khmer_signs_are_zero_width() {
+    // Khmer signs (U+17B4..=U+17D3) join their base: the spacing vowels ា ោ
+    // (Mc) still take no cell, matching the shell's cursor model.
+    assert_eq!(cell_width('\u{17B6}'), Some(0)); // ា
+    assert_eq!(cell_width('\u{17C4}'), Some(0)); // ោ
+    assert_eq!(cell_width('\u{17D2}'), Some(0)); // ្ coeng
+    assert_eq!(cell_width('\u{17BB}'), Some(0)); // ុ
+    // A base consonant still takes one cell.
+    assert_eq!(cell_width('\u{178A}'), Some(1)); // ដ
+    assert_eq!(cell_widths("\u{178A}\u{17C4}"), vec![1, 0]);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
 fn cell_widths_from_codepoints_matches_str() {
     // The code point path must agree with the `&str` path on every shape below.
     let samples = [
