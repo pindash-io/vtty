@@ -394,7 +394,7 @@ pub(crate) fn finalize_lead(
     };
     if w > 0 {
         *has_base = true;
-        *hangul = hangul_after(gcb);
+        *hangul = gcb.hangul_after();
         *space_base = r.lead == ' ';
     } else if matches!(gcb, Gcb::Control | Gcb::CR | Gcb::LF) {
         // A control/format char is invisible and breaks the grapheme chain:
@@ -404,19 +404,7 @@ pub(crate) fn finalize_lead(
         *space_base = false;
     } else if matches!(gcb, Gcb::V | Gcb::T) {
         // An attached V/T jamo extends the syllable (GB7/GB8).
-        *hangul = hangul_after(gcb);
+        *hangul = gcb.hangul_after();
     }
     w
-}
-
-/// The Hangul continuation bits after a syllable start (UAX #29 GB6/GB7/GB8):
-/// bit 0 is "V may follow", bit 1 is "T may follow".
-#[inline]
-const fn hangul_after(gcb: Gcb) -> u8 {
-    match gcb {
-        Gcb::L => 1,            // V may follow
-        Gcb::LV | Gcb::V => 3,  // V or T may follow
-        Gcb::LVT | Gcb::T => 2, // T may follow
-        _ => 0,
-    }
 }
