@@ -12,6 +12,7 @@ mod fast_paths;
 #[cfg(feature = "icu")]
 mod icu;
 mod properties;
+mod source_drift;
 mod width;
 
 /// Serialises the tests that read or write the global `CJK_WIDTH` flag.

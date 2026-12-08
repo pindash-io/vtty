@@ -6,7 +6,10 @@
 //! Decoded on the fly or fed pre-decoded, the same text yields identical
 //! per-char widths.
 
-use vtty_width::{cell_widths, cell_widths_from_codepoints};
+use alloc::vec::Vec;
+
+use super::cjk_guard;
+use crate::{cell_widths, cell_widths_from_codepoints};
 
 fn assert_sources_agree(s: &str) {
     let cps: Vec<u32> = s.chars().map(u32::from).collect();
@@ -20,6 +23,9 @@ fn assert_sources_agree(s: &str) {
 /// Every valid BMP char as a lone char through both sources.
 #[test]
 fn every_bmp_char_matches_between_sources() {
+    // The width of Ambiguous chars depends on the global CJK flag, so hold the
+    // guard that serialises with the CJK-mutating tests.
+    let _guard = cjk_guard();
     for cp in 0..=0xFFFF_u32 {
         // Surrogates (0xD800..=0xDFFF) are not chars.
         let Some(c) = char::from_u32(cp) else {
@@ -35,6 +41,7 @@ fn every_bmp_char_matches_between_sources() {
 /// The emoji DFA, Hangul, combining marks and the printable-ASCII fast path.
 #[test]
 fn sequences_match_between_sources() {
+    let _guard = cjk_guard();
     for s in [
         "👨\u{200D}👩\u{200D}👧",
         "❤\u{FE0F}",
