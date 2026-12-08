@@ -132,7 +132,7 @@ impl Properties {
             b |= Self::AMBIGUOUS;
         }
         b |= (crate::icu::width_icu(ch) as u16) << Self::WIDTH_SHIFT;
-        b |= (crate::icu::gcb_icu(ch) as u16) << Self::GCB_SHIFT;
+        b |= (Gcb::from_icu(ch) as u16) << Self::GCB_SHIFT;
         Self(b)
     }
 }
@@ -186,7 +186,7 @@ impl Gcb {
     pub fn get(c: char) -> Self {
         cfg_select! {
             feature = "baked" => Properties::get(c).gcb(),
-            feature = "icu" => crate::icu::gcb_icu(c),
+            feature = "icu" => Self::from_icu(c),
             _ => {
                 let _ = c;
                 Self::Other
@@ -198,6 +198,18 @@ impl Gcb {
     #[inline]
     pub const fn is_control(self) -> bool {
         matches!(self, Self::Control | Self::CR | Self::LF)
+    }
+
+    /// The Hangul continuation bits after a syllable start (UAX #29
+    /// GB6/GB7/GB8): bit 0 is "V may follow", bit 1 is "T may follow".
+    #[inline]
+    pub(crate) const fn hangul_after(self) -> u8 {
+        match self {
+            Self::L => 1,             // V may follow
+            Self::LV | Self::V => 3,  // V or T may follow
+            Self::LVT | Self::T => 2, // T may follow
+            _ => 0,
+        }
     }
 
     #[inline]

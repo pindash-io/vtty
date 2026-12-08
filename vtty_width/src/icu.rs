@@ -82,32 +82,34 @@ const fn is_curated_zero_width(cp: u32) -> bool {
     )
 }
 
-/// ICU4X-backed grapheme cluster break lookup.
-///
-/// The `icu` alternative to the baked table, also used by the drift test.
-pub(crate) fn gcb_icu(c: char) -> Gcb {
-    const GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> = CodePointMapData::new();
-    const EXT_PICT: CodePointSetDataBorrowed<'static> =
-        CodePointSetData::new::<ExtendedPictographic>();
+impl Gcb {
+    /// ICU4X-backed grapheme cluster break lookup, the `icu` alternative to
+    /// the baked table.
+    pub(crate) fn from_icu(c: char) -> Self {
+        const GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> =
+            CodePointMapData::new();
+        const EXT_PICT: CodePointSetDataBorrowed<'static> =
+            CodePointSetData::new::<ExtendedPictographic>();
 
-    if EXT_PICT.contains(c) {
-        return Gcb::ExtPict;
-    }
-    match GCB.get(c) {
-        GraphemeClusterBreak::Control => Gcb::Control,
-        GraphemeClusterBreak::CR => Gcb::CR,
-        GraphemeClusterBreak::LF => Gcb::LF,
-        GraphemeClusterBreak::Extend => Gcb::Extend,
-        GraphemeClusterBreak::ZWJ => Gcb::ZWJ,
-        GraphemeClusterBreak::RegionalIndicator => Gcb::RegionalIndicator,
-        GraphemeClusterBreak::Prepend => Gcb::Prepend,
-        GraphemeClusterBreak::SpacingMark => Gcb::SpacingMark,
-        GraphemeClusterBreak::L => Gcb::L,
-        GraphemeClusterBreak::V => Gcb::V,
-        GraphemeClusterBreak::T => Gcb::T,
-        GraphemeClusterBreak::LV => Gcb::LV,
-        GraphemeClusterBreak::LVT => Gcb::LVT,
-        _ => Gcb::Other,
+        if EXT_PICT.contains(c) {
+            return Self::ExtPict;
+        }
+        match GCB.get(c) {
+            GraphemeClusterBreak::Control => Self::Control,
+            GraphemeClusterBreak::CR => Self::CR,
+            GraphemeClusterBreak::LF => Self::LF,
+            GraphemeClusterBreak::Extend => Self::Extend,
+            GraphemeClusterBreak::ZWJ => Self::ZWJ,
+            GraphemeClusterBreak::RegionalIndicator => Self::RegionalIndicator,
+            GraphemeClusterBreak::Prepend => Self::Prepend,
+            GraphemeClusterBreak::SpacingMark => Self::SpacingMark,
+            GraphemeClusterBreak::L => Self::L,
+            GraphemeClusterBreak::V => Self::V,
+            GraphemeClusterBreak::T => Self::T,
+            GraphemeClusterBreak::LV => Self::LV,
+            GraphemeClusterBreak::LVT => Self::LVT,
+            _ => Self::Other,
+        }
     }
 }
 
