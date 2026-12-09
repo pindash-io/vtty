@@ -137,40 +137,4 @@ impl Scanner {
     pub fn first_non_printable_ascii_word(bytes: &[u8]) -> Option<usize> {
         crate::swar::first_non_printable_ascii_word(bytes)
     }
-
-    /// Index of the first `ESC` byte (`0x1b`), or `bytes.len()` if none.
-    #[cfg(feature = "simd")]
-    #[inline]
-    pub fn first_esc(self, bytes: &[u8]) -> usize {
-        crate::dispatch!(self.level, simd => crate::simd::first_esc(simd, bytes))
-    }
-
-    /// Batch-decodes consecutive runs of four 3-byte UTF-8 code points (12
-    /// bytes each) into `out`, returning `(code_points_written, bytes_consumed)`.
-    #[cfg(feature = "simd")]
-    #[inline]
-    pub fn decode_3byte_run(self, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
-        crate::dispatch!(self.level, simd => crate::simd::decode_3byte_run(simd, bytes, out))
-    }
-
-    /// Index of the first control code point (`< 0x20`, `DEL`, or
-    /// `0x80..=0x9f`), or `None` when the run is control-free.
-    #[cfg(feature = "transcode")]
-    #[inline]
-    pub fn first_control(self, cps: &[u32]) -> Option<usize> {
-        if cps.len() < 4 {
-            return cps
-                .iter()
-                .position(|&cp| cp < 0x20 || (0x7f..=0x9f).contains(&cp));
-        }
-        crate::dispatch!(self.level, simd => crate::transcode::first_control(simd, cps))
-    }
-
-    /// Transcodes validated UTF-8 to UTF-32, returning
-    /// `(code_points_written, bytes_consumed)`.
-    #[cfg(feature = "transcode")]
-    #[inline]
-    pub fn transcode_utf8(self, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
-        crate::dispatch!(self.level, simd => crate::transcode::transcode_utf8(simd, bytes, out))
-    }
 }

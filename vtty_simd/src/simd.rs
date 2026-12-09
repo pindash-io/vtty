@@ -66,7 +66,7 @@ macro_rules! dispatch {
 /// `0x7f` DEL is dispatched via `execute`), or `bytes.len()` if every byte is
 /// printable.
 #[inline(always)]
-pub(crate) fn first_non_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
+pub fn first_non_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::NonPrintable)
 }
 
@@ -78,7 +78,7 @@ pub(crate) fn first_non_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
 
 /// Index of the first `ESC` byte (`0x1b`), or `bytes.len()` if none.
 #[inline(always)]
-pub(crate) fn first_esc<S: Simd>(simd: S, bytes: &[u8]) -> usize {
+pub fn first_esc<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::Esc)
 }
 
@@ -261,7 +261,7 @@ pub(crate) fn decode_3byte<S: Simd>(simd: S, bytes: &[u8; 16]) -> [u32; 4] {
 /// fewer than 16 input bytes remain (needed for the 16-byte SIMD load), or
 /// fewer than 4 output slots remain in `out`.
 #[inline(always)]
-pub(crate) fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
 
