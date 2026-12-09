@@ -40,5 +40,5 @@ pub use byte::*;
 pub use simd::{decode_3byte_dispatch, first_esc};
 pub use swar::*;
 #[cfg(feature = "transcode")]
-pub use transcode::{any_control, transcode_utf8};
+pub use transcode::{first_control, transcode_utf8};
 pub use utf8::decode_utf8_n;

@@ -324,24 +324,16 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
         }
         let Some(cps) = buf.get(..count) else { break };
 
-        if vtty_simd::any_control(cps) {
-            for seg in cps.split_inclusive(|&cp| matches!(cp, ..0x20 | 0x7f..=0x9f)) {
-                match seg {
-                    [printable @ .., ctrl] if matches!(*ctrl, ..0x20 | 0x7f..=0x9f) => {
-                        if !printable.is_empty() {
-                            p.print_codepoints(printable);
-                        }
-                        p.execute(*ctrl as u8);
-                    }
-                    printable if !printable.is_empty() => {
-                        p.print_codepoints(printable);
-                    }
-                    _ => {}
-                }
+        let mut rest = cps;
+        while let Some(idx) = vtty_simd::first_control(rest) {
+            if idx > 0 {
+                p.print_codepoints(&rest[..idx]);
             }
-        } else {
-            // A control-free block dispatches the whole run in one call.
-            p.print_codepoints(&buf[..count]);
+            p.execute(rest[idx] as u8);
+            rest = &rest[idx + 1..];
+        }
+        if !rest.is_empty() {
+            p.print_codepoints(rest);
         }
         i += consumed;
     }
