@@ -13,10 +13,7 @@ use smallvec::SmallVec;
 
 use vtty_core::set_param_colon_sep;
 use vtty_core::{Event, Perform, Recording};
-use vtty_simd::{
-    first_dcs_boundary, first_non_printable_ascii, first_non_printable_ascii_word,
-    first_osc_boundary,
-};
+use vtty_simd::Scanner;
 
 use crate::limits::{
     MAX_INTERMEDIATES, MAX_OSC_PARAMS, MAX_OSC_PAYLOAD, MAX_PARAM_COUNT, MAX_PARAM_VALUE,
@@ -131,9 +128,11 @@ struct Osc {
 ///
 /// Truncated sequences, invalid UTF-8 and overlong payloads are handled by
 /// maximal-subpart substitution and hard caps.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
     state: ParseState,
+    /// Byte scanners bound to the SIMD baseline.
+    scanner: Scanner,
     params: Params,
     intermediates: Intermediates,
     osc: Osc,
@@ -148,6 +147,12 @@ pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
     /// handlers, so a test can differential the two. Test-only.
     #[cfg(test)]
     cold: bool,
+}
+
+impl<const OSC_CAP: usize> Default for Parser<OSC_CAP> {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
 }
 
 /// Where the current OSC payload lives.
@@ -196,6 +201,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     /// An empty parser in the ground state, usable in a `const` context.
     pub const DEFAULT: Self = Self {
         state: ParseState::Ground,
+        scanner: Scanner::new(),
         params: Params {
             param: 0,
             empty: true,
@@ -448,7 +454,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
         let mut pos = 0;
         while pos < valid {
             // SIMD: take the leading printable-ASCII run.
-            let n = first_non_printable_ascii(&run[pos..valid]);
+            let n = self.scanner.first_non_printable_ascii(&run[pos..valid]);
             if n > 0 {
                 // Control and high-bit bytes are already rejected, so this run needs
                 // no UTF-8 check.
@@ -466,7 +472,8 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                             if pos >= valid {
                                 break;
                             }
-                            let Some(n) = first_non_printable_ascii_word(&run[pos..valid]) else {
+                            let Some(n) = Scanner::first_non_printable_ascii_word(&run[pos..valid])
+                            else {
                                 break; // run longer than one word (or no full word)
                             };
                             if n == 0 {
@@ -545,7 +552,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                 }
                 _ => {
                     // Multi-byte sequence start: a byte `>= 0xa0`.
-                    pos += decode_utf8(p, run, valid, pos);
+                    pos += decode_utf8(self.scanner, p, run, valid, pos);
                 }
             }
         }
@@ -868,7 +875,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     #[inline]
     fn advance_osc_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let run = &bytes[i..];
-        let n = first_osc_boundary(run);
+        let n = self.scanner.first_osc_boundary(run);
         if n > 0 {
             if !self.osc.buffer.is_deferred() {
                 self.osc_extend(&run[..n]);
@@ -932,7 +939,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     #[inline]
     fn advance_dcs_run<P: Perform>(&mut self, p: &mut P, bytes: &[u8], i: usize) -> usize {
         let run = &bytes[i..];
-        let n = first_dcs_boundary(run);
+        let n = self.scanner.first_dcs_boundary(run);
         if n > 0 {
             p.put_slice(&run[..n]);
             return i + n;

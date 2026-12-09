@@ -5,7 +5,7 @@
 
 use crate::*;
 
-use vtty_simd::{first_non_ascii, first_non_printable_ascii};
+use vtty_simd::Scanner;
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
@@ -83,12 +83,13 @@ fn cell_col_byte_widths_steps_over_merged_emoji() {
 
 #[test]
 fn first_non_ascii_and_printable_scans() {
-    assert_eq!(first_non_ascii(b"abc"), 3);
-    assert_eq!(first_non_ascii(b"a\xe4b"), 1);
-    assert_eq!(first_non_printable_ascii(b"abc"), 3);
-    assert_eq!(first_non_printable_ascii(b"ab\x00c"), 2);
+    let scanner = Scanner::new();
+    assert_eq!(scanner.first_non_ascii(b"abc"), 3);
+    assert_eq!(scanner.first_non_ascii(b"a\xe4b"), 1);
+    assert_eq!(scanner.first_non_printable_ascii(b"abc"), 3);
+    assert_eq!(scanner.first_non_printable_ascii(b"ab\x00c"), 2);
     // A non-ASCII byte inside the first 16-byte SIMD chunk.
-    assert_eq!(first_non_ascii(b"0123456789abcde\x80f"), 15);
+    assert_eq!(scanner.first_non_ascii(b"0123456789abcde\x80f"), 15);
 }
 
 #[test]

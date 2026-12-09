@@ -24,7 +24,7 @@
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
-use vtty_simd::{first_non_printable_ascii, is_printable_ascii};
+use vtty_simd::Scanner;
 use vtty_width::Gcb;
 
 /// A grapheme cluster.
@@ -96,6 +96,7 @@ enum Gb11 {
 #[must_use]
 pub struct Graphemes<'a> {
     text: &'a str,
+    scanner: Scanner,
     /// Byte offset of the next unread char.
     pos: usize,
     /// Byte offset of the current cluster's first byte.
@@ -165,7 +166,9 @@ impl Iterator for Graphemes<'_> {
         // Detect a printable-ASCII run: each byte is its own cluster unless
         // preceded by `Prepend` (GB9b); the last byte stays held for GB9/GB9a.
         if self.left != Some(Gcb::Prepend) {
-            let run = first_non_printable_ascii(&self.text.as_bytes()[self.pos..]);
+            let run = self
+                .scanner
+                .first_non_printable_ascii(&self.text.as_bytes()[self.pos..]);
             if run > 0 {
                 // A complete open cluster precedes the run: emit it before the
                 // ASCII bytes are drained.
@@ -314,6 +317,7 @@ const fn breaks_between(left: Gcb, right: Gcb, gb11: Gb11, ri: u32) -> bool {
 pub const fn graphemes(text: &str) -> Graphemes<'_> {
     Graphemes {
         text,
+        scanner: Scanner::new(),
         pos: 0,
         cluster_start: 0,
         left: None,
@@ -346,7 +350,7 @@ pub fn cluster_count(text: &str) -> usize {
 #[must_use]
 pub fn cluster_width_sum(text: &str) -> usize {
     // Printable-ASCII fast path: every byte is one cell.
-    if is_printable_ascii(text.as_bytes()) {
+    if Scanner::new().is_printable_ascii(text.as_bytes()) {
         return text.len();
     }
     cluster_widths(text).sum()

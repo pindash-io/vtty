@@ -12,7 +12,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use vtty_simd::first_non_ascii;
+use vtty_simd::Scanner;
 
 /// Write-order boundary data for the split DFA (§3.3).
 ///
@@ -306,7 +306,7 @@ pub fn splice_offset(t: usize, pos: usize, end: usize, diff: isize) -> Option<us
 /// Pure in the text and the boundary data, so the spec's non-compositionality
 /// cases are testable.
 pub fn split_widths(text: &str, b: &SplitBoundaries, start: usize) -> Vec<usize> {
-    if first_non_ascii(text.as_bytes()) == text.len() {
+    if Scanner::new().first_non_ascii(text.as_bytes()) == text.len() {
         return vec![1; text.len()];
     }
     let offs = split_offsets(text, &b.fb, start);

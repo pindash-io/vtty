@@ -81,3 +81,15 @@ pub const fn is_osc_boundary(&b: &u8) -> bool {
 pub const fn is_dcs_boundary(&b: &u8) -> bool {
     b >= DEL || matches!(b, CAN | SUB | ESC)
 }
+
+/// The 0/1-byte fast path: `Some(index)` when the first or second byte stops
+/// the scan, `None` otherwise. ANSI-dense input leaves runs this short, where
+/// a SWAR/SIMD probe is overkill.
+#[inline(always)]
+pub(crate) fn first_stop_01(bytes: &[u8], is_stop: impl Fn(&u8) -> bool) -> Option<usize> {
+    match bytes {
+        [b0, ..] if is_stop(b0) => Some(0),
+        [_, b1, ..] if is_stop(b1) => Some(1),
+        _ => None,
+    }
+}
