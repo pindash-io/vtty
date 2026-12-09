@@ -315,22 +315,29 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     const BATCH: usize = 76;
     let mut buf = [0_u32; BATCH];
     let mut i = 0;
-    while i < s.len() {
-        let (count, consumed) = vtty_simd::transcode_utf8(&s[i..], &mut buf);
-        if vtty_simd::any_control(&buf[..count]) {
-            let mut start = 0;
-            for k in 0..count {
-                let cp = buf[k];
-                if matches!(cp, ..0x20 | 0x7f | 0x80..=0x9f) {
-                    if start < k {
-                        p.print_codepoints(&buf[start..k]);
+    while let Some(tail) = s.get(i..)
+        && !tail.is_empty()
+    {
+        let (count, consumed) = vtty_simd::transcode_utf8(tail, &mut buf);
+        if consumed == 0 {
+            break;
+        }
+        let Some(cps) = buf.get(..count) else { break };
+
+        if vtty_simd::any_control(cps) {
+            for seg in cps.split_inclusive(|&cp| matches!(cp, ..0x20 | 0x7f..=0x9f)) {
+                match seg {
+                    [printable @ .., ctrl] if matches!(*ctrl, ..0x20 | 0x7f..=0x9f) => {
+                        if !printable.is_empty() {
+                            p.print_codepoints(printable);
+                        }
+                        p.execute(*ctrl as u8);
                     }
-                    p.execute(cp as u8);
-                    start = k + 1;
+                    printable if !printable.is_empty() => {
+                        p.print_codepoints(printable);
+                    }
+                    _ => {}
                 }
-            }
-            if start < count {
-                p.print_codepoints(&buf[start..count]);
             }
         } else {
             // A control-free block dispatches the whole run in one call.
