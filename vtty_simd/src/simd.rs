@@ -91,9 +91,8 @@ pub(crate) fn first_non_ascii(bytes: &[u8]) -> usize {
 
 /// Index of the first `ESC` byte (`0x1b`), or `bytes.len()` if none.
 #[inline(always)]
-pub fn first_esc(bytes: &[u8]) -> usize {
-    let level = Level::baseline();
-    dispatch!(level, simd => first_matching(simd, bytes, ScanKind::Esc))
+pub fn first_esc<S: Simd>(simd: S, bytes: &[u8]) -> usize {
+    first_matching(simd, bytes, ScanKind::Esc)
 }
 
 /// Index of the first OSC payload boundary — see [`is_osc_boundary`].

@@ -5,8 +5,6 @@
 //!
 //! Eight bytes per iteration, `no_std`, no allocation.
 
-#[cfg(feature = "simd")]
-use crate::byte::is_esc;
 use crate::byte::{CAN, DEL, ESC, SEMICOLON, SUB};
 use crate::byte::{is_dcs_boundary, is_non_ascii, is_non_printable, is_osc_boundary};
 
@@ -90,23 +88,6 @@ fn first_where(
         return i;
     }
     whole + tail.iter().position(is_stop).unwrap_or(tail.len())
-}
-
-/// Index of the first ESC in the first `limit` bytes, or `limit`.
-///
-/// The probe that bounds a decode window. SWAR, since SIMD setup loses on a
-/// short window.
-#[cfg(feature = "simd")]
-#[inline(always)]
-pub fn first_esc_bounded(bytes: &[u8], limit: usize) -> usize {
-    let n = bytes.len().min(limit);
-    first_where(&bytes[..n], esc_mask, is_esc)
-}
-
-/// SWAR mask for `ESC` bytes.
-#[cfg(feature = "simd")]
-const fn esc_mask(w: u64) -> u64 {
-    swar_byte_eq(w, ESC)
 }
 
 /// SWAR mask for non-printable bytes (`b < 0x20 || b >= DEL`).

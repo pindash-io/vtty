@@ -12,10 +12,9 @@
 //!
 //! [simdutf]: <https://github.com/simdutf/simdutf>
 
-use fearless_simd::{Level, Simd, prelude::*, u8x16, u16x8, u32x4};
+use fearless_simd::{Simd, prelude::*, u8x16, u16x8, u32x4};
 
 use crate::byte::{DEL, SPACE};
-use crate::dispatch;
 use crate::simd::{PAYLOAD_MASK, decode_3byte, finish_u32x4_3byte};
 use crate::utf8::decode_utf8_n;
 
@@ -356,21 +355,18 @@ fn transcode_block<const N: usize, S: Simd>(
 /// Returns `(code_points_written, bytes_consumed)`; the caller advances by the
 /// byte count and passes the unconsumed remainder (plus any further input) to
 /// the next call.
-pub fn transcode_utf8<const N: usize>(bytes: &[u8], out: &mut [u32; N]) -> (usize, usize) {
-    let level = Level::baseline();
-    dispatch!(level, simd => transcode_block(simd, bytes, out))
+pub fn transcode_utf8<const N: usize, S: Simd>(
+    simd: S,
+    bytes: &[u8],
+    out: &mut [u32; N],
+) -> (usize, usize) {
+    transcode_block(simd, bytes, out)
 }
 
 /// The index of the first control code point in `cps` (`< 0x20`, `DEL`, or
 /// `0x80..=0x9f`), or `None` when the run is control-free.
 #[inline(always)]
-pub fn first_control(cps: &[u32]) -> Option<usize> {
-    let level = Level::baseline();
-    dispatch!(level, simd => first_control_impl(simd, cps))
-}
-
-#[inline(always)]
-fn first_control_impl<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
+pub fn first_control<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
     let (chunks, tail) = cps.as_chunks::<4>();
     // A control is below SPACE, or DEL and the C1 range above it.
     let space_cp = SPACE as u32;
@@ -514,7 +510,10 @@ mod tests {
         let mut cps = Vec::new();
         let mut i = 0;
         while i < bytes.len() {
-            let (c, k) = transcode_utf8(&bytes[i..], &mut out);
+            let (c, k) = crate::dispatch!(
+                fearless_simd::Level::baseline(),
+                simd => transcode_utf8(simd, &bytes[i..], &mut out)
+            );
             cps.extend_from_slice(&out[..c]);
             i += k;
         }
