@@ -309,10 +309,11 @@ fn transcode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, u
         return transcode_scalar(bytes, out);
     }
 
-    // 64-bit continuation mask from the first 64 bytes (4-way unrolled).
     // A continuation byte is `10xxxxxx`: as a signed byte it is `< -64`.
     let cont_mark = simd.splat_i8x16(-64);
     let subs = bytes[..64].as_chunks::<16>().0;
+
+    // 64-bit continuation mask from the first 64 bytes (4-way unrolled).
     let m0 = simd.to_bitmask_mask8x16(
         simd.simd_lt_i8x16(u8x16::load_array(simd, subs[0]).bitcast(), cont_mark),
     );
@@ -331,9 +332,10 @@ fn transcode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, u
 
     // Process up to 52 bytes; the last 12 overlap into the next block.
     while pos < 52
-        && let Some(chunk) = bytes[pos..].first_chunk::<16>()
+        && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<16>())
+        && let Some(dst) = out.get_mut(written..)
     {
-        let (count, consumed) = decode_utf8_12(simd, chunk, end_mask, &mut out[written..]);
+        let (count, consumed) = decode_utf8_12(simd, chunk, end_mask, dst);
         if count == 0 {
             break;
         }
