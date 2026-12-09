@@ -301,11 +301,15 @@ fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
 /// 52..=63 bytes (the trailing ≤12 overlap into the next call); a sub-76-byte
 /// input falls back to scalar decode.
 #[inline(always)]
-fn transcode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+fn transcode_block<const N: usize, S: Simd>(
+    simd: S,
+    bytes: &[u8],
+    out: &mut [u32; N],
+) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
 
-    if bytes.len() < 76 {
+    if bytes.len() < N {
         return transcode_scalar(bytes, out);
     }
 
@@ -352,7 +356,7 @@ fn transcode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, u
 /// Returns `(code_points_written, bytes_consumed)`; the caller advances by the
 /// byte count and passes the unconsumed remainder (plus any further input) to
 /// the next call.
-pub fn transcode_utf8(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+pub fn transcode_utf8<const N: usize>(bytes: &[u8], out: &mut [u32; N]) -> (usize, usize) {
     let level = Level::baseline();
     dispatch!(level, simd => transcode_block(simd, bytes, out))
 }
@@ -380,21 +384,19 @@ fn first_control_impl<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
     // Return at the first chunk holding a control. Accumulating the masks and
     // branching once is slower: printable text scans every chunk either way,
     // and the accumulator adds a loop-carried dependency (2.2% on `utf8_mixed`).
-    let mut offset = 0;
-    for chunk in chunks {
+    for (i, chunk) in chunks.iter().enumerate() {
         let v = u32x4::load_array_ref(simd, chunk);
         let c0 = simd.simd_lt_u32x4(v, space);
         let c1 = simd.simd_le_u32x4(v - del, c1_span);
         let m = c0 | c1;
         if simd.any_true_mask32x4(m) {
             let lane = m.to_bitmask().trailing_zeros() as usize;
-            return Some(offset + lane);
+            return Some(i * 4 + lane);
         }
-        offset += 4;
     }
     for (j, cp) in tail.iter().enumerate() {
         if *cp < space_cp || (del_cp..=c1_end).contains(cp) {
-            return Some(offset + j);
+            return Some(chunks.len() * 4 + j);
         }
     }
     None
