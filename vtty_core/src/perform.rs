@@ -76,18 +76,6 @@ pub trait Perform {
         }
     }
 
-    /// A contiguous run of validated UTF-8, ASCII and multi-byte mixed.
-    ///
-    /// Defaults to [`print`](Perform::print) per decoded code point.
-    fn print_utf8(&mut self, valid_utf8: &[u8]) {
-        for c in valid_utf8
-            .utf8_chunks()
-            .flat_map(|chunk| chunk.valid().chars())
-        {
-            self.print(c);
-        }
-    }
-
     /// One C0/C1 control byte (`\n`, `\t`, `\x1b`, …). Ignored by default.
     fn execute(&mut self, _byte: u8) {}
 
@@ -223,13 +211,6 @@ mod tests {
     }
 
     #[test]
-    fn print_utf8_defaults_to_per_codepoint_print() {
-        let mut r = Recorder::default();
-        r.print_utf8("A\u{4e2d}\u{1F680}".as_bytes());
-        assert_eq!(r.printed, "A\u{4e2d}\u{1F680}");
-    }
-
-    #[test]
     fn print_line_defaults_to_bytes_then_lf() {
         let mut r = Recorder::default();
         r.print_line(b"hi");
@@ -257,7 +238,6 @@ mod tests {
         let mut n = Noop;
         n.print('x');
         n.print_bytes(b"hi");
-        n.print_utf8("A\u{4e2d}".as_bytes());
         n.execute(b'\n');
         n.put(7);
         n.csi_dispatch(&[1, 0], 0, b"?", b'm');

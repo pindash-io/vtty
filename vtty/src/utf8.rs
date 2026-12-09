@@ -315,26 +315,33 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     const BATCH: usize = 76;
     let mut buf = [0_u32; BATCH];
     let mut i = 0;
-    while i < s.len() {
-        let (count, consumed) = vtty_simd::transcode_utf8(&s[i..], &mut buf);
-        if vtty_simd::any_control(&buf[..count]) {
-            let mut start = 0;
-            for k in 0..count {
-                let cp = buf[k];
-                if matches!(cp, ..0x20 | 0x7f | 0x80..=0x9f) {
-                    if start < k {
-                        p.print_codepoints(&buf[start..k]);
+    while let Some(tail) = s.get(i..)
+        && !tail.is_empty()
+    {
+        let (count, consumed) = vtty_simd::transcode_utf8(tail, &mut buf);
+        if consumed == 0 {
+            break;
+        }
+        let Some(cps) = buf.get(..count) else { break };
+
+        if vtty_simd::any_control(cps) {
+            for seg in cps.split_inclusive(|&cp| matches!(cp, ..0x20 | 0x7f..=0x9f)) {
+                match seg {
+                    [printable @ .., ctrl] if matches!(*ctrl, ..0x20 | 0x7f..=0x9f) => {
+                        if !printable.is_empty() {
+                            p.print_codepoints(printable);
+                        }
+                        p.execute(*ctrl as u8);
                     }
-                    p.execute(cp as u8);
-                    start = k + 1;
+                    printable if !printable.is_empty() => {
+                        p.print_codepoints(printable);
+                    }
+                    _ => {}
                 }
-            }
-            if start < count {
-                p.print_codepoints(&buf[start..count]);
             }
         } else {
             // A control-free block dispatches the whole run in one call.
-            p.print_utf8(&s[i..i + consumed]);
+            p.print_codepoints(&buf[..count]);
         }
         i += consumed;
     }
@@ -536,12 +543,8 @@ mod decode_utf8_tests {
             execs: Vec<u8>,
         }
         impl Perform for Sink {
-            fn print_utf8(&mut self, s: &[u8]) {
-                self.cps.extend(
-                    s.utf8_chunks()
-                        .flat_map(|chunk| chunk.valid().chars())
-                        .map(|c| c as u32),
-                );
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
                 self.calls += 1;
             }
             fn print_bytes(&mut self, s: &[u8]) {
@@ -552,7 +555,7 @@ mod decode_utf8_tests {
             }
         }
 
-        // A short mixed window decodes into one print_utf8 run
+        // A short mixed window decodes into one print_codepoints run
         // (ASCII + CJK + emoji together), not per-boundary callbacks.
         let input = "日本語 🚀 ".as_bytes();
         let mut sink = Sink {
@@ -563,7 +566,7 @@ mod decode_utf8_tests {
         };
         let consumed = decode_utf8(&mut sink, input, input.len(), 0);
         assert_eq!(consumed, input.len());
-        assert_eq!(sink.calls, 1, "one batched print_utf8");
+        assert_eq!(sink.calls, 1, "one batched print_codepoints");
         let expected: Vec<u32> = "日本語 🚀 ".chars().map(|c| c as u32).collect();
         assert_eq!(sink.cps, expected);
         assert!(sink.execs.is_empty());

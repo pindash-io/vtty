@@ -12,14 +12,6 @@ use vtty_core::Perform;
 use crate::Screen;
 
 impl Screen {
-    /// Segment a UTF-8 run into grapheme clusters, so ZWJ emoji families write
-    /// as one cell instead of separate glyphs.
-    fn put_utf8(&mut self, text: &str) {
-        for grapheme in vtty_grapheme::graphemes(text) {
-            self.put_cluster(grapheme.as_str(text));
-        }
-    }
-
     fn csi(&mut self, params: &[i32], private: bool, f: u8) {
         let n = |i: usize| params.get(i).copied().unwrap_or(1).max(1) as u32;
         if private {
@@ -83,16 +75,15 @@ impl Perform for Screen {
     }
 
     fn print_codepoints(&mut self, codepoints: &[u32]) {
+        // Segment the run into grapheme clusters so ZWJ emoji families write
+        // as one cell instead of separate glyphs.
         let text: String = codepoints
             .iter()
             .filter_map(|&cp| char::from_u32(cp))
             .collect();
-        self.put_utf8(&text);
-    }
-
-    fn print_utf8(&mut self, valid_utf8: &[u8]) {
-        let text = core::str::from_utf8(valid_utf8).unwrap_or("");
-        self.put_utf8(text);
+        for grapheme in vtty_grapheme::graphemes(&text) {
+            self.put_cluster(grapheme.as_str(&text));
+        }
     }
 
     fn execute(&mut self, byte: u8) {
