@@ -152,19 +152,16 @@ fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
 /// 16-byte chunks, one vector per iteration. Also the tail for the wider scans.
 #[inline(always)]
 fn first_matching_16<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
-    let (chunks, remainder) = bytes.as_chunks::<16>();
-    let mut offset = 0;
-    for chunk in chunks {
+    let (chunks, tail) = bytes.as_chunks::<16>();
+    for (i, chunk) in chunks.iter().enumerate() {
         let m = classify_scan(simd, u8x16::load_array_ref(simd, chunk), kind);
         if simd.any_true_mask8x16(m) {
-            return offset + first_set(m);
+            return i * 16 + first_set(m);
         }
-        offset += 16;
     }
-    match remainder.iter().position(|b| matches_kind(b, kind)) {
-        Some(j) => offset + j,
-        None => bytes.len(),
-    }
+    tail.iter()
+        .position(|b| matches_kind(b, kind))
+        .map_or(bytes.len(), |j| chunks.len() * 16 + j)
 }
 
 /// 32-byte chunks, two vectors per iteration.

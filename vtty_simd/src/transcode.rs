@@ -276,91 +276,97 @@ fn decode_utf8_12<S: Simd>(
 fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
-    while let Some(&b0) = bytes.get(pos) {
+
+    while let Some(dst) = out.get_mut(written)
+        && let Some(rem) = bytes.get(pos..)
+        && let Some(&b0) = rem.first()
+    {
         let (cp, len) = match b0 {
             0x00..=0x7f => (b0 as u32, 1),
-            0xe0..=0xef if let Some(chunk) = bytes[pos..].first_chunk::<3>() => {
-                (decode_utf8_n(chunk), 3)
-            }
-            0xf0..=0xf4 if let Some(chunk) = bytes[pos..].first_chunk::<4>() => {
-                (decode_utf8_n(chunk), 4)
-            }
-            _ if let Some(chunk) = bytes[pos..].first_chunk::<2>() => (decode_utf8_n(chunk), 2),
-            _ => unreachable!("validated UTF-8"),
+            0xc2..=0xdf if let Some(chunk) = rem.first_chunk::<2>() => (decode_utf8_n(chunk), 2),
+            0xe0..=0xef if let Some(chunk) = rem.first_chunk::<3>() => (decode_utf8_n(chunk), 3),
+            0xf0..=0xf4 if let Some(chunk) = rem.first_chunk::<4>() => (decode_utf8_n(chunk), 4),
+            // Truncated multi-byte sequence at the end of `bytes` or invalid lead byte:
+            // stop cleanly so the caller can carry the leftover bytes across chunks.
+            _ => break,
         };
-        out[written] = cp;
+        *dst = cp;
         written += 1;
         pos += len;
     }
+
     (written, pos)
 }
 
-/// Transcode one 64-byte block of validated UTF-8 to UTF-32 (one end-of-code-
+/// Transcode validated UTF-8 to UTF-32 in 64-byte blocks (one end-of-code-
 /// point mask per block, then a 12-byte chunk loop). A full block consumes
-/// 52..=63 bytes (the trailing ≤12 overlap into the next call); a sub-76-byte
-/// input falls back to scalar decode.
-#[inline(always)]
-fn transcode_block<const N: usize, S: Simd>(
-    simd: S,
-    bytes: &[u8],
-    out: &mut [u32; N],
-) -> (usize, usize) {
-    let mut written = 0;
-    let mut pos = 0;
-
-    if bytes.len() < N {
-        return transcode_scalar(bytes, out);
-    }
-
-    // A continuation byte is `10xxxxxx`: as a signed byte it is `< -64`.
-    let cont_mark = simd.splat_i8x16(-64);
-    let subs = bytes[..64].as_chunks::<16>().0;
-
-    // 64-bit continuation mask from the first 64 bytes (4-way unrolled).
-    let m0 = simd.to_bitmask_mask8x16(
-        simd.simd_lt_i8x16(u8x16::load_array(simd, subs[0]).bitcast(), cont_mark),
-    );
-    let m1 = simd.to_bitmask_mask8x16(
-        simd.simd_lt_i8x16(u8x16::load_array(simd, subs[1]).bitcast(), cont_mark),
-    );
-    let m2 = simd.to_bitmask_mask8x16(
-        simd.simd_lt_i8x16(u8x16::load_array(simd, subs[2]).bitcast(), cont_mark),
-    );
-    let m3 = simd.to_bitmask_mask8x16(
-        simd.simd_lt_i8x16(u8x16::load_array(simd, subs[3]).bitcast(), cont_mark),
-    );
-
-    let cont = (m0 | (m1 << 16)) | ((m2 << 32) | (m3 << 48));
-    let mut end_mask = !(cont >> 1);
-
-    // Process up to 52 bytes; the last 12 overlap into the next block.
-    while pos < 52
-        && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<16>())
-        && let Some(dst) = out.get_mut(written..)
-    {
-        let (count, consumed) = decode_utf8_12(simd, chunk, end_mask, dst);
-        if count == 0 {
-            break;
-        }
-        written += count;
-        pos += consumed;
-        end_mask >>= consumed;
-    }
-    (written, pos)
-}
-
-/// Transcode validated UTF-8 to UTF-32, dispatching the block kernel to the
-/// architecture baseline.
+/// 52..=63 bytes (the trailing ≤12 overlap into the next block); the scalar
+/// tail finishes once fewer than 76 input bytes or 54 output slots remain.
 ///
 /// Returns `(code_points_written, bytes_consumed)`; the caller advances by the
 /// byte count and passes the unconsumed remainder (plus any further input) to
 /// the next call.
-pub fn transcode_utf8<const N: usize, S: Simd>(
-    simd: S,
-    bytes: &[u8],
-    out: &mut [u32; N],
-) -> (usize, usize) {
-    transcode_block(simd, bytes, out)
+#[inline(always)]
+pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+    let mut written = 0;
+    let mut pos = 0;
+    // A continuation byte is `10xxxxxx`: as a signed byte it is `< -64`.
+    let cont_mark = simd.splat_i8x16(-64);
+
+    // A block needs a 64-byte window plus its 12-byte overlap (76 bytes) and
+    // emits at most 54 code points (54 ASCII bytes).
+    while bytes.len().saturating_sub(pos) >= 76 && out.len().saturating_sub(written) >= 54 {
+        let Some([c0, c1, c2, c3]) = bytes
+            .get(pos..)
+            .and_then(|s| s.first_chunk::<64>())
+            .map(|c| c.as_chunks::<16>().0)
+        else {
+            break;
+        };
+
+        // 64-bit continuation mask from the next 64 bytes (4-way unrolled).
+        let m0 = simd.to_bitmask_mask8x16(
+            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c0).bitcast(), cont_mark),
+        );
+        let m1 = simd.to_bitmask_mask8x16(
+            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c1).bitcast(), cont_mark),
+        );
+        let m2 = simd.to_bitmask_mask8x16(
+            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c2).bitcast(), cont_mark),
+        );
+        let m3 = simd.to_bitmask_mask8x16(
+            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c3).bitcast(), cont_mark),
+        );
+        let cont = (m0 | (m1 << 16)) | ((m2 << 32) | (m3 << 48));
+        let mut end_mask = !(cont >> 1);
+
+        // Process up to 52 bytes; the last 12 overlap into the next block.
+        let block_start = pos;
+        while pos - block_start < 52
+            && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<16>())
+            && let Some(dst) = out.get_mut(written..)
+        {
+            let (count, consumed) = decode_utf8_12(simd, chunk, end_mask, dst);
+            if count == 0 {
+                return (written, pos);
+            }
+            written += count;
+            pos += consumed;
+            end_mask >>= consumed;
+        }
+    }
+
+    // Scalar tail for the leftover input, bounded by the remaining output.
+    if let Some(rem_in) = bytes.get(pos..)
+        && !rem_in.is_empty()
+        && let Some(rem_out) = out.get_mut(written..)
+        && !rem_out.is_empty()
+    {
+        let (tail_written, tail_consumed) = transcode_scalar(rem_in, rem_out);
+        written += tail_written;
+        pos += tail_consumed;
+    }
+    (written, pos)
 }
 
 /// The index of the first control code point in `cps` (`< 0x20`, `DEL`, or
@@ -390,12 +396,10 @@ pub fn first_control<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
             return Some(i * 4 + lane);
         }
     }
-    for (j, cp) in tail.iter().enumerate() {
-        if *cp < space_cp || (del_cp..=c1_end).contains(cp) {
-            return Some(chunks.len() * 4 + j);
-        }
-    }
-    None
+
+    tail.iter()
+        .position(|cp| *cp < space_cp || (del_cp..=c1_end).contains(cp))
+        .map(|j| chunks.len() * 4 + j)
 }
 
 #[cfg(test)]
