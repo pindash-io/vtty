@@ -219,8 +219,10 @@ fn decode_utf8_12<S: Simd>(
 
     // 4 × 3-byte fast path.
     if m12 == 0x924 {
-        let arr = decode_3byte(simd, bytes);
-        out[..4].copy_from_slice(&arr);
+        let Some(dst) = out.first_chunk_mut::<4>() else {
+            return (0, 0);
+        };
+        *dst = decode_3byte(simd, bytes);
         return (4, 12);
     }
 
@@ -238,25 +240,32 @@ fn decode_utf8_12<S: Simd>(
     match idx {
         // Six code points (1/2-byte mix): u16x8 → widen.
         ..64 => {
+            let Some(dst) = out.first_chunk_mut::<6>() else {
+                return (0, 0);
+            };
             let p = perm.bitcast::<u16x8<S>>();
             let ascii = p & simd.splat_u16x8(PAYLOAD_MASK as u16);
             let high = simd.shr_u16x8(p & simd.splat_u16x8(0x1f00), 2);
             let composed = ascii | high;
             let (lo, hi) = composed.widen();
             let lo: [u32; 4] = lo.into();
-            let hi: [u32; 4] = hi.into();
-            out[..4].copy_from_slice(&lo);
-            out[4..6].copy_from_slice(&hi[..2]);
+            let [h0, h1, _, _]: [u32; 4] = hi.into();
+            *dst = [lo[0], lo[1], lo[2], lo[3], h0, h1];
             (6, consumed)
         }
         // Four code points (2/3-byte mix).
         64..145 => {
-            let arr = finish_u32x4_3byte(simd, perm.bitcast());
-            out[..4].copy_from_slice(&arr);
+            let Some(dst) = out.first_chunk_mut::<4>() else {
+                return (0, 0);
+            };
+            *dst = finish_u32x4_3byte(simd, perm.bitcast());
             (4, consumed)
         }
         // Three code points (4-byte involved, 145 <= idx < 209).
         _ => {
+            let Some(dst) = out.first_chunk_mut::<3>() else {
+                return (0, 0);
+            };
             let p = perm.bitcast::<u32x4<S>>();
             let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
             let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
@@ -264,8 +273,8 @@ fn decode_utf8_12<S: Simd>(
             let middlehigh = simd.shr_u32x4(correct ^ (p & simd.splat_u32x4(0x3f0000)), 4);
             let high = simd.shr_u32x4(p & simd.splat_u32x4(0x07000000), 6);
             let composed = (ascii | middle) | (high | middlehigh);
-            let arr: [u32; 4] = composed.into();
-            out[..3].copy_from_slice(&arr[..3]);
+            let [c0, c1, c2, _]: [u32; 4] = composed.into();
+            *dst = [c0, c1, c2];
             (3, consumed)
         }
     }
@@ -307,7 +316,7 @@ fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
 /// byte count and passes the unconsumed remainder (plus any further input) to
 /// the next call.
 #[inline(always)]
-pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+pub(crate) fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
     // A continuation byte is `10xxxxxx`: as a signed byte it is `< -64`.
@@ -372,8 +381,8 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
 /// The index of the first control code point in `cps` (`< 0x20`, `DEL`, or
 /// `0x80..=0x9f`), or `None` when the run is control-free.
 #[inline(always)]
-pub fn first_control<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
-    let (chunks, tail) = cps.as_chunks::<4>();
+pub(crate) fn first_control<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
+    let (chunks, remainder) = cps.as_chunks::<4>();
     // A control is below SPACE, or DEL and the C1 range above it.
     let space_cp = SPACE as u32;
     let del_cp = DEL as u32;
@@ -397,7 +406,8 @@ pub fn first_control<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
         }
     }
 
-    tail.iter()
+    remainder
+        .iter()
         .position(|cp| *cp < space_cp || (del_cp..=c1_end).contains(cp))
         .map(|j| chunks.len() * 4 + j)
 }

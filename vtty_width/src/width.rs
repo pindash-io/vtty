@@ -7,7 +7,7 @@
 
 use alloc::vec::Vec;
 
-use vtty_simd::{decode_utf8_n, is_printable_ascii};
+use vtty_simd::{Scanner, decode_utf8_n};
 
 use crate::emoji::{
     Run, Selector, finalize_lead, fresh_emoji_continues_from, is_emoji_starter_from, run_continues,
@@ -506,7 +506,7 @@ pub fn width_and_standalone_with(
 #[must_use]
 pub fn cell_width_sum(text: &str) -> usize {
     // Printable-ASCII fast path: every byte is one cell.
-    if is_printable_ascii(text.as_bytes()) {
+    if Scanner::new().is_printable_ascii(text.as_bytes()) {
         return text.len();
     }
     Widths::new(Bytes(text.as_bytes())).sum()
@@ -594,7 +594,7 @@ fn find_byte(
 #[must_use]
 pub fn cell_col_byte_widths(text: &str, cell_col: usize) -> usize {
     // Printable-ASCII fast path: one cell per byte, no width table needed.
-    if is_printable_ascii(text.as_bytes()) {
+    if Scanner::new().is_printable_ascii(text.as_bytes()) {
         return cell_col.min(text.len());
     }
     find_byte(
