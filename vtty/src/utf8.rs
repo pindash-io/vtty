@@ -232,16 +232,20 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
             // print+LF fusion as `advance_ground`.
             0x20..=0x7e => {
                 let n = vtty_simd::first_non_printable_ascii(&s[i..]);
-                let end = i + n;
-                if end + 1 < s.len() && s[end] == b'\n' {
-                    p.print_line(&s[i..end]);
-                    i = end + 1;
-                } else if end + 2 < s.len() && s[end] == b'\r' && s[end + 1] == b'\n' {
-                    p.print_crlf_line(&s[i..end]);
-                    i = end + 2;
-                } else {
-                    p.print_bytes(&s[i..end]);
-                    i = end;
+                let (line, rest) = s.split_at(i + n);
+                match rest {
+                    [b'\r', b'\n', ..] => {
+                        p.print_crlf_line(line);
+                        i += n + 2;
+                    }
+                    [b'\n', ..] => {
+                        p.print_line(line);
+                        i += n + 1;
+                    }
+                    _ => {
+                        p.print_bytes(line);
+                        i += n;
+                    }
                 }
             }
             // DEL is a C0 control (destructive backspace).
