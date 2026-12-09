@@ -301,11 +301,15 @@ fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
 /// 52..=63 bytes (the trailing ≤12 overlap into the next call); a sub-76-byte
 /// input falls back to scalar decode.
 #[inline(always)]
-fn transcode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+fn transcode_block<const N: usize, S: Simd>(
+    simd: S,
+    bytes: &[u8],
+    out: &mut [u32; N],
+) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
 
-    if bytes.len() < 76 {
+    if bytes.len() < N {
         return transcode_scalar(bytes, out);
     }
 
@@ -352,22 +356,21 @@ fn transcode_block<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, u
 /// Returns `(code_points_written, bytes_consumed)`; the caller advances by the
 /// byte count and passes the unconsumed remainder (plus any further input) to
 /// the next call.
-pub fn transcode_utf8(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+pub fn transcode_utf8<const N: usize>(bytes: &[u8], out: &mut [u32; N]) -> (usize, usize) {
     let level = Level::baseline();
     dispatch!(level, simd => transcode_block(simd, bytes, out))
 }
 
-/// Whether any code point in `cps` is a control (`< 0x20`, `DEL`, or
-/// `0x80..=0x9f`) — the ones the caller must split out via `execute` instead
-/// of a single `print_codepoints` run.
+/// The index of the first control code point in `cps` (`< 0x20`, `DEL`, or
+/// `0x80..=0x9f`), or `None` when the run is control-free.
 #[inline(always)]
-pub fn any_control(cps: &[u32]) -> bool {
+pub fn first_control(cps: &[u32]) -> Option<usize> {
     let level = Level::baseline();
-    dispatch!(level, simd => any_control_impl(simd, cps))
+    dispatch!(level, simd => first_control_impl(simd, cps))
 }
 
 #[inline(always)]
-fn any_control_impl<S: Simd>(simd: S, cps: &[u32]) -> bool {
+fn first_control_impl<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
     let (chunks, tail) = cps.as_chunks::<4>();
     // A control is below SPACE, or DEL and the C1 range above it.
     let space_cp = SPACE as u32;
@@ -381,20 +384,22 @@ fn any_control_impl<S: Simd>(simd: S, cps: &[u32]) -> bool {
     // Return at the first chunk holding a control. Accumulating the masks and
     // branching once is slower: printable text scans every chunk either way,
     // and the accumulator adds a loop-carried dependency (2.2% on `utf8_mixed`).
-    for chunk in chunks {
+    for (i, chunk) in chunks.iter().enumerate() {
         let v = u32x4::load_array_ref(simd, chunk);
         let c0 = simd.simd_lt_u32x4(v, space);
         let c1 = simd.simd_le_u32x4(v - del, c1_span);
-        if simd.any_true_mask32x4(c0 | c1) {
-            return true;
+        let m = c0 | c1;
+        if simd.any_true_mask32x4(m) {
+            let lane = m.to_bitmask().trailing_zeros() as usize;
+            return Some(i * 4 + lane);
         }
     }
-    for cp in tail {
+    for (j, cp) in tail.iter().enumerate() {
         if *cp < space_cp || (del_cp..=c1_end).contains(cp) {
-            return true;
+            return Some(chunks.len() * 4 + j);
         }
     }
-    false
+    None
 }
 
 #[cfg(test)]
