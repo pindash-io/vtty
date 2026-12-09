@@ -38,11 +38,4 @@ mod utf8;
 
 pub use byte::*;
 pub use scanner::Scanner;
-#[cfg(feature = "simd")]
-pub use simd::{
-    decode_3byte, first_dcs_boundary, first_esc, first_non_ascii, first_non_printable_ascii,
-    first_osc_boundary,
-};
-#[cfg(feature = "transcode")]
-pub use transcode::{first_control, transcode_utf8};
 pub use utf8::decode_utf8_n;

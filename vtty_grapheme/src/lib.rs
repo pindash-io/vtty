@@ -317,7 +317,7 @@ const fn breaks_between(left: Gcb, right: Gcb, gb11: Gb11, ri: u32) -> bool {
 pub const fn graphemes(text: &str) -> Graphemes<'_> {
     Graphemes {
         text,
-        scanner: Scanner::new(),
+        scanner: Scanner::DEFAULT,
         pos: 0,
         cluster_start: 0,
         left: None,

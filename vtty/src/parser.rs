@@ -201,7 +201,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
     /// An empty parser in the ground state, usable in a `const` context.
     pub const DEFAULT: Self = Self {
         state: ParseState::Ground,
-        scanner: Scanner::new(),
+        scanner: Scanner::DEFAULT,
         params: Params {
             param: 0,
             empty: true,
@@ -366,7 +366,7 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
             // Check the numeric value first: control ranges need no `char`, so only
             // the print branch converts.
             let cp = self.partial.codepoint();
-            if matches!(cp, 0x00..=0x1f | 0x7f | 0x80..=0x9f) {
+            if matches!(cp, 0x00..=0x1f | 0x7f..=0x9f) {
                 p.execute(cp as u8);
             } else {
                 p.print(char::from_u32(cp).unwrap_or(char::REPLACEMENT_CHARACTER));
