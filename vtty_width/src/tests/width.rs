@@ -77,43 +77,40 @@ fn combining_vs_spacing_acute() {
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
-fn khmer_signs_are_zero_width() {
-    // Khmer signs (U+17B4..=U+17D3) join their base: the spacing vowels ា ោ
-    // (Mc) still take no cell, matching the shell's cursor model.
-    assert_eq!(cell_width('\u{17B6}'), Some(0)); // ា
-    assert_eq!(cell_width('\u{17C4}'), Some(0)); // ោ
+fn khmer_signs_keep_the_cell_model() {
+    // Khmer spacing vowels ា ោ (Mc) are one cell (wcwidth); the non-spacing
+    // signs (coeng ្, ុ) still join their base at zero.
+    assert_eq!(cell_width('\u{17B6}'), Some(1)); // ា
+    assert_eq!(cell_width('\u{17C4}'), Some(1)); // ោ
     assert_eq!(cell_width('\u{17D2}'), Some(0)); // ្ coeng
     assert_eq!(cell_width('\u{17BB}'), Some(0)); // ុ
     // A base consonant still takes one cell.
     assert_eq!(cell_width('\u{178A}'), Some(1)); // ដ
-    assert_eq!(cell_widths("\u{178A}\u{17C4}"), vec![1, 0]);
+    assert_eq!(cell_widths("\u{178A}\u{17C4}"), vec![1, 1]);
 }
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
-fn spacing_marks_are_zero_width() {
-    // Combining marks (Mc, the spacing vowels/medials) take no cell: the
-    // shell's cursor model counts them zero, so the spacing mark still
-    // renders against its base instead of advancing the grid.
-    assert_eq!(cell_width('\u{093E}'), Some(0)); // Devanagari ा
-    assert_eq!(cell_width('\u{0D3F}'), Some(0)); // Malayalam ി
-    assert_eq!(cell_width('\u{0DDA}'), Some(0)); // Sinhala ේ
+fn spacing_marks_are_one_width() {
+    // Spacing marks (Mc) advance one cell, matching wcwidth.
+    assert_eq!(cell_width('\u{093E}'), Some(1)); // Devanagari ा
+    assert_eq!(cell_width('\u{0D3F}'), Some(1)); // Malayalam ി
+    assert_eq!(cell_width('\u{0DDA}'), Some(1)); // Sinhala ේ
     // A spacing letter (Thai ำ, Lo) still takes one cell.
     assert_eq!(cell_width('\u{0E33}'), Some(1)); // ำ
 }
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
-fn myanmar_signs_are_zero_width() {
-    // Myanmar signs (U+102B..=U+103E, …) join their base: the medials/vowels
-    // (Mc/Mn) take no cell, matching the shell's cursor model.
-    assert_eq!(cell_width('\u{1031}'), Some(0)); // ေ preposed vowel
-    assert_eq!(cell_width('\u{102C}'), Some(0)); // ာ
-    assert_eq!(cell_width('\u{103B}'), Some(0)); // ျ medial ya
+fn myanmar_signs_keep_the_cell_model() {
+    // Myanmar medials/vowels (Mc) are one cell (wcwidth); the asat (Mn) is zero.
+    assert_eq!(cell_width('\u{1031}'), Some(1)); // ေ preposed vowel
+    assert_eq!(cell_width('\u{102C}'), Some(1)); // ာ
+    assert_eq!(cell_width('\u{103B}'), Some(1)); // ျ medial ya
     assert_eq!(cell_width('\u{103A}'), Some(0)); // ် asat
     // A base consonant still takes one cell.
     assert_eq!(cell_width('\u{1010}'), Some(1)); // တ
-    assert_eq!(cell_widths("\u{1010}\u{1031}\u{102C}"), vec![1, 0, 0]);
+    assert_eq!(cell_widths("\u{1010}\u{1031}\u{102C}"), vec![1, 1, 1]);
 }
 
 #[cfg(any(feature = "baked", feature = "icu"))]

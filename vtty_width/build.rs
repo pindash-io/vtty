@@ -111,15 +111,12 @@ fn main() {
             0x2D7F => 1,
             0x1160..=0x11FF | 0xD7B0..=0xD7C6 | 0xD7CB..=0xD7FB => 0,
             _ => match gc.get(c) {
-                // Combining marks (Mn, Me, Mc) take no cell: the shell's
-                // cursor model counts them zero, and the spacing marks (Mc)
-                // still render against their base rather than advancing the
-                // grid.
+                // Non-spacing and enclosing marks (Mn, Me) take no cell;
+                // spacing marks (Mc) fall through to East Asian Width (1).
                 GeneralCategory::Control
                 | GeneralCategory::Surrogate
                 | GeneralCategory::NonspacingMark
-                | GeneralCategory::EnclosingMark
-                | GeneralCategory::SpacingMark => 0,
+                | GeneralCategory::EnclosingMark => 0,
                 _ if default_ignorable.contains(c)
                     || gcb.get(c) == GraphemeClusterBreak::Extend
                     || is_curated_zero_width(cp as u32) =>
