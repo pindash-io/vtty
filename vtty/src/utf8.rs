@@ -7,6 +7,9 @@ use vtty_core::Perform;
 
 use crate::limits::MAX_UTF8_CONTINUATIONS;
 
+#[cfg(feature = "simd")]
+use vtty_simd::fearless_simd::{Level, Simd};
+
 #[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
 use vtty_simd::decode_utf8_n;
 
@@ -310,7 +313,7 @@ fn scalar_mixed_loop<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 /// Decode validated UTF-8 in blocks, dispatching a control-free run with one call.
 #[cfg(feature = "simd_transcode")]
 #[inline(always)]
-fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
+fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8]) -> usize {
     // Worst case: a 64-byte block emits <= 54 and the scalar tail 1 per byte.
     const BATCH: usize = 76;
     let mut buf = [0_u32; BATCH];
@@ -318,14 +321,14 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     while let Some(tail) = s.get(i..)
         && !tail.is_empty()
     {
-        let (count, consumed) = vtty_simd::transcode_utf8(tail, &mut buf);
+        let (count, consumed) = vtty_simd::transcode_utf8(simd, tail, &mut buf);
         if consumed == 0 {
             break;
         }
         let Some(cps) = buf.get(..count) else { break };
 
         let mut rest = cps;
-        while let Some(idx) = vtty_simd::first_control(rest) {
+        while let Some(idx) = vtty_simd::first_control(simd, rest) {
             if idx > 0 {
                 p.print_codepoints(&rest[..idx]);
             }
@@ -340,6 +343,43 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
     i
 }
 
+/// The SIMD decode window, `Some(bytes_consumed)` on success or `None` to
+/// fall through to the scalar path (invalid UTF-8).
+#[cfg(feature = "simd")]
+fn decode_utf8_simd<S: Simd, P: Perform>(
+    simd: S,
+    p: &mut P,
+    bytes: &[u8],
+    valid: usize,
+    pos: usize,
+) -> Option<usize> {
+    // The window ends at the next ESC (it must reach the escape state, not
+    // `execute`) or at the input end; long windows cap at 4096.
+    let mut end = (pos + crate::limits::SIMD_UTF8_CHUNK).min(valid);
+    let rel = vtty_simd::first_esc(simd, bytes.get(pos..end)?);
+    if rel < end - pos {
+        end = pos + rel;
+    }
+    if end < valid {
+        // Back off to a UTF-8 char boundary so a sequence is never split.
+        let start = end;
+        while end > pos && (bytes[end] & 0xC0) == 0x80 {
+            end -= 1;
+        }
+        if end == pos {
+            end = start;
+        }
+    }
+    let s = simdutf8::basic::from_utf8(bytes.get(pos..end)?).ok()?;
+    Some(
+        cfg_select! {
+            feature = "simd_transcode" => transcode_dispatch(simd, p, s.as_bytes()),
+            _ => scalar_mixed_loop(p, s.as_bytes()),
+        }
+        .max(1),
+    )
+}
+
 /// Decode multi-byte UTF-8 starting at `bytes[pos]` (a lead byte `>= 0xA0`),
 /// returning bytes consumed (at least 1).
 ///
@@ -350,61 +390,26 @@ fn transcode_dispatch<P: Perform>(p: &mut P, s: &[u8]) -> usize {
 /// Both paths follow W3C "Substitution of Maximal Subparts".
 ///
 /// A truncated or ill-formed sequence yields one U+FFFD, and a standalone C1
-/// byte (`0x80..=0x9f`) dispatches through [`Perform::execute`], as in vte
-/// and rio-vt.
+/// byte (`0x80..=0x9f`) dispatches through [`Perform::execute`].
 #[inline(always)]
 pub(crate) fn decode_utf8<P: Perform>(p: &mut P, bytes: &[u8], valid: usize, pos: usize) -> usize {
     #[cfg(feature = "simd")]
     {
-        // Probe for a nearby ESC before paying for SIMD setup; the probe also
-        // bounds `from_utf8` to `PROBE` bytes.
-        const PROBE: usize = 32;
-        let remaining = valid - pos;
-        let esc = vtty_simd::first_esc_bounded(&bytes[pos..valid], PROBE);
-        let short = esc < remaining.min(PROBE) || remaining < PROBE;
-        // The window ends at the next ESC (it must reach the escape state, not
-        // `execute`) or at the input end; long windows cap at 4096.
-        let end = if short {
-            if esc < remaining { pos + esc } else { valid }
-        } else {
-            let mut end = (pos + crate::limits::SIMD_UTF8_CHUNK).min(valid);
-            let rel = vtty_simd::first_esc(&bytes[pos..end]);
-            if rel < end - pos {
-                end = pos + rel;
-            }
-            if end < valid {
-                // Back off to a UTF-8 char boundary so a sequence is never split.
-                let start = end;
-                while end > pos && (bytes[end] & 0xC0) == 0x80 {
-                    end -= 1;
-                }
-                if end == pos {
-                    end = start;
-                }
-            }
-            end
-        };
-        if let Ok(s) = simdutf8::basic::from_utf8(&bytes[pos..end]) {
-            let s = s.as_bytes();
-            // SIMD batches a mixed window into one `print_codepoints`; the scalar mixed
-            // loop keeps the `print_bytes`/`print_codepoints` split.
-            #[cfg(feature = "simd_transcode")]
-            {
-                return transcode_dispatch(p, s).max(1);
-            }
-            #[cfg(not(feature = "simd_transcode"))]
-            {
-                return scalar_mixed_loop(p, s).max(1);
-            }
+        let level = Level::baseline();
+        if let Some(n) =
+            vtty_simd::dispatch!(level, simd => decode_utf8_simd(simd, p, bytes, valid, pos))
+        {
+            return n;
         }
-        // Fall through to the scalar path (invalid input).
     }
     // Scalar: batch consecutive non-ASCII code points into one
     // `print_codepoints`; stop below `0xa0` for the caller's dispatch.
+    let Some(window) = bytes.get(pos..valid) else {
+        return 1;
+    };
     const BATCH: usize = 32;
     let mut buf = [0_u32; BATCH];
     let mut n = 0;
-    let window = &bytes[pos..valid];
     let mut consumed = 0;
     // Valid chars, then one `U+FFFD` per invalid maximal subpart, as
     // `(code point, byte length)` pairs.
