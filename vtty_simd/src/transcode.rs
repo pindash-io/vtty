@@ -316,7 +316,7 @@ fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
 /// byte count and passes the unconsumed remainder (plus any further input) to
 /// the next call.
 #[inline(always)]
-pub(crate) fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
     // A continuation byte is `10xxxxxx`: as a signed byte it is `< -64`.
@@ -381,7 +381,7 @@ pub(crate) fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) ->
 /// The index of the first control code point in `cps` (`< 0x20`, `DEL`, or
 /// `0x80..=0x9f`), or `None` when the run is control-free.
 #[inline(always)]
-pub(crate) fn first_control<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
+pub fn first_control<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
     let (chunks, remainder) = cps.as_chunks::<4>();
     // A control is below SPACE, or DEL and the C1 range above it.
     let space_cp = SPACE as u32;

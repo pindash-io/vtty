@@ -9,6 +9,9 @@ use crate::limits::MAX_UTF8_CONTINUATIONS;
 
 use vtty_simd::Scanner;
 
+#[cfg(feature = "simd")]
+use vtty_simd::fearless_simd::Simd;
+
 #[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
 use vtty_simd::decode_utf8_n;
 
@@ -215,7 +218,7 @@ fn push_cp<P: Perform>(p: &mut P, buf: &mut [u32], n: &mut usize, cp: u32) {
 /// ASCII runs via `print_bytes`, multi-byte via `print_codepoints`.
 #[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
 #[inline(always)]
-fn scalar_mixed_loop<P: Perform>(scanner: Scanner, p: &mut P, s: &[u8]) -> usize {
+fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8]) -> usize {
     let mut i = 0;
     while let Some(rem) = s.get(i..)
         && let Some(&b) = rem.first()
@@ -231,7 +234,7 @@ fn scalar_mixed_loop<P: Perform>(scanner: Scanner, p: &mut P, s: &[u8]) -> usize
             // Printable ASCII run (0x20..=0x7e), SIMD-scanned, with the same
             // print+LF fusion as `advance_ground`.
             0x20..=0x7e => {
-                let n = scanner.first_non_printable_ascii(rem);
+                let n = vtty_simd::first_non_printable_ascii(simd, rem);
                 let Some((line, rest)) = rem.split_at_checked(n) else {
                     break;
                 };
@@ -264,7 +267,8 @@ fn scalar_mixed_loop<P: Perform>(scanner: Scanner, p: &mut P, s: &[u8]) -> usize
                         // 3-byte lead, never C1; four in a row take simdutf's `0x924` path.
                         0xe0..=0xef => {
                             if let Some(dst_slice) = buf.get_mut(n..) {
-                                let (count, consumed) = scanner.decode_3byte_run(mb_rem, dst_slice);
+                                let (count, consumed) =
+                                    vtty_simd::decode_3byte_run(simd, mb_rem, dst_slice);
                                 if count > 0 {
                                     n += count;
                                     i += consumed;
@@ -314,7 +318,7 @@ fn scalar_mixed_loop<P: Perform>(scanner: Scanner, p: &mut P, s: &[u8]) -> usize
 /// Decode validated UTF-8 in blocks, dispatching a control-free run with one call.
 #[cfg(feature = "simd_transcode")]
 #[inline(always)]
-fn transcode_dispatch<P: Perform>(scanner: Scanner, p: &mut P, s: &[u8]) -> usize {
+fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8]) -> usize {
     // Worst case: a 64-byte block emits <= 54 and the scalar tail 1 per byte.
     const BATCH: usize = 76;
     let mut buf = [0_u32; BATCH];
@@ -322,14 +326,14 @@ fn transcode_dispatch<P: Perform>(scanner: Scanner, p: &mut P, s: &[u8]) -> usiz
     while let Some(remainder) = s.get(i..)
         && !remainder.is_empty()
     {
-        let (count, consumed) = scanner.transcode_utf8(remainder, &mut buf);
+        let (count, consumed) = vtty_simd::transcode_utf8(simd, remainder, &mut buf);
         if consumed == 0 {
             break;
         }
         let Some(cps) = buf.get(..count) else { break };
 
         let mut rest = cps;
-        while let Some(idx) = scanner.first_control(rest) {
+        while let Some(idx) = vtty_simd::first_control(simd, rest) {
             if idx > 0 {
                 p.print_codepoints(&rest[..idx]);
             }
@@ -347,8 +351,8 @@ fn transcode_dispatch<P: Perform>(scanner: Scanner, p: &mut P, s: &[u8]) -> usiz
 /// The SIMD decode window, `Some(bytes_consumed)` on success or `None` to
 /// fall through to the scalar path (invalid UTF-8).
 #[cfg(feature = "simd")]
-fn decode_utf8_simd<P: Perform>(
-    scanner: Scanner,
+fn decode_utf8_simd<S: Simd, P: Perform>(
+    simd: S,
     p: &mut P,
     bytes: &[u8],
     valid: usize,
@@ -357,7 +361,7 @@ fn decode_utf8_simd<P: Perform>(
     // The window ends at the next ESC (it must reach the escape state, not
     // `execute`) or at the input end; long windows cap at 4096.
     let mut end = (pos + crate::limits::SIMD_UTF8_CHUNK).min(valid);
-    let rel = scanner.first_esc(bytes.get(pos..end)?);
+    let rel = vtty_simd::first_esc(simd, bytes.get(pos..end)?);
     if rel < end - pos {
         end = pos + rel;
     }
@@ -374,8 +378,8 @@ fn decode_utf8_simd<P: Perform>(
     let s = simdutf8::basic::from_utf8(bytes.get(pos..end)?).ok()?;
     Some(
         cfg_select! {
-            feature = "simd_transcode" => transcode_dispatch(scanner, p, s.as_bytes()),
-            _ => scalar_mixed_loop(scanner, p, s.as_bytes()),
+            feature = "simd_transcode" => transcode_dispatch(simd, p, s.as_bytes()),
+            _ => scalar_mixed_loop(simd, p, s.as_bytes()),
         }
         .max(1),
     )
@@ -402,7 +406,8 @@ pub(crate) fn decode_utf8<P: Perform>(
 ) -> usize {
     #[cfg(feature = "simd")]
     {
-        if let Some(n) = decode_utf8_simd(scanner, p, bytes, valid, pos) {
+        if let Some(n) = vtty_simd::dispatch!(scanner.level, simd => decode_utf8_simd(simd, p, bytes, valid, pos))
+        {
             return n;
         }
     }
