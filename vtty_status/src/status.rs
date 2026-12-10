@@ -125,11 +125,11 @@ pub enum StatusState {
     Idle = 0,
     /// Running, may carry progress.
     Working = 1,
-    /// OSC 9;4;2, completed.
+    /// Finished successfully.
     Done = 2,
     /// Waiting on the user.
     Blocked = 3,
-    /// OSC 9;4;3, errored.
+    /// Failed.
     Error = 4,
     /// Clears the addressed record.
     Clear = 5,
@@ -209,10 +209,9 @@ impl ProgramStatus {
 
     /// Parses an `OSC 7501` report body (the `key=value` pairs).
     ///
-    /// Returns `None` when invalid.
-    ///
-    /// Missing/invalid `state`, malformed `id`, a limit exceeded, bad base64,
-    /// or control chars in a decoded `msg`/`title`.
+    /// Returns `None` when the report is invalid: a missing or unparsable
+    /// `state`, a malformed `id`, a size limit exceeded, bad base64, or control
+    /// chars in a decoded `msg` or `title`.
     #[must_use]
     pub fn parse(payload: &[u8]) -> Option<Self> {
         if payload.len() > MAX_SEQUENCE {
@@ -254,10 +253,8 @@ impl ProgramStatus {
         }
 
         let state = state?;
-        // `kind` only applies to blocked; `progress` only to working/blocked.
-        let kind = kind.filter(|_| state == StatusState::Blocked);
-        let progress =
-            progress.filter(|_| matches!(state, StatusState::Working | StatusState::Blocked));
+        let kind = kind.filter(|_| carries_kind(state));
+        let progress = progress.filter(|_| carries_progress(state));
 
         Some(Self {
             state,
@@ -294,8 +291,14 @@ impl ProgramStatus {
         out.push(b';'); // OSC parameter separator
         push_field(out, b"state", self.state.as_bytes());
         push_opt_field(out, b"id", self.id.as_ref().map(CompactString::as_bytes));
-        push_opt_field(out, b"kind", self.kind.map(StatusKind::as_bytes));
-        if let Some(progress) = self.progress {
+        push_opt_field(
+            out,
+            b"kind",
+            self.kind
+                .filter(|_| carries_kind(self.state))
+                .map(StatusKind::as_bytes),
+        );
+        if let Some(progress) = self.progress.filter(|_| carries_progress(self.state)) {
             let mut buf = [0_u8; 3];
             push_field(out, b"progress", write_decimal(progress, &mut buf));
         }
@@ -304,6 +307,16 @@ impl ProgramStatus {
         push_base64_field(out, b"msg", self.msg.as_ref());
         out.extend_from_slice(SEQ_ST);
     }
+}
+
+/// Whether `state` carries a `kind` field, which only `blocked` does.
+const fn carries_kind(state: StatusState) -> bool {
+    matches!(state, StatusState::Blocked)
+}
+
+/// Whether `state` carries a `progress` field, which `working` and `blocked` do.
+const fn carries_progress(state: StatusState) -> bool {
+    matches!(state, StatusState::Working | StatusState::Blocked)
 }
 
 /// Whether `c` is a control character.
@@ -676,5 +689,54 @@ mod tests {
         let params: &[&[u8]] = &[b"0", b"title"];
         assert!(!sink.route_osc_7501(params));
         assert_eq!(sink.status, None);
+    }
+
+    /// The report body an OSC dispatch hands to [`ProgramStatus::parse`]:
+    /// `to_osc` writes `ESC ] 7501 ;` then the `:`-separated fields, and the
+    /// trailing `ESC \` is the string terminator.
+    fn routed_payload(status: &ProgramStatus) -> Vec<u8> {
+        let seq = status.to_osc();
+        let body = &seq[8..seq.len() - 2];
+        let routed = ProgramStatus::from_osc_params(&[b"7501".as_slice(), body]);
+        assert!(routed.is_some(), "the written sequence routes back in");
+        body.to_vec()
+    }
+
+    #[test]
+    fn fields_the_state_does_not_carry_are_dropped_by_both_ends() {
+        // A hand-built report may set a field its state cannot carry; writing
+        // must omit it, or the same bytes would parse back to a different value.
+        let built = ProgramStatus {
+            state: StatusState::Working,
+            kind: Some(StatusKind::Auth),
+            progress: Some(50),
+            ..ProgramStatus::default()
+        };
+        let body = routed_payload(&built);
+        assert!(
+            !body.windows(5).any(|w| w == b"kind="),
+            "kind belongs to blocked only"
+        );
+        let Some(parsed) = ProgramStatus::parse(&body) else {
+            unreachable!("the written sequence is a valid report");
+        };
+        assert_eq!(parsed.kind, None);
+        assert_eq!(parsed.progress, Some(50));
+
+        // `progress` is dropped for a state that does not carry it, both ways.
+        let idle = ProgramStatus {
+            state: StatusState::Idle,
+            progress: Some(10),
+            ..ProgramStatus::default()
+        };
+        let body = routed_payload(&idle);
+        assert!(!body.windows(9).any(|w| w == b"progress="));
+        assert_eq!(
+            ProgramStatus::parse(&body),
+            Some(ProgramStatus {
+                state: StatusState::Idle,
+                ..ProgramStatus::default()
+            })
+        );
     }
 }
