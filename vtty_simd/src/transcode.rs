@@ -312,8 +312,8 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
 
     // A block needs a 64-byte window plus its 12-byte overlap (76 bytes) and
     // emits at most 54 code points (54 ASCII bytes).
-    while bytes.len().saturating_sub(pos) >= 76
-        && out.len().saturating_sub(written) >= 54
+    while out.len().saturating_sub(written) >= 54
+        && bytes.len().saturating_sub(pos) >= 76
         && let Some(&[c0, c1, c2, c3]) = bytes
             .get(pos..)
             .and_then(|s| s.first_chunk::<64>())
