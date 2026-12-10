@@ -19,6 +19,28 @@
 /// generic; override it to tune the cap per parser.
 pub const MAX_OSC_PAYLOAD: usize = 1_048_576;
 
+/// Default SIMD transcode buffer size, in code points.
+///
+/// A 64-byte block emits at most 54 code points; the buffer is zeroed once
+/// per parser and reused across windows, so a value holding several blocks is
+/// free.
+///
+/// This is the default for [`Parser`](crate::Parser)'s `BATCH` const generic;
+/// override it to tune the buffer per parser.
+/// Default SIMD transcode buffer size, in code points.
+///
+/// The buffer is zeroed once per parser and reused across windows, so the
+/// value only changes how many 64-byte blocks one transcode pass covers:
+/// one block on aarch64, several on x86, and a few elsewhere.
+///
+/// This is the default for [`Parser`](crate::Parser)'s `BATCH` const generic;
+/// override it to tune the buffer per parser.
+pub const DEFAULT_BATCH: usize = cfg_select! {
+    any(target_arch = "x86", target_arch = "x86_64") => 512,
+    target_arch = "aarch64" => 76,
+    _ => 256,
+};
+
 /// Maximum number of OSC parameters; extras are dropped.
 pub(crate) const MAX_OSC_PARAMS: usize = 16;
 

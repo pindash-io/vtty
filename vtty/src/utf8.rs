@@ -218,115 +218,108 @@ fn push_cp<P: Perform>(p: &mut P, buf: &mut [u32], n: &mut usize, cp: u32) {
 /// ASCII runs via `print_bytes`, multi-byte via `print_codepoints`.
 #[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
 #[inline(always)]
-fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8]) -> usize {
+fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mut [u32]) -> usize {
     let mut i = 0;
+    let mut n = 0;
+
     while let Some(rem) = s.get(i..)
         && let Some(&b) = rem.first()
     {
         match b {
-            // ESC: leave it for the state-machine transition.
-            0x1b => return i,
+            // ESC: flush pending code points and leave ESC for the state machine.
+            0x1b => {
+                flush_cps(p, buf, &mut n);
+                return i;
+            }
             // C0 control and DEL.
             0x00..=0x1f | 0x7f => {
+                flush_cps(p, buf, &mut n);
                 p.execute(b);
                 i += 1;
             }
-            // Printable ASCII run (0x20..=0x7e), SIMD-scanned, with the same
-            // print+LF fusion as `advance_ground`.
+            // Printable ASCII run (0x20..=0x7e), SIMD-scanned, with print+LF fusion.
             0x20..=0x7e => {
-                let n = vtty_simd::first_non_printable_ascii(simd, rem);
-                let Some((line, rest)) = rem.split_at_checked(n) else {
+                flush_cps(p, buf, &mut n);
+                let run = vtty_simd::first_non_printable_ascii(simd, rem);
+                let Some((line, rest)) = rem.split_at_checked(run) else {
                     break;
                 };
                 match rest {
                     [b'\r', b'\n', ..] => {
                         p.print_crlf_line(line);
-                        i += n + 2;
+                        i += run + 2;
                     }
                     [b'\n', ..] => {
                         p.print_line(line);
-                        i += n + 1;
+                        i += run + 1;
                     }
                     _ => {
                         p.print_bytes(line);
-                        i += n;
+                        i += run;
                     }
                 }
             }
-            // Validated multi-byte lead: batch a run of code points into one
-            // `print_codepoints` call.
-            _ => {
-                const BATCH: usize = 64;
-                let mut buf = [0_u32; BATCH];
-                let mut n = 0;
-                while let Some(mb_rem) = s.get(i..)
-                    && let Some(&b0) = mb_rem.first()
-                    && b0 >= 0x80
-                {
-                    match b0 {
-                        // 3-byte lead, never C1; four in a row take simdutf's `0x924` path.
-                        0xe0..=0xef => {
-                            if let Some(dst_slice) = buf.get_mut(n..) {
-                                let (count, consumed) =
-                                    vtty_simd::decode_3byte_run(simd, mb_rem, dst_slice);
-                                if count > 0 {
-                                    n += count;
-                                    i += consumed;
-                                    if n == BATCH {
-                                        p.print_codepoints(&buf);
-                                        n = 0;
-                                    }
-                                    continue;
-                                }
-                            }
-                            if let Some(chunk) = mb_rem.first_chunk::<3>() {
-                                push_cp(p, &mut buf, &mut n, decode_utf8_n(chunk));
-                                i += 3;
-                            } else {
-                                break;
-                            }
+            // 3-byte lead (never C1): 4-wide SIMD batch fast path, then 3-byte fallback.
+            0xe0..=0xef => {
+                if let Some(dst_slice) = buf.get_mut(n..) {
+                    let (count, consumed) = vtty_simd::decode_3byte_run(simd, rem, dst_slice);
+                    if count > 0 {
+                        n += count;
+                        i += consumed;
+                        if n == buf.len() {
+                            p.print_codepoints(buf);
+                            n = 0;
                         }
-                        // 2- or 4-byte lead.
-                        0xc2..=0xdf | 0xf0..=0xf4 => {
-                            let (cp, len) = match b0 {
-                                0xc2..=0xdf if let Some(chunk) = mb_rem.first_chunk::<2>() => {
-                                    (decode_utf8_n(chunk), 2)
-                                }
-                                0xf0..=0xf4 if let Some(chunk) = mb_rem.first_chunk::<4>() => {
-                                    (decode_utf8_n(chunk), 4)
-                                }
-                                _ => break,
-                            };
-                            if cp <= 0x9f {
-                                flush_cps(p, &buf, &mut n);
-                                p.execute(cp as u8);
-                            } else {
-                                push_cp(p, &mut buf, &mut n, cp);
-                            }
-                            i += len;
-                        }
-                        _ => break,
+                        continue;
                     }
                 }
-                flush_cps(p, &buf, &mut n);
+                let Some(chunk) = rem.first_chunk::<3>() else {
+                    break;
+                };
+                push_cp(p, buf, &mut n, decode_utf8_n(chunk));
+                i += 3;
             }
+            // 2-byte lead (may decode to a 2-byte C1 control U+0080..=U+009F).
+            0xc2..=0xdf => {
+                let Some(chunk) = rem.first_chunk::<2>() else {
+                    break;
+                };
+                let cp = decode_utf8_n(chunk);
+                if cp <= 0x9f {
+                    flush_cps(p, buf, &mut n);
+                    p.execute(cp as u8);
+                } else {
+                    push_cp(p, buf, &mut n, cp);
+                }
+                i += 2;
+            }
+            // 4-byte lead (never C1).
+            0xf0..=0xf4 => {
+                let Some(chunk) = rem.first_chunk::<4>() else {
+                    break;
+                };
+                push_cp(p, buf, &mut n, decode_utf8_n(chunk));
+                i += 4;
+            }
+            _ => break,
         }
     }
+
+    flush_cps(p, buf, &mut n);
     i
 }
 
 /// Decode validated UTF-8 in blocks, dispatching a control-free run with one call.
 #[cfg(feature = "simd_transcode")]
 #[inline(always)]
-fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8]) -> usize {
-    // Worst case: a 64-byte block emits <= 54 and the scalar tail 1 per byte.
-    const BATCH: usize = 76;
-    let mut buf = [0_u32; BATCH];
+fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mut [u32]) -> usize {
+    // A 64-byte block emits at most 54 code points; below that, `transcode_utf8`
+    // stays on the scalar tail.
     let mut i = 0;
     while let Some(remainder) = s.get(i..)
         && !remainder.is_empty()
     {
-        let (count, consumed) = vtty_simd::transcode_utf8(simd, remainder, &mut buf);
+        let (count, consumed) = vtty_simd::transcode_utf8(simd, remainder, buf);
         if consumed == 0 {
             break;
         }
@@ -357,6 +350,7 @@ fn decode_utf8_simd<S: Simd, P: Perform>(
     bytes: &[u8],
     valid: usize,
     pos: usize,
+    buf: &mut [u32],
 ) -> Option<usize> {
     // The window ends at the next ESC (it must reach the escape state, not
     // `execute`) or at the input end; long windows cap at 4096.
@@ -378,8 +372,8 @@ fn decode_utf8_simd<S: Simd, P: Perform>(
     let s = simdutf8::basic::from_utf8(bytes.get(pos..end)?).ok()?;
     Some(
         cfg_select! {
-            feature = "simd_transcode" => transcode_dispatch(simd, p, s.as_bytes()),
-            _ => scalar_mixed_loop(simd, p, s.as_bytes()),
+            feature = "simd_transcode" => transcode_dispatch(simd, p, s.as_bytes(), buf),
+            _ => scalar_mixed_loop(simd, p, s.as_bytes(), buf),
         }
         .max(1),
     )
@@ -403,12 +397,17 @@ pub(crate) fn decode_utf8<P: Perform>(
     bytes: &[u8],
     valid: usize,
     pos: usize,
+    #[cfg(feature = "simd")] buf: &mut [u32],
 ) -> usize {
-    #[cfg(feature = "simd")]
-    {
-        if let Some(n) = vtty_simd::dispatch!(scanner.level, simd => decode_utf8_simd(simd, p, bytes, valid, pos))
-        {
-            return n;
+    cfg_select! {
+        feature = "simd" => {
+            if let Some(n) = vtty_simd::dispatch!(scanner.level, simd => decode_utf8_simd(simd, p, bytes, valid, pos, buf))
+            {
+                return n;
+            }
+        }
+        _ => {
+            let _ = &scanner;
         }
     }
     // Scalar: batch consecutive non-ASCII code points into one
@@ -416,8 +415,8 @@ pub(crate) fn decode_utf8<P: Perform>(
     let Some(window) = bytes.get(pos..valid) else {
         return 1;
     };
-    const BATCH: usize = 32;
-    let mut buf = [0_u32; BATCH];
+    const SCALAR_BATCH: usize = 32;
+    let mut buf = [0_u32; SCALAR_BATCH];
     let mut n = 0;
     let mut consumed = 0;
     // Valid chars, then one `U+FFFD` per invalid maximal subpart, as
@@ -570,7 +569,14 @@ mod decode_utf8_tests {
             bytes: vec![],
             execs: vec![],
         };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, input, input.len(), 0);
+        let consumed = decode_utf8(
+            Scanner::new(),
+            &mut sink,
+            input,
+            input.len(),
+            0,
+            &mut [0_u32; 256],
+        );
         assert_eq!(consumed, input.len());
         assert_eq!(sink.calls, 1, "one batched print_codepoints");
         let expected: Vec<u32> = "日本語 🚀 ".chars().map(|c| c as u32).collect();
@@ -588,7 +594,14 @@ mod decode_utf8_tests {
             bytes: vec![],
             execs: vec![],
         };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+        let consumed = decode_utf8(
+            Scanner::new(),
+            &mut sink,
+            &input,
+            input.len(),
+            0,
+            &mut [0_u32; 128],
+        );
         assert_eq!(consumed, "日本語 🚀 ".len());
         assert_eq!(sink.cps, expected);
     }
@@ -658,7 +671,14 @@ mod decode_utf8_tests {
             .flat_map(|_| unit.chars().map(|c| c as u32))
             .collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+        let consumed = decode_utf8(
+            Scanner::new(),
+            &mut sink,
+            &input,
+            input.len(),
+            0,
+            &mut [0_u32; 76],
+        );
         assert_eq!(consumed, input.len());
         assert_eq!(sink.cps, expected,);
     }
@@ -688,7 +708,14 @@ mod decode_utf8_tests {
             let expected: Vec<u32> = input.iter().map(|_| 0_u32).collect();
             let _ = expected;
             let mut sink = Sink { cps: Vec::new() };
-            let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+            let consumed = decode_utf8(
+                Scanner::new(),
+                &mut sink,
+                &input,
+                input.len(),
+                0,
+                &mut [0_u32; 1024],
+            );
             assert_eq!(consumed, input.len(), "consumed at offset {off}");
             let rocket = sink.cps.iter().position(|&c| c == 0x1F680);
             assert_eq!(rocket, Some(off), "rocket position at offset {off}");
@@ -722,7 +749,14 @@ mod decode_utf8_tests {
             .flat_map(|_| unit.chars().map(|c| c as u32))
             .collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+        let consumed = decode_utf8(
+            Scanner::new(),
+            &mut sink,
+            &input,
+            input.len(),
+            0,
+            &mut [0_u32; 512],
+        );
         assert_eq!(consumed, input.len());
         assert_eq!(
             sink.cps, expected,
@@ -751,7 +785,14 @@ mod decode_utf8_tests {
             .map(|c| c as u32)
             .collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, input, input.len(), 0);
+        let consumed = decode_utf8(
+            Scanner::new(),
+            &mut sink,
+            input,
+            input.len(),
+            0,
+            &mut [0_u32; 128],
+        );
         assert_eq!(consumed, input.len());
         assert_eq!(
             sink.cps, expected,
@@ -780,7 +821,14 @@ mod decode_utf8_tests {
             input.extend_from_slice("\u{2500}".as_bytes());
         }
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+        let consumed = decode_utf8(
+            Scanner::new(),
+            &mut sink,
+            &input,
+            input.len(),
+            0,
+            &mut [0_u32; 76],
+        );
         assert_eq!(consumed, input.len());
         assert_eq!(sink.cps.len(), 200, "all 200 box-drawing chars decoded");
         assert!(sink.cps.iter().all(|&c| c == 0x2500), "no U+FFFD");

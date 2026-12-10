@@ -8,10 +8,9 @@ use crate::byte::{
 };
 #[cfg(feature = "simd")]
 use crate::simd::SIMD_MIN_RUN;
-use crate::swar::{
-    dcs_stop_mask, first_stop_in_word, first_where, non_ascii_mask, non_printable_mask,
-    osc_stop_mask,
-};
+#[cfg(feature = "simd")]
+use crate::swar::first_stop_in_word;
+use crate::swar::{dcs_stop_mask, first_where, non_ascii_mask, non_printable_mask, osc_stop_mask};
 
 /// The mixed scan gate: 0/1-byte fast path, SWAR probe, then SIMD dispatch or
 /// the scalar tail.
@@ -66,10 +65,10 @@ impl Scanner {
         Self::DEFAULT
     }
 
-    /// Creates a scanner detecting the highest available runtime SIMD level
+    /// Creates a scanner with the strongest runtime-detected SIMD level
     /// (e.g. AVX2 / SSE4.2 on `x86_64`, NEON on aarch64).
     #[inline]
-    pub fn detect() -> Self {
+    pub fn with_runtime() -> Self {
         Self {
             #[cfg(feature = "simd")]
             level: fearless_simd::Level::new(),

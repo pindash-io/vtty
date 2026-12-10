@@ -16,7 +16,8 @@ use vtty_core::{Event, Perform, Recording};
 use vtty_simd::Scanner;
 
 use crate::limits::{
-    MAX_INTERMEDIATES, MAX_OSC_PARAMS, MAX_OSC_PAYLOAD, MAX_PARAM_COUNT, MAX_PARAM_VALUE,
+    DEFAULT_BATCH, MAX_INTERMEDIATES, MAX_OSC_PARAMS, MAX_OSC_PAYLOAD, MAX_PARAM_COUNT,
+    MAX_PARAM_VALUE,
 };
 use crate::table::transition;
 use crate::table::{Action, ParseState};
@@ -94,6 +95,11 @@ struct Osc {
 /// payload past 56 bytes grows the heap. [`Parser::advance`] feeds a sink
 /// directly, [`Parser::parse_events`] collects `Vec<Event>` instead.
 ///
+/// # Type parameters
+///
+/// - `OSC_CAP`: maximum bytes kept for one OSC payload, before it overflows.
+/// - `BATCH`: number of codepoints in the SIMD transcode buffer.
+///
 /// # Examples
 ///
 /// ```
@@ -129,10 +135,13 @@ struct Osc {
 /// Truncated sequences, invalid UTF-8 and overlong payloads are handled by
 /// maximal-subpart substitution and hard caps.
 #[derive(Debug)]
-pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
+pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD, const BATCH: usize = DEFAULT_BATCH> {
     state: ParseState,
     /// Byte scanners bound to the SIMD baseline.
     scanner: Scanner,
+    /// Reused UTF-8 decode output, zeroed once per parser.
+    #[cfg(feature = "simd")]
+    transcode_buf: [u32; BATCH],
     params: Params,
     intermediates: Intermediates,
     osc: Osc,
@@ -149,7 +158,7 @@ pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
     cold: bool,
 }
 
-impl<const OSC_CAP: usize> Default for Parser<OSC_CAP> {
+impl<const OSC_CAP: usize, const BATCH: usize> Default for Parser<OSC_CAP, BATCH> {
     fn default() -> Self {
         Self::DEFAULT
     }
@@ -178,7 +187,7 @@ impl OscBuffer {
 
 impl Parser {
     /// Creates an empty parser in the ground state with the default OSC
-    /// payload cap.
+    /// payload cap and SIMD transcode batch size.
     ///
     /// Equivalent to [`DEFAULT`](Self::DEFAULT), and never allocates. With the
     /// `simd` feature (default), the scans and UTF-8 validation use SIMD.
@@ -195,13 +204,35 @@ impl Parser {
     pub const fn new() -> Self {
         Self::DEFAULT
     }
+
+    /// Creates an empty parser bound to the given byte [`Scanner`].
+    ///
+    /// Pass [`Scanner::DEFAULT`] for the portable baseline, or
+    /// [`Scanner::with_runtime`] for runtime SIMD detection.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vtty::{Parser, Scanner};
+    ///
+    /// let mut parser = Parser::with_scanner(Scanner::with_runtime());
+    /// parser.advance(&mut vtty::Recording::default(), b"hello");
+    /// ```
+    #[inline]
+    pub const fn with_scanner(scanner: Scanner) -> Self {
+        let mut this = Self::DEFAULT;
+        this.scanner = scanner;
+        this
+    }
 }
 
-impl<const OSC_CAP: usize> Parser<OSC_CAP> {
+impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// An empty parser in the ground state, usable in a `const` context.
     pub const DEFAULT: Self = Self {
         state: ParseState::Ground,
         scanner: Scanner::DEFAULT,
+        #[cfg(feature = "simd")]
+        transcode_buf: [0; BATCH],
         params: Params {
             param: 0,
             empty: true,
@@ -552,7 +583,17 @@ impl<const OSC_CAP: usize> Parser<OSC_CAP> {
                 }
                 _ => {
                     // Multi-byte sequence start: a byte `>= 0xa0`.
-                    pos += decode_utf8(self.scanner, p, run, valid, pos);
+                    {
+                        pos += decode_utf8(
+                            self.scanner,
+                            p,
+                            run,
+                            valid,
+                            pos,
+                            #[cfg(feature = "simd")]
+                            &mut self.transcode_buf,
+                        );
+                    }
                 }
             }
         }

@@ -76,11 +76,10 @@ const fn codepoint_count(mask: u32) -> u8 {
 
 /// Classifies a 12-bit mask into `(shuffle index, consumed bytes)`.
 const fn classify(mask: u32) -> (u8, u8) {
-    let sizes = codepoint_sizes(mask);
-    match (codepoint_count(mask), &sizes) {
+    match (codepoint_count(mask), codepoint_sizes(mask)) {
         (
             6..,
-            &[
+            [
                 a @ ..=2,
                 b @ ..=2,
                 c @ ..=2,
@@ -90,10 +89,8 @@ const fn classify(mask: u32) -> (u8, u8) {
                 ..,
             ],
         ) => (rank6([a, b, c, d, e, f]), a + b + c + d + e + f),
-        (4.., &[a @ ..=3, b @ ..=3, c @ ..=3, d @ ..=3, ..]) => {
-            (rank4([a, b, c, d]), a + b + c + d)
-        }
-        (3.., &[a @ ..=4, b @ ..=4, c @ ..=4, ..]) => (rank3([a, b, c]), a + b + c),
+        (4.., [a @ ..=3, b @ ..=3, c @ ..=3, d @ ..=3, ..]) => (rank4([a, b, c, d]), a + b + c + d),
+        (3.., [a @ ..=4, b @ ..=4, c @ ..=4, ..]) => (rank3([a, b, c]), a + b + c),
         _ => (209, 12),
     }
 }
@@ -111,11 +108,11 @@ const fn put(out: &mut [u8; 16], o: usize, n: u8, pos: &mut u8) {
 }
 
 /// One code point per `lane`-byte lane, its bytes reversed, the tail `0xff`.
-const fn shuf(s: &[u8], lane: usize) -> [u8; 16] {
+const fn shuf<const N: usize>(s: [u8; N], lane: usize) -> [u8; 16] {
     let mut out = [0xff_u8; 16];
     let mut pos: u8 = 0;
     let mut i = 0_usize;
-    while i < s.len() {
+    while i < N {
         put(&mut out, lane * i, s[i], &mut pos);
         i += 1;
     }
@@ -145,8 +142,8 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case12: 6-tuples of 1..=2 (2^6).
     let mut code = 0_usize;
     while code < 64 {
-        table[idx] = shuf(
-            &[
+        table[idx] = shuf::<6>(
+            [
                 digit(code, 2, 5),
                 digit(code, 2, 4),
                 digit(code, 2, 3),
@@ -163,8 +160,8 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case123: 4-tuples of 1..=3 (3^4).
     let mut code = 0_usize;
     while code < 81 {
-        table[idx] = shuf(
-            &[
+        table[idx] = shuf::<4>(
+            [
                 digit(code, 3, 3),
                 digit(code, 3, 2),
                 digit(code, 3, 1),
@@ -179,10 +176,7 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case1234: 3-tuples of 1..=4 (4^3).
     let mut code = 0_usize;
     while code < 64 {
-        table[idx] = shuf(
-            &[digit(code, 4, 2), digit(code, 4, 1), digit(code, 4, 0)],
-            4,
-        );
+        table[idx] = shuf::<3>([digit(code, 4, 2), digit(code, 4, 1), digit(code, 4, 0)], 4);
         idx += 1;
         code += 1;
     }
@@ -219,11 +213,13 @@ fn decode_utf8_12<S: Simd>(
 
     // 4 × 3-byte fast path.
     if m12 == 0x924 {
-        let Some(dst) = out.first_chunk_mut::<4>() else {
-            return (0, 0);
+        return match out.first_chunk_mut::<4>() {
+            Some(dst) => {
+                *dst = decode_3byte(simd, bytes);
+                (4, 12)
+            }
+            None => (0, 0),
         };
-        *dst = decode_3byte(simd, bytes);
-        return (4, 12);
     }
 
     let [idx, consumed] = UTF8BIGINDEX[m12];
@@ -239,33 +235,24 @@ fn decode_utf8_12<S: Simd>(
 
     match idx {
         // Six code points (1/2-byte mix): u16x8 → widen.
-        ..64 => {
-            let Some(dst) = out.first_chunk_mut::<6>() else {
-                return (0, 0);
-            };
+        ..64 if let Some(dst) = out.first_chunk_mut::<6>() => {
             let p = perm.bitcast::<u16x8<S>>();
             let ascii = p & simd.splat_u16x8(PAYLOAD_MASK as u16);
             let high = simd.shr_u16x8(p & simd.splat_u16x8(0x1f00), 2);
             let composed = ascii | high;
             let (lo, hi) = composed.widen();
-            let lo: [u32; 4] = lo.into();
+            let [l0, l1, l2, l3]: [u32; 4] = lo.into();
             let [h0, h1, _, _]: [u32; 4] = hi.into();
-            *dst = [lo[0], lo[1], lo[2], lo[3], h0, h1];
+            *dst = [l0, l1, l2, l3, h0, h1];
             (6, consumed)
         }
         // Four code points (2/3-byte mix).
-        64..145 => {
-            let Some(dst) = out.first_chunk_mut::<4>() else {
-                return (0, 0);
-            };
+        64..145 if let Some(dst) = out.first_chunk_mut::<4>() => {
             *dst = finish_u32x4_3byte(simd, perm.bitcast());
             (4, consumed)
         }
         // Three code points (4-byte involved, 145 <= idx < 209).
-        _ => {
-            let Some(dst) = out.first_chunk_mut::<3>() else {
-                return (0, 0);
-            };
+        _ if let Some(dst) = out.first_chunk_mut::<3>() => {
             let p = perm.bitcast::<u32x4<S>>();
             let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
             let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
@@ -277,6 +264,7 @@ fn decode_utf8_12<S: Simd>(
             *dst = [c0, c1, c2];
             (3, consumed)
         }
+        _ => (0, 0),
     }
 }
 
@@ -324,27 +312,25 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
 
     // A block needs a 64-byte window plus its 12-byte overlap (76 bytes) and
     // emits at most 54 code points (54 ASCII bytes).
-    while bytes.len().saturating_sub(pos) >= 76 && out.len().saturating_sub(written) >= 54 {
-        let Some([c0, c1, c2, c3]) = bytes
+    while out.len().saturating_sub(written) >= 54
+        && bytes.len().saturating_sub(pos) >= 76
+        && let Some(&[c0, c1, c2, c3]) = bytes
             .get(pos..)
             .and_then(|s| s.first_chunk::<64>())
             .map(|c| c.as_chunks::<16>().0)
-        else {
-            break;
-        };
-
+    {
         // 64-bit continuation mask from the next 64 bytes (4-way unrolled).
         let m0 = simd.to_bitmask_mask8x16(
-            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c0).bitcast(), cont_mark),
+            simd.simd_lt_i8x16(u8x16::load_array(simd, c0).bitcast(), cont_mark),
         );
         let m1 = simd.to_bitmask_mask8x16(
-            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c1).bitcast(), cont_mark),
+            simd.simd_lt_i8x16(u8x16::load_array(simd, c1).bitcast(), cont_mark),
         );
         let m2 = simd.to_bitmask_mask8x16(
-            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c2).bitcast(), cont_mark),
+            simd.simd_lt_i8x16(u8x16::load_array(simd, c2).bitcast(), cont_mark),
         );
         let m3 = simd.to_bitmask_mask8x16(
-            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c3).bitcast(), cont_mark),
+            simd.simd_lt_i8x16(u8x16::load_array(simd, c3).bitcast(), cont_mark),
         );
         let cont = (m0 | (m1 << 16)) | ((m2 << 32) | (m3 << 48));
         let mut end_mask = !(cont >> 1);
