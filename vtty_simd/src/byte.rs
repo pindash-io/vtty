@@ -31,7 +31,7 @@ pub const C0_C1_MASK: u8 = 0x60;
 /// `DEL`: a C0 control, never printable and never part of a string payload.
 pub const DEL: u8 = 0x7f;
 
-/// `ESC`.
+/// Whether the byte is `ESC`.
 #[cfg(feature = "simd")]
 #[inline(always)]
 pub const fn is_esc(&b: &u8) -> bool {

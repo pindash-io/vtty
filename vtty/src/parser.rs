@@ -98,7 +98,7 @@ struct Osc {
 /// # Type parameters
 ///
 /// - `OSC_CAP`: maximum bytes kept for one OSC payload, before it overflows.
-/// - `BATCH`: number of codepoints in the SIMD transcode buffer.
+/// - `BATCH`: number of code points in the SIMD transcode buffer.
 ///
 /// # Examples
 ///

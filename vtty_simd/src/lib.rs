@@ -13,8 +13,9 @@
 //!
 //! ## Features
 //!
-//! - `simd` (default): vectorized scans on the architecture baseline (SSE2 on
-//!   x86, NEON on aarch64). Without it, the SWAR path still works.
+//! - `simd` (default): vectorized scans on the architecture baseline (SSE4.2
+//!   with an SSE2 fallback on x86, NEON on aarch64). Without it, the SWAR
+//!   path still works.
 //! - `transcode`: SIMD UTF-8→UTF-32 transcode. Implies `simd`.
 
 #![forbid(unsafe_code)]
