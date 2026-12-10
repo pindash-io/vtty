@@ -512,7 +512,7 @@ pub fn cell_width_sum(text: &str) -> usize {
     Widths::new(Bytes(text.as_bytes())).sum()
 }
 
-/// Snap a glyph advance to the cell grid.
+/// Snaps a glyph advance to the cell grid.
 ///
 /// `>1.5` cells = 2, `>0` = 1, else 0.
 #[inline]
