@@ -189,7 +189,7 @@ impl Encode for ColorId {
 
 impl Decode for ColorId {
     fn decode<R: Read + ?Sized>(reader: &mut R) -> Result<Self, DecodeError> {
-        Ok(Self(u16::decode(reader)?))
+        Ok(Self::from(u16::decode(reader)?))
     }
 }
 

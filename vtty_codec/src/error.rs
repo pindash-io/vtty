@@ -34,6 +34,8 @@ pub enum DecodeError {
     UnexpectedEof,
     /// An undecodable value.
     InvalidValue,
+    /// Bytes left over after one complete value.
+    TrailingBytes,
 }
 
 impl fmt::Display for DecodeError {
@@ -41,6 +43,7 @@ impl fmt::Display for DecodeError {
         match self {
             Self::UnexpectedEof => f.write_str("unexpected end of input"),
             Self::InvalidValue => f.write_str("invalid value"),
+            Self::TrailingBytes => f.write_str("trailing bytes after value"),
         }
     }
 }

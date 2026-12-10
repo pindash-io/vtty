@@ -75,15 +75,16 @@ impl<T: Decode> Decoder<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`DecodeError::UnexpectedEof`] when the buffer is truncated, and
-    /// any other [`DecodeError`] a malformed encoding produces.
+    /// Returns [`DecodeError::UnexpectedEof`] when the buffer is truncated,
+    /// [`DecodeError::TrailingBytes`] when a complete value is followed by
+    /// bytes, and any other [`DecodeError`] a malformed encoding produces.
     pub fn finish(self) -> Result<T, DecodeError> {
         let mut reader = SliceReader::new(&self.buf);
         let value = T::decode(&mut reader)?;
         if reader.position() == self.buf.len() {
             return Ok(value);
         }
-        Err(DecodeError::UnexpectedEof)
+        Err(DecodeError::TrailingBytes)
     }
 }
 
@@ -229,7 +230,7 @@ mod tests {
     fn decoder_finish_rejects_trailing_bytes() {
         let mut dec = Decoder::<u8>::new();
         dec.buf.extend_from_slice(&[5, 6]);
-        assert_eq!(dec.finish(), Err(DecodeError::UnexpectedEof));
+        assert_eq!(dec.finish(), Err(DecodeError::TrailingBytes));
     }
 
     #[test]
