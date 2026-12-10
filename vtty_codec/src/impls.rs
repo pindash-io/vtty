@@ -167,7 +167,25 @@ fn decode_seq<R: Read + ?Sized, T: Decode, C: FromIterator<T>>(
     if size_of::<T>() > 0 && reader.len_hint().is_some_and(|remaining| len > remaining) {
         return Err(DecodeError::UnexpectedEof);
     }
-    (0..len).map(|_| T::decode(reader)).collect()
+    // The element count is untrusted, so report no lower bound: `collect` then
+    // grows with the decoded elements instead of reserving the whole prefix.
+    UnknownSize((0..len).map(|_| T::decode(reader))).collect()
+}
+
+/// Iterator adapter that hides its inner length, so a collection allocates as
+/// it decodes rather than up front from an untrusted prefix.
+struct UnknownSize<I>(I);
+
+impl<I: Iterator> Iterator for UnknownSize<I> {
+    type Item = I::Item;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (0, self.0.size_hint().1)
+    }
 }
 
 impl Encode for str {
@@ -196,7 +214,7 @@ impl Encode for CompactString {
 
 impl Decode for CompactString {
     fn decode<R: Read + ?Sized>(reader: &mut R) -> Result<Self, DecodeError> {
-        String::decode(reader).map(Self::from)
+        Self::from_utf8(Vec::<u8>::decode(reader)?).map_err(|_| DecodeError::InvalidValue)
     }
 }
 
