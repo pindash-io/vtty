@@ -18,8 +18,8 @@
 #include <stdint.h>
 
 #define VTTY_FFI_VERSION_MAJOR 0
-#define VTTY_FFI_VERSION_MINOR 1
-#define VTTY_FFI_VERSION_PATCH 0
+#define VTTY_FFI_VERSION_MINOR 2
+#define VTTY_FFI_VERSION_PATCH 2
 
 #ifdef __cplusplus
 extern "C" {

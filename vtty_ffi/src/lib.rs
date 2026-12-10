@@ -54,7 +54,11 @@ pub struct VtState {
     state: vtty::State,
 }
 
-/// Borrow a non-null state pointer for the duration of the call.
+/// Borrows a non-null state pointer for the duration of the call.
+///
+/// The `'static` borrow is the FFI convention: the pointer's real lifetime is
+/// owned by C, so the helper cannot name it. Every caller drops the borrow
+/// before returning, and no public function hands one back.
 ///
 /// # Safety
 /// `state` must be null or a live [`vt_new`] pointer valid for the call.
@@ -67,7 +71,10 @@ unsafe fn state_ref(state: *const VtState) -> Option<&'static VtState> {
     Some(unsafe { &*state })
 }
 
-/// Borrow a non-null state pointer mutably for the duration of the call.
+/// Borrows a non-null state pointer mutably for the duration of the call.
+///
+/// The `'static` borrow carries the same caveat as [`state_ref`]: no caller may
+/// let it outlive the call, or two of them could alias.
 ///
 /// # Safety
 /// `state` must be null or a live [`vt_new`] pointer valid for the call.
@@ -116,7 +123,7 @@ pub extern "C" fn vt_version() -> u32 {
     VERSION
 }
 
-/// Allocate a fresh parser + byte-cursor state.
+/// Allocates a fresh parser + byte-cursor state.
 ///
 /// # Safety
 /// The returned pointer must be released with [`vt_free`].
@@ -129,7 +136,7 @@ pub extern "C" fn vt_new() -> *mut VtState {
     }))
 }
 
-/// Release a state allocated by [`vt_new`].
+/// Releases a state allocated by [`vt_new`].
 ///
 /// # Safety
 /// `state` must be null or a pointer from [`vt_new`], and must not be used
@@ -179,9 +186,7 @@ pub unsafe extern "C" fn vt_advance(state: *mut VtState, bytes: *const u8, len: 
     }
 }
 
-/// Close the stream.
-///
-/// Emit a pending partial UTF-8 code point as U+FFFD.
+/// Flushes the parser, emitting a pending partial UTF-8 code point as U+FFFD.
 ///
 /// # Safety
 /// `state` must be a live [`vt_new`] pointer (or null, which is a no-op).
@@ -379,6 +384,49 @@ mod tests {
             assert_eq!(vt_line_count(s), 2); // "a", "b"
             assert_eq!(vt_cursor_row(s), 1);
             assert_eq!(vt_cursor_col(s), 1);
+            vt_free(s);
+        }
+    }
+
+    /// The header's macros and [`vt_version`] come from different places: the
+    /// header is hand-kept, the constant is generated from `Cargo.toml`, so this
+    /// fails on a version bump that forgets one of them.
+    #[test]
+    fn header_version_macros_match_the_abi_version() {
+        const HEADER: &str = include_str!("../vtty_ffi.h");
+
+        fn macro_value(name: &str) -> u32 {
+            let line = HEADER
+                .lines()
+                .find(|line| line.starts_with(&format!("#define {name} ")))
+                .expect("the header defines every version part");
+            line.rsplit(' ')
+                .next()
+                .and_then(|value| value.parse().ok())
+                .expect("the version part is a decimal number")
+        }
+
+        let header = (macro_value("VTTY_FFI_VERSION_MAJOR") << 16)
+            | (macro_value("VTTY_FFI_VERSION_MINOR") << 8)
+            | macro_value("VTTY_FFI_VERSION_PATCH");
+        assert_eq!(header, VERSION, "vtty_ffi.h is out of step with Cargo.toml");
+    }
+
+    /// A reset drops a half-parsed escape sequence, so the next byte starts a
+    /// fresh stream instead of completing the old one.
+    #[test]
+    fn reset_drops_partial_parse_state() {
+        // SAFETY: `vt_new` returns a valid, owned state; inputs are valid.
+        unsafe {
+            let s = vt_new();
+            // `ESC [ 3` is an unfinished CSI; the reset must discard it.
+            vt_advance(s, b"\x1b[3".as_ptr(), 3);
+            vt_reset(s);
+            vt_advance(s, b"1m".as_ptr(), 2);
+            // Nothing was consumed as a sequence, so the bytes are text.
+            assert_eq!(vt_text_len(s), 2);
+            let text = std::slice::from_raw_parts(vt_text(s).cast::<u8>(), 2);
+            assert_eq!(text, b"1m");
             vt_free(s);
         }
     }
