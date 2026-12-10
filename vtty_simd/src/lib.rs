@@ -1,7 +1,7 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! SWAR and SIMD primitives shared by the vtty crates.
+//! SWAR and SIMD byte-scanning primitives shared by the vtty crates.
 //!
 //! Byte scanners answer one question: the index of the first byte matching a
 //! class. Two backends — an 8-bytes-per-iteration SWAR loop, and, with the

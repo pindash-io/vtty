@@ -138,3 +138,92 @@ impl Scanner {
         crate::swar::first_non_printable_ascii_word(bytes)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::vec::Vec;
+
+    use super::*;
+
+    /// A scanner over a byte slice.
+    type Scan = fn(Scanner, &[u8]) -> usize;
+
+    /// A byte class: its label, the byte that stops it, and the scan itself.
+    type Probe = (&'static str, u8, Scan);
+
+    /// A buffer of `len` printable ASCII bytes with the class's stop byte at
+    /// `stop`, or none.
+    fn probe(len: usize, stop: Option<usize>, byte: u8) -> Vec<u8> {
+        let mut bytes = std::vec![b'a'; len];
+        if let Some(at) = stop {
+            bytes[at] = byte;
+        }
+        bytes
+    }
+
+    /// Every scanner must find a stop byte at any offset, and report `len` when
+    /// there is none, across the SWAR word, the SIMD run gate and the block
+    /// sizes.
+    #[test]
+    fn scanners_find_the_first_stop_at_every_offset() {
+        let scanner = Scanner::DEFAULT;
+        let probes: [Probe; 4] = [
+            ("non-printable", 0x01, Scanner::first_non_printable_ascii),
+            ("non-ASCII", 0xC3, Scanner::first_non_ascii),
+            ("OSC boundary", b';', Scanner::first_osc_boundary),
+            ("DCS boundary", 0x18, Scanner::first_dcs_boundary),
+        ];
+        for (label, byte, scan) in probes {
+            for len in 0..=200 {
+                for stop in 0..len {
+                    let bytes = probe(len, Some(stop), byte);
+                    assert_eq!(scan(scanner, &bytes), stop, "{label} at len {len}");
+                }
+                let clean = probe(len, None, byte);
+                assert_eq!(
+                    scan(scanner, &clean),
+                    len,
+                    "{label} with no stop, len {len}"
+                );
+            }
+        }
+    }
+
+    /// `first_esc` is the one scan with no `Scanner` method, so it is dispatched
+    /// here; it must agree with the others at every offset.
+    #[cfg(feature = "simd")]
+    #[test]
+    fn esc_scan_finds_the_first_escape_at_every_offset() {
+        let scan: Scan = |_, bytes| {
+            crate::dispatch!(
+                fearless_simd::Level::baseline(),
+                simd => crate::simd::first_esc(simd, bytes)
+            )
+        };
+        for len in 0..=200 {
+            for stop in 0..len {
+                assert_eq!(scan(Scanner::DEFAULT, &probe(len, Some(stop), 0x1B)), stop);
+            }
+            assert_eq!(scan(Scanner::DEFAULT, &probe(len, None, 0x1B)), len);
+        }
+    }
+
+    /// The class predicates and the mask-based scans must agree: a byte the
+    /// predicate rejects is exactly one the scan stops on.
+    #[test]
+    fn stop_predicates_agree_with_the_scans() {
+        let scanner = Scanner::DEFAULT;
+        let (pred, scan): (fn(&u8) -> bool, Scan) = (is_osc_boundary, Scanner::first_osc_boundary);
+        for byte in 0..=u8::MAX {
+            let bytes = [b'a', byte, b'a'];
+            let expected = if pred(&byte) { 1 } else { 3 };
+            assert_eq!(scan(scanner, &bytes), expected, "byte {byte:#04x}");
+        }
+        let (pred, scan): (fn(&u8) -> bool, Scan) = (is_dcs_boundary, Scanner::first_dcs_boundary);
+        for byte in 0..=u8::MAX {
+            let bytes = [b'a', byte, b'a'];
+            let expected = if pred(&byte) { 1 } else { 3 };
+            assert_eq!(scan(scanner, &bytes), expected, "byte {byte:#04x}");
+        }
+    }
+}
