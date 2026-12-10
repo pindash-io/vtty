@@ -318,9 +318,13 @@ fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8]) -> usize
 /// Decode validated UTF-8 in blocks, dispatching a control-free run with one call.
 #[cfg(feature = "simd_transcode")]
 #[inline(always)]
-fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8]) -> usize {
-    // Worst case: a 64-byte block emits <= 54 and the scalar tail 1 per byte.
-    const BATCH: usize = 76;
+fn transcode_dispatch<const BATCH: usize, S: Simd, P: Perform>(
+    simd: S,
+    p: &mut P,
+    s: &[u8],
+) -> usize {
+    // A 64-byte block emits at most 54 code points; below that, `transcode_utf8`
+    // stays on the scalar tail.
     let mut buf = [0_u32; BATCH];
     let mut i = 0;
     while let Some(remainder) = s.get(i..)
@@ -351,7 +355,7 @@ fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8]) -> usiz
 /// The SIMD decode window, `Some(bytes_consumed)` on success or `None` to
 /// fall through to the scalar path (invalid UTF-8).
 #[cfg(feature = "simd")]
-fn decode_utf8_simd<S: Simd, P: Perform>(
+fn decode_utf8_simd<const BATCH: usize, S: Simd, P: Perform>(
     simd: S,
     p: &mut P,
     bytes: &[u8],
@@ -378,7 +382,7 @@ fn decode_utf8_simd<S: Simd, P: Perform>(
     let s = simdutf8::basic::from_utf8(bytes.get(pos..end)?).ok()?;
     Some(
         cfg_select! {
-            feature = "simd_transcode" => transcode_dispatch(simd, p, s.as_bytes()),
+            feature = "simd_transcode" => transcode_dispatch::<BATCH, S, P>(simd, p, s.as_bytes()),
             _ => scalar_mixed_loop(simd, p, s.as_bytes()),
         }
         .max(1),
@@ -397,7 +401,7 @@ fn decode_utf8_simd<S: Simd, P: Perform>(
 /// A truncated or ill-formed sequence yields one U+FFFD, and a standalone C1
 /// byte (`0x80..=0x9f`) dispatches through [`Perform::execute`].
 #[inline(always)]
-pub(crate) fn decode_utf8<P: Perform>(
+pub(crate) fn decode_utf8<const BATCH: usize, P: Perform>(
     scanner: Scanner,
     p: &mut P,
     bytes: &[u8],
@@ -406,7 +410,7 @@ pub(crate) fn decode_utf8<P: Perform>(
 ) -> usize {
     #[cfg(feature = "simd")]
     {
-        if let Some(n) = vtty_simd::dispatch!(scanner.level, simd => decode_utf8_simd(simd, p, bytes, valid, pos))
+        if let Some(n) = vtty_simd::dispatch!(scanner.level, simd => decode_utf8_simd::<BATCH, _, P>(simd, p, bytes, valid, pos))
         {
             return n;
         }
@@ -416,8 +420,8 @@ pub(crate) fn decode_utf8<P: Perform>(
     let Some(window) = bytes.get(pos..valid) else {
         return 1;
     };
-    const BATCH: usize = 32;
-    let mut buf = [0_u32; BATCH];
+    const SCALAR_BATCH: usize = 32;
+    let mut buf = [0_u32; SCALAR_BATCH];
     let mut n = 0;
     let mut consumed = 0;
     // Valid chars, then one `U+FFFD` per invalid maximal subpart, as
@@ -570,7 +574,7 @@ mod decode_utf8_tests {
             bytes: vec![],
             execs: vec![],
         };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, input, input.len(), 0);
+        let consumed = decode_utf8::<256, _>(Scanner::new(), &mut sink, input, input.len(), 0);
         assert_eq!(consumed, input.len());
         assert_eq!(sink.calls, 1, "one batched print_codepoints");
         let expected: Vec<u32> = "日本語 🚀 ".chars().map(|c| c as u32).collect();
@@ -588,7 +592,7 @@ mod decode_utf8_tests {
             bytes: vec![],
             execs: vec![],
         };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+        let consumed = decode_utf8::<128, _>(Scanner::new(), &mut sink, &input, input.len(), 0);
         assert_eq!(consumed, "日本語 🚀 ".len());
         assert_eq!(sink.cps, expected);
     }
@@ -658,7 +662,7 @@ mod decode_utf8_tests {
             .flat_map(|_| unit.chars().map(|c| c as u32))
             .collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+        let consumed = decode_utf8::<76, _>(Scanner::new(), &mut sink, &input, input.len(), 0);
         assert_eq!(consumed, input.len());
         assert_eq!(sink.cps, expected,);
     }
@@ -688,7 +692,8 @@ mod decode_utf8_tests {
             let expected: Vec<u32> = input.iter().map(|_| 0_u32).collect();
             let _ = expected;
             let mut sink = Sink { cps: Vec::new() };
-            let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+            let consumed =
+                decode_utf8::<1024, _>(Scanner::new(), &mut sink, &input, input.len(), 0);
             assert_eq!(consumed, input.len(), "consumed at offset {off}");
             let rocket = sink.cps.iter().position(|&c| c == 0x1F680);
             assert_eq!(rocket, Some(off), "rocket position at offset {off}");
@@ -722,7 +727,7 @@ mod decode_utf8_tests {
             .flat_map(|_| unit.chars().map(|c| c as u32))
             .collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+        let consumed = decode_utf8::<512, _>(Scanner::new(), &mut sink, &input, input.len(), 0);
         assert_eq!(consumed, input.len());
         assert_eq!(
             sink.cps, expected,
@@ -751,7 +756,7 @@ mod decode_utf8_tests {
             .map(|c| c as u32)
             .collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, input, input.len(), 0);
+        let consumed = decode_utf8::<128, _>(Scanner::new(), &mut sink, input, input.len(), 0);
         assert_eq!(consumed, input.len());
         assert_eq!(
             sink.cps, expected,
@@ -780,7 +785,7 @@ mod decode_utf8_tests {
             input.extend_from_slice("\u{2500}".as_bytes());
         }
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0);
+        let consumed = decode_utf8::<76, _>(Scanner::new(), &mut sink, &input, input.len(), 0);
         assert_eq!(consumed, input.len());
         assert_eq!(sink.cps.len(), 200, "all 200 box-drawing chars decoded");
         assert!(sink.cps.iter().all(|&c| c == 0x2500), "no U+FFFD");

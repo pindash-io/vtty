@@ -66,10 +66,10 @@ impl Scanner {
         Self::DEFAULT
     }
 
-    /// Creates a scanner detecting the highest available runtime SIMD level
+    /// Creates a scanner with the strongest runtime-detected SIMD level
     /// (e.g. AVX2 / SSE4.2 on `x86_64`, NEON on aarch64).
     #[inline]
-    pub fn detect() -> Self {
+    pub fn with_runtime() -> Self {
         Self {
             #[cfg(feature = "simd")]
             level: fearless_simd::Level::new(),

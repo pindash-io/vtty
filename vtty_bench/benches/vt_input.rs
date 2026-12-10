@@ -445,7 +445,10 @@ fn bench_vt_input(c: &mut Criterion) {
             "vtty",
             case,
             bytes,
-            (vtty::Parser::new(), VttySink::default()),
+            (
+                vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
+                VttySink::default()
+            ),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink
@@ -530,7 +533,7 @@ fn bench_vt_screen(c: &mut Criterion) {
             b.iter_batched(
                 || {
                     (
-                        vtty::Parser::new(),
+                        vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
                         vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),
                     )
                 },
@@ -589,7 +592,10 @@ fn bench_vt_bandwidth(c: &mut Criterion) {
             "vtty",
             case,
             bytes,
-            (vtty::Parser::new(), VttySink::default()),
+            (
+                vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
+                VttySink::default()
+            ),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink
@@ -649,7 +655,8 @@ fn bench_vt_parallel(c: &mut Criterion) {
                     std::thread::scope(|scope| {
                         for chunk in chunks {
                             scope.spawn(move || {
-                                let mut parser = vtty::Parser::new();
+                                let mut parser =
+                                    vtty::Parser::with_scanner(vtty::Scanner::with_runtime());
                                 let mut sink = VttySink::default();
                                 parser.advance(&mut sink, chunk);
                                 sink
@@ -715,7 +722,10 @@ fn bench_vt_recordings(c: &mut Criterion) {
             "vtty",
             case,
             bytes,
-            (vtty::Parser::new(), VttySink::default()),
+            (
+                vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
+                VttySink::default()
+            ),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink
@@ -752,7 +762,7 @@ fn bench_vt_recordings(c: &mut Criterion) {
             case,
             bytes,
             (
-                vtty::Parser::new(),
+                vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
                 vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),
             ),
             |(mut parser, mut screen)| {

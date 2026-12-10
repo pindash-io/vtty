@@ -113,6 +113,7 @@ pub use vtty_status::*;
 
 pub use limits::MAX_OSC_PAYLOAD;
 pub use parser::Parser;
+pub use vtty_simd::Scanner;
 
 /// Compile-time guarantee.
 ///

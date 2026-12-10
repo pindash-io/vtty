@@ -219,11 +219,13 @@ fn decode_utf8_12<S: Simd>(
 
     // 4 × 3-byte fast path.
     if m12 == 0x924 {
-        let Some(dst) = out.first_chunk_mut::<4>() else {
-            return (0, 0);
+        return match out.first_chunk_mut::<4>() {
+            Some(dst) => {
+                *dst = decode_3byte(simd, bytes);
+                (4, 12)
+            }
+            None => (0, 0),
         };
-        *dst = decode_3byte(simd, bytes);
-        return (4, 12);
     }
 
     let [idx, consumed] = UTF8BIGINDEX[m12];
@@ -239,10 +241,7 @@ fn decode_utf8_12<S: Simd>(
 
     match idx {
         // Six code points (1/2-byte mix): u16x8 → widen.
-        ..64 => {
-            let Some(dst) = out.first_chunk_mut::<6>() else {
-                return (0, 0);
-            };
+        ..64 if let Some(dst) = out.first_chunk_mut::<6>() => {
             let p = perm.bitcast::<u16x8<S>>();
             let ascii = p & simd.splat_u16x8(PAYLOAD_MASK as u16);
             let high = simd.shr_u16x8(p & simd.splat_u16x8(0x1f00), 2);
@@ -254,18 +253,12 @@ fn decode_utf8_12<S: Simd>(
             (6, consumed)
         }
         // Four code points (2/3-byte mix).
-        64..145 => {
-            let Some(dst) = out.first_chunk_mut::<4>() else {
-                return (0, 0);
-            };
+        64..145 if let Some(dst) = out.first_chunk_mut::<4>() => {
             *dst = finish_u32x4_3byte(simd, perm.bitcast());
             (4, consumed)
         }
         // Three code points (4-byte involved, 145 <= idx < 209).
-        _ => {
-            let Some(dst) = out.first_chunk_mut::<3>() else {
-                return (0, 0);
-            };
+        _ if let Some(dst) = out.first_chunk_mut::<3>() => {
             let p = perm.bitcast::<u32x4<S>>();
             let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
             let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
@@ -277,6 +270,7 @@ fn decode_utf8_12<S: Simd>(
             *dst = [c0, c1, c2];
             (3, consumed)
         }
+        _ => (0, 0),
     }
 }
 
@@ -324,27 +318,25 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
 
     // A block needs a 64-byte window plus its 12-byte overlap (76 bytes) and
     // emits at most 54 code points (54 ASCII bytes).
-    while bytes.len().saturating_sub(pos) >= 76 && out.len().saturating_sub(written) >= 54 {
-        let Some([c0, c1, c2, c3]) = bytes
+    while bytes.len().saturating_sub(pos) >= 76
+        && out.len().saturating_sub(written) >= 54
+        && let Some(&[c0, c1, c2, c3]) = bytes
             .get(pos..)
             .and_then(|s| s.first_chunk::<64>())
             .map(|c| c.as_chunks::<16>().0)
-        else {
-            break;
-        };
-
+    {
         // 64-bit continuation mask from the next 64 bytes (4-way unrolled).
         let m0 = simd.to_bitmask_mask8x16(
-            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c0).bitcast(), cont_mark),
+            simd.simd_lt_i8x16(u8x16::load_array(simd, c0).bitcast(), cont_mark),
         );
         let m1 = simd.to_bitmask_mask8x16(
-            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c1).bitcast(), cont_mark),
+            simd.simd_lt_i8x16(u8x16::load_array(simd, c1).bitcast(), cont_mark),
         );
         let m2 = simd.to_bitmask_mask8x16(
-            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c2).bitcast(), cont_mark),
+            simd.simd_lt_i8x16(u8x16::load_array(simd, c2).bitcast(), cont_mark),
         );
         let m3 = simd.to_bitmask_mask8x16(
-            simd.simd_lt_i8x16(u8x16::load_array_ref(simd, c3).bitcast(), cont_mark),
+            simd.simd_lt_i8x16(u8x16::load_array(simd, c3).bitcast(), cont_mark),
         );
         let cont = (m0 | (m1 << 16)) | ((m2 << 32) | (m3 << 48));
         let mut end_mask = !(cont >> 1);

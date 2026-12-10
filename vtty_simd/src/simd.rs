@@ -27,25 +27,18 @@ enum ScanKind {
     DcsBoundary,
 }
 
-/// Dispatches a kernel to the architecture baseline.
+/// Dispatches a kernel to the target's SIMD level.
 ///
-/// On x86 with the SSE2 baseline (x86-64, i686) these kernels use only
-/// `u8x16`/`u32x4`/`u16x8`, so one SSE2 copy covers every level;
-/// `fearless_simd::dispatch!` would compile redundant AVX2/AVX-512 copies.
-/// Targets without SSE2 (and non-x86) fall back to the library's dispatch.
+/// NEON on aarch64, WASM SIMD on wasm32, SSE4.2 (with an SSE2 fallback) on
+/// x86 — the kernels use 128-bit lanes, so AVX2/AVX-512 add binary size, not
+/// speed — and a scalar fallback elsewhere.
 #[macro_export]
 macro_rules! dispatch {
     ($level:expr, $simd:pat => $op:expr) => {{
+        let level = $level;
         cfg_select! {
-            all(
-                any(target_arch = "x86", target_arch = "x86_64"),
-                target_feature = "sse2"
-            ) => {
-                let level = $level;
-                let token = match level.as_sse2() {
-                    Some(token) => token,
-                    None => unreachable!("SSE2 is the target baseline"),
-                };
+            all(target_arch = "aarch64", target_feature = "neon") => {
+                let token = level.as_neon().expect("aarch64 baseline is NEON");
                 $crate::fearless_simd::Simd::vectorize(
                     token,
                     #[inline(always)]
@@ -54,9 +47,54 @@ macro_rules! dispatch {
                         $op
                     },
                 )
+            }
+            all(target_arch = "wasm32", target_feature = "simd128") => {
+                let token = level.as_wasm_simd128().expect("wasm32 baseline is SIMD128");
+                $crate::fearless_simd::Simd::vectorize(
+                    token,
+                    #[inline(always)]
+                    || {
+                        let $simd = token;
+                        $op
+                    },
+                )
+            }
+            all(
+                any(target_arch = "x86", target_arch = "x86_64"),
+                target_feature = "sse2"
+            ) => match level.as_sse4_2() {
+                Some(token) => $crate::fearless_simd::Simd::vectorize(
+                    token,
+                    #[inline(always)]
+                    || {
+                        let $simd = token;
+                        $op
+                    },
+                ),
+                None => {
+                    let token = level.as_sse2().expect("every x86 level has SSE2");
+                    $crate::fearless_simd::Simd::vectorize(
+                        token,
+                        #[inline(always)]
+                        || {
+                            let $simd = token;
+                            $op
+                        },
+                    )
+                }
             },
-            _ => {
-                $crate::fearless_simd::dispatch!($level, $simd => $op)
+            _ => match level {
+                $crate::fearless_simd::Level::Fallback(token) => {
+                    $crate::fearless_simd::Simd::vectorize(
+                        token,
+                        #[inline(always)]
+                        || {
+                            let $simd = token;
+                            $op
+                        },
+                    )
+                }
+                _ => unreachable!("no-SIMD target holds only the fallback level"),
             },
         }
     }};
