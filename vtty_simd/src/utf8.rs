@@ -3,7 +3,7 @@
 
 //! Scalar UTF-8 decode helpers.
 
-/// Decode `N` validated UTF-8 bytes (lead + `N-1` continuations). `N` is
+/// Decodes `N` validated UTF-8 bytes (lead plus `N-1` continuations). `N` is
 /// 2/3/4; the `match N` folds to per-length shifts at compile time.
 #[inline(always)]
 pub const fn decode_utf8_n<const N: usize>(b: &[u8; N]) -> u32 {

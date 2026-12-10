@@ -307,7 +307,7 @@ fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     (written, pos)
 }
 
-/// Transcode validated UTF-8 to UTF-32 in 64-byte blocks (one end-of-code-
+/// Transcodes validated UTF-8 to UTF-32 in 64-byte blocks (one end-of-code-
 /// point mask per block, then a 12-byte chunk loop). A full block consumes
 /// 52..=63 bytes (the trailing ≤12 overlap into the next block); the scalar
 /// tail finishes once fewer than 76 input bytes or 54 output slots remain.
