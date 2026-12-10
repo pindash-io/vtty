@@ -111,7 +111,12 @@ fn main() {
             0x2D7F => 1,
             0x1160..=0x11FF | 0xD7B0..=0xD7C6 | 0xD7CB..=0xD7FB => 0,
             _ => match gc.get(c) {
-                GeneralCategory::Control | GeneralCategory::Surrogate => 0,
+                // Non-spacing and enclosing marks (Mn, Me) take no cell;
+                // spacing marks (Mc) fall through to East Asian Width (1).
+                GeneralCategory::Control
+                | GeneralCategory::Surrogate
+                | GeneralCategory::NonspacingMark
+                | GeneralCategory::EnclosingMark => 0,
                 _ if default_ignorable.contains(c)
                     || gcb.get(c) == GraphemeClusterBreak::Extend
                     || is_curated_zero_width(cp as u32) =>
