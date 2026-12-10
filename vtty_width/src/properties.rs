@@ -6,7 +6,7 @@
 
 use parley_emoji::EmojiSegmentationCategory;
 
-/// Composite per-code-point properties.
+/// Composite per code point properties.
 ///
 /// One packed value holding the emoji flags and the display width.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]

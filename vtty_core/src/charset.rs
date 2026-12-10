@@ -52,7 +52,7 @@ impl Charset {
         }
     }
 
-    /// The DEC Special Graphics glyphs for `0x5f..=0x7e`, in code-point order;
+    /// The DEC Special Graphics glyphs for `0x5f..=0x7e`, in code point order;
     /// any other char passes through.
     const fn dec(c: char) -> char {
         const GLYPHS: [char; 32] = [

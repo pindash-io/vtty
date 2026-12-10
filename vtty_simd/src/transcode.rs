@@ -49,7 +49,7 @@ const fn rank3(s: [u8; 3]) -> u8 {
     145 + (s[0] - 1) * 16 + (s[1] - 1) * 4 + (s[2] - 1)
 }
 
-/// Code-point sizes (gaps between end-of-code-point bits) for a 12-bit mask.
+/// Code point sizes (gaps between end-of-code point bits) for a 12-bit mask.
 /// The unused tail is zero-padded.
 const fn codepoint_sizes(mask: u32) -> [u8; 12] {
     let mut sizes = [0_u8; 12];
