@@ -12,17 +12,21 @@ use std::time::{Duration, Instant};
 
 use icu_segmenter::GraphemeClusterSegmenter;
 
-fn corpus(case: &str) -> String {
-    const N: usize = 256 * 1024;
-    let line = match case {
-        "ascii" => "the quick brown fox jumps over the lazy dog 0123456789\r\n",
-        "cjk" => "中文字日本語テキスト中文テスト\r\n",
-        "emoji" => "👨‍👩‍👧 🚀✨🎯 👍🏽\r\n",
-        "combining" => "e\u{301} a\u{308} n\u{303}\r\n",
-        "mixed" => "ascii 中文字 👨‍👩‍👧 e\u{301} 123\r\n",
-        _ => unreachable!(),
-    };
-    line.repeat(N / line.len() + 1)
+/// The corpus lines, each repeated to a 256 KiB working set.
+const CASES: [(&str, &str); 5] = [
+    (
+        "ascii",
+        "the quick brown fox jumps over the lazy dog 0123456789\r\n",
+    ),
+    ("cjk", "中文字日本語テキスト中文テスト\r\n"),
+    ("emoji", "👨‍👩‍👧 🚀✨🎯 👍🏽\r\n"),
+    ("combining", "e\u{301} a\u{308} n\u{303}\r\n"),
+    ("mixed", "ascii 中文字 👨‍👩‍👧 e\u{301} 123\r\n"),
+];
+
+fn corpus(line: &str) -> String {
+    const BYTES: usize = 256 * 1024;
+    line.repeat(BYTES / line.len() + 1)
 }
 
 fn throughput<F: FnMut(&str) -> usize>(label: &str, text: &str, mut f: F) {
@@ -44,8 +48,8 @@ fn throughput<F: FnMut(&str) -> usize>(label: &str, text: &str, mut f: F) {
 }
 
 fn main() {
-    for case in ["ascii", "cjk", "emoji", "combining", "mixed"] {
-        let text = corpus(case);
+    for (case, line) in CASES {
+        let text = corpus(line);
         println!("{case} ({:.1} KiB):", text.len() as f64 / 1024.0);
 
         throughput("vtty_grapheme graphemes().count()", &text, |t| {
