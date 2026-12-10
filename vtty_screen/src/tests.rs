@@ -1466,3 +1466,38 @@ fn decrqcra_checksum_sums_codepoints_and_blanks() {
     assert_eq!(s.decrqcra_checksum(1, 0, 1, 4), 0x20 * 5);
     assert_eq!(s.decrqcra_checksum(9, 9, 9, 9), 0x20);
 }
+
+#[test]
+fn out_of_range_rows_render_empty() {
+    let s = Screen::new(4, 2);
+    // `render_line` reports the miss; the ANSI renderer has no `Option`.
+    assert_eq!(s.render_line(2), None);
+    assert_eq!(s.render_ansi_line(2), "");
+    assert_eq!(s.scrollback_text(0), None);
+}
+
+/// A double-width glyph that does not fit in the last column wraps early,
+/// leaving unwritten cells behind it; reflow must not turn those into a blank
+/// row inside the glyph's run.
+#[test]
+fn resize_joins_a_wide_glyph_that_wrapped_early() {
+    // On three columns the second `中` cannot start at column 2, so it wraps.
+    let mut s = Screen::new(3, 2);
+    run(&mut s, "中中".as_bytes());
+    assert_eq!(
+        s.cell(0, 2).map(|c| c.is_blank()),
+        Some(true),
+        "padding cell"
+    );
+    assert_eq!(s.render_line(1).as_deref(), Some("中"));
+
+    // Narrower: the run stays one glyph per row, with no blank between them.
+    s.resize(2, 2);
+    assert_eq!(s.render_line(0).as_deref(), Some("中"));
+    assert_eq!(s.render_line(1).as_deref(), Some("中"));
+    assert_eq!(s.scrollback_len(), 0, "nothing was pushed off");
+
+    // Wider: the two rows are one logical line, so they rejoin.
+    s.resize(4, 2);
+    assert_eq!(s.render_line(0).as_deref(), Some("中中"));
+}

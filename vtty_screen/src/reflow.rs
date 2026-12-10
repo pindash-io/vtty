@@ -68,9 +68,16 @@ fn logical_lines_rows(rows: &[(Vec<Cell>, bool)]) -> Vec<Vec<Cell>> {
             lines.push(core::mem::take(&mut current));
         }
         // Trim trailing padding blanks only on the last row of a logical line.
-        // A soft-wrapped row keeps them (e.g. the space before a wrap).
+        // A soft-wrapped row keeps them: the space that filled the row before
+        // the wrap is content. The exception is a row whose wrap was caused by a
+        // double-width glyph not fitting in the last column; its tail was never
+        // written, and keeping it would open a blank row inside the glyph's run.
         let soft_wrapped = rows.get(i + 1).is_some_and(|(_, next)| *next);
-        let end = if soft_wrapped {
+        let next_starts_wide = rows.get(i + 1).is_some_and(|(next, _)| {
+            next.first()
+                .is_some_and(|cell| cell_width(cell.ch) == Some(2))
+        });
+        let end = if soft_wrapped && !next_starts_wide {
             cells.len()
         } else {
             cells.len() - trailing_blanks(cells)

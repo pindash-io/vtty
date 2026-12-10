@@ -31,11 +31,11 @@
 //! assert_eq!(screen.render_ansi_line(0), "hi\x1b[0;38;5;1mred\x1b[0m");
 //! ```
 
-#![forbid(unsafe_code)]
 #![no_std]
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![warn(missing_debug_implementations)]
-#![deny(missing_docs)]
 #![allow(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
@@ -633,7 +633,7 @@ impl Screen {
         start..start + self.cols as usize
     }
 
-    /// Render one row to plain text, trimming trailing spaces and skipping
+    /// Renders one row to plain text, trimming trailing spaces and skipping
     /// double-width continuation cells. `None` for an out-of-range row.
     #[must_use]
     pub fn render_line(&self, row: u32) -> Option<String> {
@@ -643,7 +643,7 @@ impl Screen {
         Some(render_cells(&self.active.cells[self.row_range(row)]))
     }
 
-    /// Render every row to text, one `String` per row.
+    /// Renders every row to text, one `String` per row.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
         (0..self.rows)
@@ -651,10 +651,10 @@ impl Screen {
             .collect()
     }
 
-    /// Render every row to ANSI-styled text, for snapshots and tests.
+    /// Renders every row to ANSI-styled text, for snapshots and tests.
     ///
-    /// Rows `\r\n`-terminated, trailing blanks trimmed, each line closed with
-    /// an SGR reset.
+    /// Rows are `\r\n`-terminated, trailing blanks are trimmed, and each line
+    /// is closed with an SGR reset.
     #[must_use]
     pub fn render_ansi(&self) -> String {
         let mut out = String::new();
@@ -665,7 +665,8 @@ impl Screen {
         out
     }
 
-    /// Render one row to ANSI-styled text (no trailing newline).
+    /// Renders one row to ANSI-styled text (no trailing newline); an
+    /// out-of-range row renders as an empty string.
     #[must_use]
     pub fn render_ansi_line(&self, row: u32) -> String {
         let mut out = String::new();
@@ -740,8 +741,8 @@ impl Screen {
         self.scrollback.set_max(n);
     }
 
-    /// Resize to `cols x rows`, reflowing soft-wrapped lines in the screen and its
-    /// scrollback. The cursor homes; zero dimensions clamp to 1.
+    /// Resizes to `cols x rows`, reflowing soft-wrapped lines in the screen and
+    /// its scrollback. The cursor homes; zero dimensions clamp to 1.
     pub fn resize(&mut self, cols: u32, rows: u32) {
         let cols = cols.max(1);
         let rows = rows.max(1);
@@ -800,7 +801,7 @@ impl Screen {
         self.scrollback.line(i)
     }
 
-    /// Render scrollback line `i` to text, or `None` out of range.
+    /// Renders scrollback line `i` to text, or `None` out of range.
     #[must_use]
     pub fn scrollback_text(&self, i: usize) -> Option<String> {
         self.scrollback.line(i).map(render_cells)
