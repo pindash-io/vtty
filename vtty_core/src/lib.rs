@@ -42,16 +42,16 @@
 //! silence. Closed sets such as [`ColorSpec`] and [`SgrEffect`] stay
 //! exhaustive. Types with public fields stay constructible by struct
 //! literal, so they are never `#[non_exhaustive]`.
-#![forbid(unsafe_code)]
-#![cfg_attr(docsrs, feature(doc_cfg))]
 #![no_std]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![warn(missing_debug_implementations)]
 #![expect(
     clippy::cast_possible_truncation,
     reason = "terminal model types use fixed-size casts where the range is known-safe"
 )]
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-#![warn(missing_debug_implementations)]
-#![deny(missing_docs)]
 
 extern crate alloc;
 
@@ -75,34 +75,36 @@ mod termcap;
 
 pub use charset::{Charset, Charsets, Scs};
 pub use color::ColorId;
-pub use color::{DEFAULT_BG_ID, DEFAULT_FG_ID};
-pub use color::{
-    blend_faint, format_osc_background, format_osc_color_reply, format_osc_palette_reply,
-    hex_to_rgb_array, hex_to_rgba, hex_to_rgba_array, hex_to_rgba_u32, indexed_rgb,
-    osc_to_rgba_u32, rgb_spec, rgb_to_u32, rgba_to_u32, u32_to_array, u32_to_rgba,
-};
 pub use conformance::ConformanceLevel;
 pub use event::{Event, Recording};
-pub use event::{param_colon_sep, set_param_colon_sep};
 pub use keyboard::{
     Key, KeyEncoding, KeyEventKind, KeyLocation, KeyModes, KeySpec, KittyFlags, Modifiers,
 };
-pub use keyboard::{encode_key, legacy_ctrl};
 pub use mode::TermFlags;
 pub use mouse::{MouseButton, MouseTracking};
-pub use num::write_decimal;
 pub use perform::Perform;
 #[cfg(feature = "reply")]
 #[cfg_attr(docsrs, doc(cfg(feature = "reply")))]
 pub use reply::Reply;
 pub use state::State;
-pub use style::Effects;
-pub use style::Sgr;
-pub use style::{ColorSpec, CursorStyle, SgrEffect, SgrFlags, StyleFlags, UnderlineStyle};
-pub use style::{parse_effects, parse_extended, single_code, single_effect, two_simple_effects};
+pub use style::{
+    ColorSpec, CursorStyle, Effects, Sgr, SgrEffect, SgrFlags, StyleFlags, UnderlineStyle,
+};
 #[cfg(feature = "termcap")]
 #[cfg_attr(docsrs, doc(cfg(feature = "termcap")))]
 pub use termcap::{Cap, CapValue};
+
+pub use color::{DEFAULT_BG_ID, DEFAULT_FG_ID};
+
+pub use color::{
+    blend_faint, format_osc_background, format_osc_color_reply, format_osc_palette_reply,
+    hex_to_rgb_array, hex_to_rgba, hex_to_rgba_array, hex_to_rgba_u32, indexed_rgb,
+    osc_to_rgba_u32, rgb_spec, rgb_to_u32, rgba_to_u32, u32_to_array, u32_to_rgba,
+};
+pub use event::{param_colon_sep, set_param_colon_sep};
+pub use keyboard::{encode_key, legacy_ctrl};
+pub use num::write_decimal;
+pub use style::{parse_effects, parse_extended, single_code, single_effect, two_simple_effects};
 
 /// Compile-time `Send` + `Sync` check for the owned event types and sink.
 const _: () = {

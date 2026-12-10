@@ -228,7 +228,7 @@ impl Key {
     }
 }
 
-/// Encode a key event into the bytes to write to the PTY, under the given
+/// Encodes a key event into the bytes to write to the PTY, under the given
 /// [`KeyEncoding`]. The host maps its native keys into [`Key`] + [`Modifiers`]
 /// first.
 ///
