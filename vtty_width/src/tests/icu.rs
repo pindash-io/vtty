@@ -3,6 +3,8 @@
 
 //! The ICU4X derivation must agree with `unicode-width` and the baked tables.
 
+use alloc::vec::Vec;
+
 use crate::*;
 
 #[cfg(feature = "icu")]
@@ -20,41 +22,25 @@ fn width_icu_agrees_with_unicode_width() {
             c as u32
         );
     }
-    // Matches `unicode-width` except the intentional zero-cell divergences:
-    // every Mc spacing mark (the shell cursor model), the 5 skin-tone
-    // modifiers, U+FF9E/U+FF9F (Grapheme_Extend in ICU4X 2.4, a terminal
-    // halfwidth cell), and U+17D8 (width 3).
-    let mut diffs = 0_u32;
+    // The whole code space.
+    let mut diffs = Vec::new();
     for cp in 0..=0x10FFFF_u32 {
         let Some(c) = char::from_u32(cp) else {
             continue;
         };
-        let icu = width_icu(c);
-        let uw = UnicodeWidthChar::width(c).unwrap_or(0);
+        let (icu, uw) = (width_icu(c), UnicodeWidthChar::width(c).unwrap_or(0));
         if icu != uw {
-            let mc = icu == 0 && uw == 1 && is_mc(c);
-            let known = matches!(cp, 0x1F3FB..=0x1F3FF | 0xFF9E | 0xFF9F | 0x17D8);
-            assert!(
-                mc || known,
-                "unexpected divergence U+{cp:04X}: icu={icu} uw={uw}"
-            );
-            diffs += 1;
+            diffs.push((cp, icu, uw));
         }
     }
-    assert!(
-        diffs > 400,
-        "{diffs} divergences; the Mc spacing-mark set should dominate"
+    // The terminal overrides live in `cell_width_from`, not here, so these are
+    // the only expected differences: `(code point, width_icu, unicode-width)`.
+    let mut expected = alloc::vec![(0x17D8, 1, 3), (0xFF9E, 0, 1), (0xFF9F, 0, 1)];
+    expected.extend((0x1F3FB..=0x1F3FF).map(|cp| (cp, 0, 2)));
+    assert_eq!(
+        diffs, expected,
+        "unexpected divergence from `unicode-width`"
     );
-}
-
-/// True for `Mc` spacing marks, the intentional zero-cell divergence.
-#[cfg(feature = "icu")]
-fn is_mc(c: char) -> bool {
-    use icu_properties::CodePointMapData;
-    use icu_properties::CodePointMapDataBorrowed;
-    use icu_properties::props::GeneralCategory;
-    const GC: CodePointMapDataBorrowed<'static, GeneralCategory> = CodePointMapData::new();
-    GC.get(c) == GeneralCategory::SpacingMark
 }
 
 #[cfg(all(feature = "baked", feature = "icu"))]
