@@ -44,7 +44,7 @@ impl ColorId {
         self.0
     }
 
-    /// Clamp `n` to the xterm 256-color range.
+    /// Clamps `n` to the xterm 256-color range.
     #[inline]
     pub const fn from_index(n: i32) -> Self {
         Self(clamp_channel(n) as u16)
@@ -243,7 +243,7 @@ pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
     Some(rgba)
 }
 
-/// Decode a CSS hex color into `[R, G, B]`, dropping any alpha.
+/// Parses a CSS hex color into `[R, G, B]`, dropping any alpha.
 ///
 /// The shapes are those of [`hex_to_rgba_array`].
 #[inline]
@@ -317,7 +317,7 @@ pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
     hex_to_rgba_u32(hex)
 }
 
-/// Format a bare xterm `rgb:RRRR/GGGG/BBBB` spec from a packed `0xRRGGBBAA`
+/// Formats a bare xterm `rgb:RRRR/GGGG/BBBB` spec from a packed `0xRRGGBBAA`
 /// (8-bit channels repeated to 4 hex digits), without the OSC wrapper.
 #[inline]
 #[must_use]
@@ -326,21 +326,21 @@ pub fn rgb_spec(rgb: u32) -> CompactString {
     format_compact!("rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}")
 }
 
-/// Format an OSC color reply (`ESC]CODE;rgb:… ESC\`) from a `0xRRGGBBAA` value.
+/// Formats an OSC color reply (`ESC]CODE;rgb:… ESC\`) from a `0xRRGGBBAA` value.
 #[inline]
 #[must_use]
 pub fn format_osc_color_reply(code: u16, rgb: u32) -> CompactString {
     format_compact!("\x1b]{code};{}\x1b\\", rgb_spec(rgb))
 }
 
-/// Format an `OSC 4` palette-entry reply `ESC]4;N;rgb:RRRR/GGGG/BBBB ESC\`.
+/// Formats an `OSC 4` palette-entry reply `ESC]4;N;rgb:RRRR/GGGG/BBBB ESC\`.
 #[inline]
 #[must_use]
 pub fn format_osc_palette_reply(index: usize, rgb: u32) -> CompactString {
     format_compact!("\x1b]4;{index};{}\x1b\\", rgb_spec(rgb))
 }
 
-/// Format the `OSC 11` reply as a fixed 25-byte buffer.
+/// Formats the `OSC 11` reply as a fixed 25-byte buffer.
 #[inline]
 #[must_use]
 pub const fn format_osc_background(c: [f32; 4]) -> [u8; 25] {

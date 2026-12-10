@@ -95,7 +95,7 @@ impl MouseButton {
         format_compact!("\x1b[<{};{};{}{}", self as u8, x, y, final_byte)
     }
 
-    /// Encode this event in X10 style (`CSI M Cb Cx Cy`, single bytes).
+    /// Encodes this event in X10 style (`CSI M Cb Cx Cy`, single bytes).
     #[inline]
     #[must_use]
     pub fn encode_x10(self, x: u16, y: u16) -> SmallVec<u8, MOUSE_SEQ_INLINE> {
@@ -103,7 +103,7 @@ impl MouseButton {
         SmallVec::from([0x1b, b'[', b'M', cb, cx as u8, cy as u8])
     }
 
-    /// Encode in DEC 1005 style.
+    /// Encodes in DEC 1005 style.
     ///
     /// X10's `CSI M Cb` prefix with UTF-8 `Cx`/`Cy`, built inline.
     #[inline]
@@ -118,7 +118,7 @@ impl MouseButton {
         b
     }
 
-    /// Encode a mouse event under the given tracking configuration, or `None`
+    /// Encodes a mouse event under the given tracking configuration, or `None`
     /// when tracking is disabled. `x`/`y` are 0-based cell coordinates.
     #[must_use]
     pub fn encode(

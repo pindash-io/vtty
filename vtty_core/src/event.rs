@@ -86,7 +86,7 @@ pub enum Event {
 }
 
 impl Event {
-    /// Append the canonical escape-sequence bytes for `self`; re-parsing them
+    /// Appends the canonical escape-sequence bytes for `self`; re-parsing them
     /// reproduces the event.
     pub fn write_bytes<const N: usize>(&self, out: &mut SmallVec<u8, N>) {
         match self {
@@ -188,7 +188,7 @@ impl Recording {
         Self::DEFAULT
     }
 
-    /// Append one event (chainable).
+    /// Appends one event (chainable).
     pub fn push(&mut self, event: Event) -> &mut Self {
         self.events.push(event);
         self

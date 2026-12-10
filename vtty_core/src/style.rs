@@ -272,7 +272,7 @@ impl ColorSpec {
         Self::Rgb(crate::rgb_to_u32(r, g, b))
     }
 
-    /// Clamp an indexed color to the 256-color table.
+    /// Clamps an indexed color to the 256-color table.
     #[inline]
     pub const fn indexed(n: i32) -> Self {
         Self::Indexed(crate::ColorId::from_index(n).index())
@@ -338,7 +338,7 @@ impl Sgr {
         Self { params, sep }
     }
 
-    /// Append the canonical `CSI … m` sequence to `out`, honouring the
+    /// Appends the canonical `CSI … m` sequence to `out`, honouring the
     /// colon-separator bitfield.
     pub fn write_bytes<const N: usize>(&self, out: &mut SmallVec<u8, N>) {
         out.extend_from_slice_copy(b"\x1b[");

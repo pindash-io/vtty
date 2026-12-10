@@ -4,6 +4,10 @@
 //! Decimal formatting for the on-wire encoders.
 
 /// Writes `v` as decimal into the tail of `buf`.
+///
+/// `buf` needs ten bytes to hold any `u32`. A shorter buffer keeps only the
+/// digits that fit, which truncates the value, so size it for the widest input
+/// the caller can pass.
 #[inline]
 pub const fn write_decimal(v: u32, buf: &mut [u8]) -> &[u8] {
     if buf.is_empty() {
