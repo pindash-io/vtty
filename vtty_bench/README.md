@@ -25,11 +25,13 @@ Compare a saved baseline with `--baseline <name>`; see the [Criterion book](http
 
 ## Method
 
-`vt_input` feeds a 2 MiB corpus through a counting sink (no grid mutation) and reports median throughput, isolating parser + dispatch cost from screen updates.
+`vt_input` feeds a 2 MiB corpus through a counting sink (no grid mutation) and reports median throughput, isolating parser and dispatch cost from screen updates.
 
-`vt_screen` runs the same parser through the real `vtty_screen` cell grid (SGR apply + cell writes + 80×24 render), so it measures the full parse + screen-update pipeline rather than the parser floor.
+`vt_screen` runs the same parser through the real `vtty_screen` cell grid (SGR apply, cell writes, 80×24 render), so it measures the full parse and screen-update pipeline rather than the parser floor.
 
-`csi_units` runs one repeated sequence at a time (~40 s per run, `--bench csi_units`), so a change to a fast path can be checked in seconds. `vt_bandwidth` re-runs a subset with a working set past the last-level cache, and `vt_parallel` shards it across threads.
+`vt_bandwidth` re-runs a subset with a working set past the last-level cache, and `vt_parallel` shards it across threads; both read their size from `VTTY_BENCH_BYTES` and `VTTY_BENCH_THREADS`.
+
+The four groups above live in `vt_input`, so a filter selects one: `cargo bench -p vtty_bench -- vt_screen`. `csi_units` is its own bench and runs one repeated sequence at a time (~40 s per run), so a change to a fast path can be checked in seconds.
 
 Corpora: `plain`, `scroll_storm`, `utf8_mixed`, `ansi_mixed`, `ansi_two_styles`, `ansi_bare_csi`, `sgr_churn`, `cursor_motion`, `sync_churn`, `truecolor_unique`, `sgr_nvim`, `bracketed_paste`, `osc_heavy`, `dcs_sixel`, `tui_redraw`, `cli_color`.
 

@@ -4,8 +4,8 @@
 //! PGO profiling workload.
 //!
 //! Runs the parser over representative terminal traffic (CSI-dense
-//! SGR/truecolor/cursor + OSC + plain ASCII), exercising both the scalar and
-//! SIMD fast paths.
+//! SGR/truecolor/cursor + OSC + plain ASCII), which reaches the scans and the
+//! UTF-8 fast path that dominate a release build.
 
 #![allow(
     missing_docs,
@@ -44,17 +44,14 @@ fn main() {
         input.extend_from_slice(b"the quick brown fox "); // plain ASCII
     }
 
+    // SIMD is chosen at compile time, so a build profiles one path and the
+    // workload is the same either way.
     let mut total = 0_u64;
     for _ in 0..20 {
-        let mut scalar = Parser::new();
-        let mut s1 = Sink::default();
-        scalar.advance(&mut s1, &input);
-        total += s1.n;
-
-        let mut simd = Parser::new();
-        let mut s2 = Sink::default();
-        simd.advance(&mut s2, &input);
-        total += s2.n;
+        let mut parser = Parser::new();
+        let mut sink = Sink::default();
+        parser.advance(&mut sink, &input);
+        total += sink.n;
     }
     std::hint::black_box(total);
 }
