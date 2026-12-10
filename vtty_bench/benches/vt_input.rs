@@ -6,9 +6,9 @@
 //! vtty, vte, vt100, vtparse and rio-vt.
 //!
 //! Every parser feeds the same byte corpora into a counting sink, so this
-//! measures parser + dispatch cost, not grid mutation. vt100 expose no
-//! standalone parser, so their full screen emulators run as-is. With the
-//! `simd` feature (default), vtty's scans and UTF-8 validation use SIMD.
+//! measures parser and dispatch cost, not grid mutation. vt100 exposes no
+//! standalone parser, so its full screen emulator runs as-is. With the `simd`
+//! feature (default), vtty's scans and UTF-8 validation use SIMD.
 //!
 //! `vt_input` and `vt_screen` use a 2 MiB working set (cache-resident, single
 //! core). `vt_bandwidth` re-runs a subset with `VTTY_BENCH_BYTES` (default

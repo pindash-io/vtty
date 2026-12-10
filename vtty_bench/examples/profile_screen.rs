@@ -12,9 +12,8 @@
 //! sample <pid> 8 -file /tmp/profile_screen.txt
 //! ```
 //!
-//! Cases.
-//!
-//! `sgr_nvim`, `sgr_churn`, `truecolor_unique`, `ansi_mixed`, `plain`.
+//! The case named by the first argument is one of `sgr_nvim`, `sgr_churn`,
+//! `truecolor_unique`, `ansi_mixed` and `plain`.
 
 use std::hint::black_box;
 use std::time::{Duration, Instant};

@@ -12,9 +12,8 @@
 //! sample <pid> 8 -file /tmp/profile.txt
 //! ```
 //!
-//! Cases.
-//!
-//! `plain`, `utf8_mixed`, `sgr_churn`, `cursor_motion`.
+//! The case named by the first argument is one of `plain`, `utf8_mixed`,
+//! `sgr_churn` and `cursor_motion`.
 
 use std::hint::black_box;
 use std::time::{Duration, Instant};
