@@ -20,7 +20,7 @@
 //! status.write_osc(&mut seq);
 //! assert!(seq.starts_with(b"\x1b]7501;"));
 //! ```
-//! See <https://www.superlogical.com/rex/docs/build/program-status>.
+//! Spec: <https://www.superlogical.com/rex/docs/build/program-status>.
 #![forbid(unsafe_code)]
 #![no_std]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
