@@ -8,10 +8,9 @@ use crate::byte::{
 };
 #[cfg(feature = "simd")]
 use crate::simd::SIMD_MIN_RUN;
-use crate::swar::{
-    dcs_stop_mask, first_stop_in_word, first_where, non_ascii_mask, non_printable_mask,
-    osc_stop_mask,
-};
+#[cfg(feature = "simd")]
+use crate::swar::first_stop_in_word;
+use crate::swar::{dcs_stop_mask, first_where, non_ascii_mask, non_printable_mask, osc_stop_mask};
 
 /// The mixed scan gate: 0/1-byte fast path, SWAR probe, then SIMD dispatch or
 /// the scalar tail.

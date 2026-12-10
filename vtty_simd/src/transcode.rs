@@ -76,11 +76,10 @@ const fn codepoint_count(mask: u32) -> u8 {
 
 /// Classifies a 12-bit mask into `(shuffle index, consumed bytes)`.
 const fn classify(mask: u32) -> (u8, u8) {
-    let sizes = codepoint_sizes(mask);
-    match (codepoint_count(mask), &sizes) {
+    match (codepoint_count(mask), codepoint_sizes(mask)) {
         (
             6..,
-            &[
+            [
                 a @ ..=2,
                 b @ ..=2,
                 c @ ..=2,
@@ -90,10 +89,8 @@ const fn classify(mask: u32) -> (u8, u8) {
                 ..,
             ],
         ) => (rank6([a, b, c, d, e, f]), a + b + c + d + e + f),
-        (4.., &[a @ ..=3, b @ ..=3, c @ ..=3, d @ ..=3, ..]) => {
-            (rank4([a, b, c, d]), a + b + c + d)
-        }
-        (3.., &[a @ ..=4, b @ ..=4, c @ ..=4, ..]) => (rank3([a, b, c]), a + b + c),
+        (4.., [a @ ..=3, b @ ..=3, c @ ..=3, d @ ..=3, ..]) => (rank4([a, b, c, d]), a + b + c + d),
+        (3.., [a @ ..=4, b @ ..=4, c @ ..=4, ..]) => (rank3([a, b, c]), a + b + c),
         _ => (209, 12),
     }
 }
@@ -111,11 +108,11 @@ const fn put(out: &mut [u8; 16], o: usize, n: u8, pos: &mut u8) {
 }
 
 /// One code point per `lane`-byte lane, its bytes reversed, the tail `0xff`.
-const fn shuf(s: &[u8], lane: usize) -> [u8; 16] {
+const fn shuf<const N: usize>(s: [u8; N], lane: usize) -> [u8; 16] {
     let mut out = [0xff_u8; 16];
     let mut pos: u8 = 0;
     let mut i = 0_usize;
-    while i < s.len() {
+    while i < N {
         put(&mut out, lane * i, s[i], &mut pos);
         i += 1;
     }
@@ -145,8 +142,8 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case12: 6-tuples of 1..=2 (2^6).
     let mut code = 0_usize;
     while code < 64 {
-        table[idx] = shuf(
-            &[
+        table[idx] = shuf::<6>(
+            [
                 digit(code, 2, 5),
                 digit(code, 2, 4),
                 digit(code, 2, 3),
@@ -163,8 +160,8 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case123: 4-tuples of 1..=3 (3^4).
     let mut code = 0_usize;
     while code < 81 {
-        table[idx] = shuf(
-            &[
+        table[idx] = shuf::<4>(
+            [
                 digit(code, 3, 3),
                 digit(code, 3, 2),
                 digit(code, 3, 1),
@@ -179,10 +176,7 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     // case1234: 3-tuples of 1..=4 (4^3).
     let mut code = 0_usize;
     while code < 64 {
-        table[idx] = shuf(
-            &[digit(code, 4, 2), digit(code, 4, 1), digit(code, 4, 0)],
-            4,
-        );
+        table[idx] = shuf::<3>([digit(code, 4, 2), digit(code, 4, 1), digit(code, 4, 0)], 4);
         idx += 1;
         code += 1;
     }
@@ -247,9 +241,9 @@ fn decode_utf8_12<S: Simd>(
             let high = simd.shr_u16x8(p & simd.splat_u16x8(0x1f00), 2);
             let composed = ascii | high;
             let (lo, hi) = composed.widen();
-            let lo: [u32; 4] = lo.into();
+            let [l0, l1, l2, l3]: [u32; 4] = lo.into();
             let [h0, h1, _, _]: [u32; 4] = hi.into();
-            *dst = [lo[0], lo[1], lo[2], lo[3], h0, h1];
+            *dst = [l0, l1, l2, l3, h0, h1];
             (6, consumed)
         }
         // Four code points (2/3-byte mix).

@@ -111,7 +111,7 @@ pub use vtty_core::*;
 #[cfg_attr(docsrs, doc(cfg(feature = "status")))]
 pub use vtty_status::*;
 
-pub use limits::MAX_OSC_PAYLOAD;
+pub use limits::{DEFAULT_BATCH, MAX_OSC_PAYLOAD};
 pub use parser::Parser;
 pub use vtty_simd::Scanner;
 
