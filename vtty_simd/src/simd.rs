@@ -344,13 +344,13 @@ mod tests {
 
     #[test]
     fn decode_3byte_run_decodes_four_cjk() {
-        // 中 (U+4E2D) 文 (U+6587) 泳 (U+6CF3) 本 (U+672C)
+        // 中 (U+4E2D) 文 (U+6587) 泳 (U+6CF3) 咏 (U+548F)
         let bytes =
-            [0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0xb3, 0xb3, 0xe6, 0x9c, 0xac, 0, 0, 0, 0];
+            [0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0xb3, 0xb3, 0xe5, 0x92, 0x8f, 0, 0, 0, 0];
         let mut out = [0_u32; 4];
         let (written, consumed) = dispatch!(fearless_simd::Level::baseline(), simd => decode_3byte_run(simd, &bytes, &mut out));
         assert_eq!(written, 4);
         assert_eq!(consumed, 12);
-        assert_eq!(out, [0x4e2d, 0x6587, 0x6cf3, 0x672c]);
+        assert_eq!(out, [0x4e2d, 0x6587, 0x6cf3, 0x548f]);
     }
 }
