@@ -6,6 +6,7 @@
 /// Decodes `N` validated UTF-8 bytes (lead plus `N-1` continuations). `N` is
 /// 2/3/4; the `match N` folds to per-length shifts at compile time.
 #[inline(always)]
+#[must_use]
 pub const fn decode_utf8_n<const N: usize>(b: &[u8; N]) -> u32 {
     const {
         assert!(matches!(N, 2..=4), "decode length must be 2..=4");

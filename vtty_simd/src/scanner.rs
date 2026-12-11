@@ -36,9 +36,9 @@ macro_rules! scan_with_level {
 
 /// Byte scanners bound to one SIMD dispatch level.
 ///
-/// Holds the architecture baseline once; each method dispatches to it (or
-/// falls back to SWAR without `simd`), so callers never thread `S: Simd` or
-/// call [`dispatch!`](crate::dispatch) themselves.
+/// Holds the level once; each method dispatches to it (or falls back to SWAR
+/// without `simd`), so callers never thread `S: Simd` or call
+/// [`dispatch!`](crate::dispatch) themselves.
 #[derive(Clone, Copy, Debug)]
 pub struct Scanner {
     /// The SIMD dispatch level.
@@ -53,17 +53,31 @@ impl Default for Scanner {
 }
 
 impl Scanner {
-    /// A scanner at the architecture baseline.
+    /// A scanner at the strongest statically supported SIMD level.
     pub const DEFAULT: Self = Self {
         #[cfg(feature = "simd")]
         level: fearless_simd::Level::baseline(),
     };
 
-    /// Creates a scanner with the strongest runtime-detected SIMD level.
+    /// Creates a scanner at the best SIMD level available on the CPU.
     ///
-    /// On `x86_64` this is AVX2 or SSE4.2; on aarch64, NEON. [`DEFAULT`]
-    /// stays at the architecture baseline.
+    /// On `x86`/`x86_64`, this detects the available CPU features on the
+    /// first call and caches the result; other targets return their strongest
+    /// statically supported level. [`DEFAULT`](Self::DEFAULT) is always that
+    /// static level.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vtty_simd::Scanner;
+    ///
+    /// let scanner = Scanner::new();
+    /// assert_eq!(scanner.first_non_printable_ascii(b"abc\nxyz"), 3);
+    /// assert_eq!(scanner.first_non_ascii(b"abc\xc3"), 3);
+    /// assert!(scanner.is_printable_ascii(b"hello"));
+    /// ```
     #[inline]
+    #[must_use]
     pub fn new() -> Self {
         Self {
             #[cfg(feature = "simd")]
@@ -71,9 +85,10 @@ impl Scanner {
         }
     }
 
-    /// Index of the first byte outside printable ASCII (`0x20..=0x7e`), or
-    /// `bytes.len()` if every byte is printable.
+    /// Returns the index of the first byte outside printable ASCII
+    /// (`0x20..=0x7e`), or `bytes.len()` if every byte is printable.
     #[inline]
+    #[must_use]
     pub fn first_non_printable_ascii(self, bytes: &[u8]) -> usize {
         scan_with_level!(
             self.level,
@@ -90,8 +105,10 @@ impl Scanner {
         self.first_non_printable_ascii(bytes) == bytes.len()
     }
 
-    /// Index of the first high-bit (`>= 0x80`) byte, or `bytes.len()`.
+    /// Returns the index of the first high-bit (`>= 0x80`) byte, or
+    /// `bytes.len()`.
     #[inline]
+    #[must_use]
     pub fn first_non_ascii(self, bytes: &[u8]) -> usize {
         scan_with_level!(
             self.level,
@@ -102,8 +119,9 @@ impl Scanner {
         )
     }
 
-    /// Index of the first byte that ends an OSC payload run.
+    /// Returns the index of the first byte that ends an OSC payload run.
     #[inline]
+    #[must_use]
     pub fn first_osc_boundary(self, bytes: &[u8]) -> usize {
         scan_with_level!(
             self.level,
@@ -114,8 +132,9 @@ impl Scanner {
         )
     }
 
-    /// Index of the first byte that ends a DCS passthrough run.
+    /// Returns the index of the first byte that ends a DCS passthrough run.
     #[inline]
+    #[must_use]
     pub fn first_dcs_boundary(self, bytes: &[u8]) -> usize {
         scan_with_level!(
             self.level,
@@ -126,9 +145,10 @@ impl Scanner {
         )
     }
 
-    /// Index of the first non-printable byte within one 8-byte word, or
-    /// `None` when no full word is printable.
+    /// Returns the index of the first non-printable byte within one 8-byte
+    /// word, or `None` when no full word is printable.
     #[inline]
+    #[must_use]
     pub fn first_non_printable_ascii_word(bytes: &[u8]) -> Option<usize> {
         crate::swar::first_non_printable_ascii_word(bytes)
     }
@@ -164,7 +184,7 @@ mod tests {
         let scanner = Scanner::DEFAULT;
         let probes: [Probe; 4] = [
             ("non-printable", 0x01, Scanner::first_non_printable_ascii),
-            ("non-ASCII", 0xC3, Scanner::first_non_ascii),
+            ("non-ASCII", 0xc3, Scanner::first_non_ascii),
             ("OSC boundary", b';', Scanner::first_osc_boundary),
             ("DCS boundary", 0x18, Scanner::first_dcs_boundary),
         ];
@@ -197,9 +217,9 @@ mod tests {
         };
         for len in 0..=200 {
             for stop in 0..len {
-                assert_eq!(scan(Scanner::DEFAULT, &probe(len, Some(stop), 0x1B)), stop);
+                assert_eq!(scan(Scanner::DEFAULT, &probe(len, Some(stop), 0x1b)), stop);
             }
-            assert_eq!(scan(Scanner::DEFAULT, &probe(len, None, 0x1B)), len);
+            assert_eq!(scan(Scanner::DEFAULT, &probe(len, None, 0x1b)), len);
         }
     }
 
@@ -208,16 +228,16 @@ mod tests {
     #[test]
     fn stop_predicates_agree_with_the_scans() {
         let scanner = Scanner::DEFAULT;
-        let (pred, scan): (fn(&u8) -> bool, Scan) = (is_osc_boundary, Scanner::first_osc_boundary);
+        let (pred, scan): (fn(u8) -> bool, Scan) = (is_osc_boundary, Scanner::first_osc_boundary);
         for byte in 0..=u8::MAX {
             let bytes = [b'a', byte, b'a'];
-            let expected = if pred(&byte) { 1 } else { 3 };
+            let expected = if pred(byte) { 1 } else { 3 };
             assert_eq!(scan(scanner, &bytes), expected, "byte {byte:#04x}");
         }
-        let (pred, scan): (fn(&u8) -> bool, Scan) = (is_dcs_boundary, Scanner::first_dcs_boundary);
+        let (pred, scan): (fn(u8) -> bool, Scan) = (is_dcs_boundary, Scanner::first_dcs_boundary);
         for byte in 0..=u8::MAX {
             let bytes = [b'a', byte, b'a'];
-            let expected = if pred(&byte) { 1 } else { 3 };
+            let expected = if pred(byte) { 1 } else { 3 };
             assert_eq!(scan(scanner, &bytes), expected, "byte {byte:#04x}");
         }
     }

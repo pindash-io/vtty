@@ -1,10 +1,10 @@
 [package]
 name = "vtty_simd"
+description = "SWAR and SIMD byte scanning and UTF-8 transcoding."
+keywords = ["simd", "swar", "utf8", "terminal", "vt"]
+categories = ["algorithms", "no-std", "text-processing"]
 version.workspace = true
 edition.workspace = true
-description = "SWAR and SIMD byte-scanning primitives shared by the vtty crates."
-keywords.workspace = true
-categories.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
