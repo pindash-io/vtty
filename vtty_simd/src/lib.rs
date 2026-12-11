@@ -16,7 +16,7 @@
 //! [fearless_simd](https://docs.rs/fearless_simd), re-exported for callers that
 //! need a `Simd` token.
 //!
-//! The `transcode` feature adds the SIMD UTF-8→UTF-32 transcode with its
+//! The `transcode` feature adds the SIMD UTF-8 to UTF-32 transcode with its
 //! compile-time lookup tables, adapted from
 //! [simdutf](https://github.com/simdutf/simdutf).
 //!
@@ -25,7 +25,7 @@
 //! - `simd` (default): vectorized scans on the architecture baseline (SSE4.2
 //!   with an SSE2 fallback on x86, NEON on aarch64). Without it, the SWAR
 //!   path still works.
-//! - `transcode`: SIMD UTF-8→UTF-32 transcode. Implies `simd`.
+//! - `transcode`: SIMD UTF-8 to UTF-32 transcode. Implies `simd`.
 
 #![forbid(unsafe_code)]
 #![no_std]

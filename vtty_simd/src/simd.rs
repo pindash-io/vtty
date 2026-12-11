@@ -152,7 +152,7 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
         ScanKind::NonAscii => simd.simd_ge_u8x16(v, simd.splat_u8x16(0x80)),
         ScanKind::Esc => simd.simd_eq_u8x16(v, simd.splat_u8x16(ESC)),
         ScanKind::OscBoundary => {
-            // (b & C0_C1_MASK) == 0 → C0 or C1; or b == ';'.
+            // (b & C0_C1_MASK) == 0 means C0 or C1; or b == ';'.
             simd.simd_eq_u8x16(v & simd.splat_u8x16(C0_C1_MASK), simd.splat_u8x16(0))
                 | simd.simd_eq_u8x16(v, simd.splat_u8x16(SEMICOLON))
         }
