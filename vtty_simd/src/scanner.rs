@@ -48,7 +48,7 @@ pub struct Scanner {
 
 impl Default for Scanner {
     fn default() -> Self {
-        Self::DEFAULT
+        Self::new()
     }
 }
 
@@ -59,16 +59,12 @@ impl Scanner {
         level: fearless_simd::Level::baseline(),
     };
 
-    /// Creates a scanner at the architecture baseline.
+    /// Creates a scanner with the strongest runtime-detected SIMD level.
+    ///
+    /// On `x86_64` this is AVX2 or SSE4.2; on aarch64, NEON. [`DEFAULT`]
+    /// stays at the architecture baseline.
     #[inline]
-    pub const fn new() -> Self {
-        Self::DEFAULT
-    }
-
-    /// Creates a scanner with the strongest runtime-detected SIMD level
-    /// (e.g. AVX2 / SSE4.2 on `x86_64`, NEON on aarch64).
-    #[inline]
-    pub fn with_runtime() -> Self {
+    pub fn new() -> Self {
         Self {
             #[cfg(feature = "simd")]
             level: fearless_simd::Level::new(),

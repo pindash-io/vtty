@@ -66,7 +66,7 @@ impl PartialUtf8 {
         }
     }
 
-    /// Clear the pending partial, discarding any accumulated bits.
+    /// Clears the pending partial, discarding any accumulated bits.
     pub(crate) const fn clear(&mut self) {
         self.need = 0;
     }
@@ -145,7 +145,7 @@ pub(crate) const fn trailing_partial(s: &[u8]) -> Option<(usize, PartialUtf8)> {
             },
         ));
     }
-    // Not a valid lead nor a continuation: the main loop decodes it as U+FFFD.
+    // Not a valid lead nor a continuation; the main loop decodes it as U+FFFD.
     if !matches!(last, 0x80..0xc0) {
         return None;
     }
@@ -226,7 +226,7 @@ fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mu
         && let Some(&b) = rem.first()
     {
         match b {
-            // ESC: flush pending code points and leave ESC for the state machine.
+            // Flush pending code points and leave ESC for the state machine.
             0x1b => {
                 flush_cps(p, buf, &mut n);
                 return i;
@@ -341,8 +341,8 @@ fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &m
     i
 }
 
-/// The SIMD decode window, `Some(bytes_consumed)` on success or `None` to
-/// fall through to the scalar path (invalid UTF-8).
+/// Returns the SIMD decode window's bytes consumed, or `None` to fall through
+/// to the scalar path (invalid UTF-8).
 #[cfg(feature = "simd")]
 fn decode_utf8_simd<S: Simd, P: Perform>(
     simd: S,
@@ -410,8 +410,8 @@ pub(crate) fn decode_utf8<P: Perform>(
             let _ = &scanner;
         }
     }
-    // Scalar: batch consecutive non-ASCII code points into one
-    // `print_codepoints`; stop below `0xa0` for the caller's dispatch.
+    // Batch consecutive non-ASCII code points into one `print_codepoints`;
+    // stop below `0xa0` for the caller's dispatch.
     let Some(window) = bytes.get(pos..valid) else {
         return 1;
     };
@@ -659,8 +659,8 @@ mod decode_utf8_tests {
             fn print_bytes(&mut self, _s: &[u8]) {}
             fn execute(&mut self, _b: u8) {}
         }
-        // The Pi UI's vertical borders: U+2502 and U+2503 (and the rest of the
-        // box-drawing block) in a long mixed run.
+        // A long mixed run of the Pi UI's vertical borders (U+2502, U+2503,
+        // and the rest of the box-drawing block).
         let unit = "\u{2502}\u{2503}\u{2500}\u{2580}\u{2588} ";
         let mut input = Vec::new();
         for _ in 0..20 {
