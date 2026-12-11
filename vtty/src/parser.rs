@@ -44,7 +44,7 @@ use state::{Intermediates, Osc, OscBuffer, Params};
 /// # Type parameters
 ///
 /// - `OSC_CAP`: maximum bytes kept for one OSC payload, before it overflows.
-/// - `BATCH`: number of code points in the SIMD transcode buffer.
+/// - `BATCH`: number of codepoints in the SIMD decode buffer.
 ///
 /// # Examples
 ///
@@ -87,7 +87,7 @@ pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD, const BATCH: usize = D
     scanner: Scanner,
     /// Reused UTF-8 decode output, zeroed once per parser.
     #[cfg(feature = "simd")]
-    transcode_buf: [u32; BATCH],
+    decode_buf: [u32; BATCH],
     params: Params,
     intermediates: Intermediates,
     osc: Osc,
@@ -104,18 +104,18 @@ pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD, const BATCH: usize = D
     cold: bool,
 }
 
-impl<const OSC_CAP: usize, const BATCH: usize> Default for Parser<OSC_CAP, BATCH> {
+impl Default for Parser {
     fn default() -> Self {
-        Self::DEFAULT
+        Self::new()
     }
 }
 
 impl Parser {
-    /// Creates an empty parser in the ground state with the default OSC
-    /// payload cap and SIMD transcode batch size.
+    /// Creates an empty parser in the ground state with runtime SIMD
+    /// detection and the default capacities.
     ///
-    /// Equivalent to [`DEFAULT`](Self::DEFAULT), and never allocates. With the
-    /// `simd` feature (default), the scans and UTF-8 validation use SIMD.
+    /// Never allocates. With the `simd` feature (default), the scans and
+    /// UTF-8 validation use the strongest runtime-detected SIMD level.
     ///
     /// # Examples
     ///
@@ -126,28 +126,20 @@ impl Parser {
     /// parser.advance(&mut vtty::Recording::default(), b"hello");
     /// ```
     #[inline]
-    pub const fn new() -> Self {
-        Self::DEFAULT
+    pub fn new() -> Self {
+        Self {
+            scanner: Scanner::new(),
+            ..Self::DEFAULT
+        }
     }
 
-    /// Creates an empty parser bound to the given byte [`Scanner`].
+    /// Creates an empty parser at the architecture SIMD baseline.
     ///
-    /// Pass [`Scanner::DEFAULT`] for the portable baseline, or
-    /// [`Scanner::with_runtime`] for runtime SIMD detection.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use vtty::{Parser, Scanner};
-    ///
-    /// let mut parser = Parser::with_scanner(Scanner::with_runtime());
-    /// parser.advance(&mut vtty::Recording::default(), b"hello");
-    /// ```
+    /// Unlike [`Parser::new`], this is `const` and uses [`Scanner::DEFAULT`]
+    /// instead of runtime detection.
     #[inline]
-    pub const fn with_scanner(scanner: Scanner) -> Self {
-        let mut this = Self::DEFAULT;
-        this.scanner = scanner;
-        this
+    pub const fn with_baseline() -> Self {
+        Self::DEFAULT
     }
 }
 
@@ -157,7 +149,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
         state: ParseState::Ground,
         scanner: Scanner::DEFAULT,
         #[cfg(feature = "simd")]
-        transcode_buf: [0; BATCH],
+        decode_buf: [0; BATCH],
         params: Params {
             param: 0,
             empty: true,
@@ -181,6 +173,19 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
         #[cfg(test)]
         cold: false,
     };
+
+    /// Creates an empty parser with this type's capacities and runtime SIMD
+    /// detection.
+    ///
+    /// Like [`DEFAULT`](Self::DEFAULT) but with the strongest runtime-detected
+    /// SIMD level instead of the architecture baseline.
+    #[inline]
+    pub fn with_capacities() -> Self {
+        Self {
+            scanner: Scanner::new(),
+            ..Self::DEFAULT
+        }
+    }
 
     /// Whether the inline hot-path handlers are disabled (test-only cold
     /// mode). Always `false` outside `cfg(test)`.
@@ -353,7 +358,10 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// ```
     #[inline]
     pub fn reset(&mut self) {
-        *self = Self::DEFAULT;
+        *self = Self {
+            scanner: self.scanner,
+            ..Self::DEFAULT
+        };
     }
 
     /// Emits a pending partial code point as `U+FFFD` (W3C substitution).

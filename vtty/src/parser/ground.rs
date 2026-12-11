@@ -93,7 +93,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
                         valid,
                         pos,
                         #[cfg(feature = "simd")]
-                        &mut self.transcode_buf,
+                        &mut self.decode_buf,
                     );
                 }
             }

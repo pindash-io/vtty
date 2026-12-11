@@ -446,7 +446,7 @@ fn bench_vt_input(c: &mut Criterion) {
             case,
             bytes,
             (
-                vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
+                vtty::Parser::new(),
                 VttySink::default()
             ),
             |(mut parser, mut sink)| {
@@ -533,7 +533,7 @@ fn bench_vt_screen(c: &mut Criterion) {
             b.iter_batched(
                 || {
                     (
-                        vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
+                        vtty::Parser::new(),
                         vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),
                     )
                 },
@@ -593,7 +593,7 @@ fn bench_vt_bandwidth(c: &mut Criterion) {
             case,
             bytes,
             (
-                vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
+                vtty::Parser::new(),
                 VttySink::default()
             ),
             |(mut parser, mut sink)| {
@@ -655,8 +655,7 @@ fn bench_vt_parallel(c: &mut Criterion) {
                     std::thread::scope(|scope| {
                         for chunk in chunks {
                             scope.spawn(move || {
-                                let mut parser =
-                                    vtty::Parser::with_scanner(vtty::Scanner::with_runtime());
+                                let mut parser = vtty::Parser::new();
                                 let mut sink = VttySink::default();
                                 parser.advance(&mut sink, chunk);
                                 sink
@@ -723,7 +722,7 @@ fn bench_vt_recordings(c: &mut Criterion) {
             case,
             bytes,
             (
-                vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
+                vtty::Parser::new(),
                 VttySink::default()
             ),
             |(mut parser, mut sink)| {
@@ -762,7 +761,7 @@ fn bench_vt_recordings(c: &mut Criterion) {
             case,
             bytes,
             (
-                vtty::Parser::with_scanner(vtty::Scanner::with_runtime()),
+                vtty::Parser::new(),
                 vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),
             ),
             |(mut parser, mut screen)| {
