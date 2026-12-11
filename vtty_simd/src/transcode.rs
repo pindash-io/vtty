@@ -229,7 +229,9 @@ fn decode_utf8_12<S: Simd>(
 
     let v = u8x16::load_array_ref(simd, bytes);
     let sh = u8x16::load_array(simd, SHUFUTF8.0[idx]);
-    let perm = simd.swizzle_dyn_u8x16(v, sh);
+    // SHUFUTF8's `0xff` padding must zero; the plain SSE2 swizzle wraps it to
+    // `v[15]`, corrupting the 4-byte code point unpack.
+    let perm = simd.swizzle_dyn_precise_u8x16(v, sh);
 
     match idx {
         // Six code points (1/2-byte mix); u16x8 → widen.
