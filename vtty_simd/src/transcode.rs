@@ -18,12 +18,12 @@ use crate::byte::{DEL, SPACE};
 use crate::simd::{PAYLOAD_MASK, decode_3byte, finish_u32x4_3byte};
 use crate::utf8::decode_utf8_n;
 
-/// Cache-line-aligned shuffle table: 209 × 16-byte patterns.
-#[repr(align(64))]
+/// 209 × 16-byte shuffle patterns, 16-byte aligned so a load never crosses a
+/// cache line.
+#[repr(align(16))]
 struct ShufTable([[u8; 16]; 209]);
 
-/// The 209 shuffle patterns, aligned so a 16-byte load never crosses a cache
-/// line.
+/// The 209 shuffle patterns.
 static SHUFUTF8: ShufTable = ShufTable(build_shufutf8());
 
 /// 4096 × (shuffle index, consumed bytes).
