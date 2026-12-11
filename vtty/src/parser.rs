@@ -83,7 +83,7 @@ use state::{Intermediates, Osc, OscBuffer, Params};
 #[derive(Debug)]
 pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD, const BATCH: usize = DEFAULT_BATCH> {
     state: ParseState,
-    /// Byte scanners bound to the SIMD baseline.
+    /// Byte scanners bound to one SIMD level.
     scanner: Scanner,
     /// Reused UTF-8 decode output, zeroed once per parser.
     #[cfg(feature = "simd")]
@@ -111,11 +111,11 @@ impl Default for Parser {
 }
 
 impl Parser {
-    /// Creates an empty parser in the ground state with runtime SIMD
-    /// detection and the default capacities.
+    /// Creates an empty parser in the ground state at the best SIMD level
+    /// available on the CPU, with the default capacities.
     ///
     /// Never allocates. With the `simd` feature (default), the scans and
-    /// UTF-8 validation use the strongest runtime-detected SIMD level.
+    /// UTF-8 validation use that level.
     ///
     /// # Examples
     ///
@@ -133,7 +133,8 @@ impl Parser {
         }
     }
 
-    /// Creates an empty parser at the architecture SIMD baseline.
+    /// Creates an empty parser at the strongest statically supported SIMD
+    /// level.
     ///
     /// Unlike [`Parser::new`], this is `const` and uses [`Scanner::DEFAULT`]
     /// instead of runtime detection.
@@ -174,11 +175,11 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
         cold: false,
     };
 
-    /// Creates an empty parser with this type's capacities and runtime SIMD
-    /// detection.
+    /// Creates an empty parser with this type's capacities at the best SIMD
+    /// level available on the CPU.
     ///
-    /// Like [`DEFAULT`](Self::DEFAULT) but with the strongest runtime-detected
-    /// SIMD level instead of the architecture baseline.
+    /// Like [`DEFAULT`](Self::DEFAULT) but with runtime detection instead of
+    /// the strongest statically supported level.
     #[inline]
     pub fn with_capacities() -> Self {
         Self {

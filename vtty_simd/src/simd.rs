@@ -104,29 +104,35 @@ macro_rules! dispatch {
 /// `0x7f` DEL is dispatched via `execute`), or `bytes.len()` if every byte is
 /// printable.
 #[inline(always)]
+#[must_use]
 pub fn first_non_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::NonPrintable)
 }
 
-/// Index of the first high-bit (`>= 0x80`) byte, or `bytes.len()`.
+/// Returns the index of the first high-bit (`>= 0x80`) byte, or
+/// `bytes.len()`.
 #[inline(always)]
 pub(crate) fn first_non_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::NonAscii)
 }
 
-/// Index of the first `ESC` byte (`0x1b`), or `bytes.len()` if none.
+/// Returns the index of the first `ESC` byte (`0x1b`), or `bytes.len()` if
+/// none.
 #[inline(always)]
+#[must_use]
 pub fn first_esc<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::Esc)
 }
 
-/// Index of the first OSC payload boundary — see [`is_osc_boundary`].
+/// Returns the index of the first OSC payload boundary; see
+/// [`is_osc_boundary`].
 #[inline(always)]
 pub(crate) fn first_osc_boundary<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::OscBoundary)
 }
 
-/// Index of the first DCS passthrough boundary — see [`is_dcs_boundary`].
+/// Returns the index of the first DCS passthrough boundary; see
+/// [`is_dcs_boundary`].
 #[inline(always)]
 pub(crate) fn first_dcs_boundary<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::DcsBoundary)
@@ -146,7 +152,7 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
         ScanKind::NonAscii => simd.simd_ge_u8x16(v, simd.splat_u8x16(0x80)),
         ScanKind::Esc => simd.simd_eq_u8x16(v, simd.splat_u8x16(ESC)),
         ScanKind::OscBoundary => {
-            // (b & C0_C1_MASK) == 0 → C0 or C1; or b == ';'.
+            // (b & C0_C1_MASK) == 0 means C0 or C1; or b == ';'.
             simd.simd_eq_u8x16(v & simd.splat_u8x16(C0_C1_MASK), simd.splat_u8x16(0))
                 | simd.simd_eq_u8x16(v, simd.splat_u8x16(SEMICOLON))
         }
@@ -160,9 +166,9 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
     }
 }
 
-/// Index of the first byte matching `kind`, or `bytes.len()` if none. Scans
-/// 64-byte chunks for the DCS passthrough (Sixel raster is long), 32-byte for
-/// the OSC payload, and 16-byte for the short printable/ESC runs.
+/// Returns the index of the first byte matching `kind`, or `bytes.len()` if
+/// none. Scans 64-byte chunks for the DCS passthrough (Sixel raster is long),
+/// 32-byte for the OSC payload, and 16-byte for the short printable/ESC runs.
 #[inline(always)]
 fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     match kind {
@@ -186,7 +192,7 @@ fn first_matching_16<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     }
     remainder
         .iter()
-        .position(|b| matches_kind(b, kind))
+        .position(|&b| matches_kind(b, kind))
         .map_or(bytes.len(), |j| chunks.len() * 16 + j)
 }
 
@@ -243,7 +249,7 @@ fn first_matching_64<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
 
 /// The scalar predicate for one byte.
 #[inline(always)]
-const fn matches_kind(b: &u8, kind: ScanKind) -> bool {
+const fn matches_kind(b: u8, kind: ScanKind) -> bool {
     match kind {
         ScanKind::NonPrintable => is_non_printable(b),
         ScanKind::NonAscii => is_non_ascii(b),
@@ -253,9 +259,9 @@ const fn matches_kind(b: &u8, kind: ScanKind) -> bool {
     }
 }
 
-/// Index of the first non-zero lane in a 16-lane mask (`0`/`-1`). Scalar
-/// early-return — `to_bitmask`/`from_le_bytes` + `trailing_zeros` measured
-/// slower here.
+/// Returns the index of the first non-zero lane in a 16-lane mask (`0`/`-1`).
+/// Scalar early-return; `to_bitmask`/`from_le_bytes` + `trailing_zeros`
+/// measured slower here.
 #[inline(always)]
 fn first_set<S: Simd>(mask: mask8x16<S>) -> usize {
     <[i8; 16]>::from(mask)
@@ -299,6 +305,7 @@ pub(crate) fn decode_3byte<S: Simd>(simd: S, bytes: &[u8; 16]) -> [u32; 4] {
 /// fewer than 16 input bytes remain (needed for the 16-byte SIMD load), or
 /// fewer than 4 output slots remain in `out`.
 #[inline(always)]
+#[must_use]
 pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
@@ -311,17 +318,12 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
 
     while out.len().saturating_sub(written) >= 4
         && let Some(rem) = bytes.get(pos..)
-        && let Some(chunk) = rem.first_chunk::<16>()
+        && let Some(chunk @ [b0, _, _, b3, _, _, b6, _, _, b9, ..]) = rem.first_chunk::<16>()
+        && matches!(b0, 0xe0..=0xef)
+        && matches!(b3, 0xe0..=0xef)
+        && matches!(b6, 0xe0..=0xef)
+        && matches!(b9, 0xe0..=0xef)
     {
-        let &[b0, _, _, b3, _, _, b6, _, _, b9, ..] = chunk;
-        if !matches!(b0, 0xe0..=0xef)
-            || !matches!(b3, 0xe0..=0xef)
-            || !matches!(b6, 0xe0..=0xef)
-            || !matches!(b9, 0xe0..=0xef)
-        {
-            break;
-        }
-
         let v = u8x16::load_array_ref(simd, chunk);
         let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast::<u32x4<S>>();
 

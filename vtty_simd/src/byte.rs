@@ -34,7 +34,7 @@ pub const DEL: u8 = 0x7f;
 /// Whether the byte is `ESC`.
 #[cfg(feature = "simd")]
 #[inline(always)]
-pub const fn is_esc(&b: &u8) -> bool {
+pub const fn is_esc(b: u8) -> bool {
     b == ESC
 }
 
@@ -43,7 +43,7 @@ pub const fn is_esc(&b: &u8) -> bool {
 /// A C0/C1 control, `DEL`, or a high-bit (UTF-8 lead) byte. The ground
 /// state's scan terminator.
 #[inline(always)]
-pub const fn is_non_printable(&b: &u8) -> bool {
+pub const fn is_non_printable(b: u8) -> bool {
     !matches!(b, SPACE..DEL)
 }
 
@@ -51,7 +51,7 @@ pub const fn is_non_printable(&b: &u8) -> bool {
 ///
 /// The width fast path's first-non-ASCII terminator.
 #[inline(always)]
-pub const fn is_non_ascii(&b: &u8) -> bool {
+pub const fn is_non_ascii(b: u8) -> bool {
     b >= 0x80
 }
 
@@ -69,7 +69,7 @@ pub const fn is_c0_or_c1(b: u8) -> bool {
 /// A C0/C1 control (which includes `BEL` and `ESC`) or the `;` separator.
 /// Every other byte is an `OSC_PUT` byte.
 #[inline(always)]
-pub const fn is_osc_boundary(&b: &u8) -> bool {
+pub const fn is_osc_boundary(b: u8) -> bool {
     is_c0_or_c1(b) || b == SEMICOLON
 }
 
@@ -78,7 +78,7 @@ pub const fn is_osc_boundary(&b: &u8) -> bool {
 /// `DEL` and above (DEL plus every high-bit byte), or `CAN`/`SUB`/`ESC`. The
 /// put class is `0x00..=0x17 | 0x19 | 0x1c..=0x7e`.
 #[inline(always)]
-pub const fn is_dcs_boundary(&b: &u8) -> bool {
+pub const fn is_dcs_boundary(b: u8) -> bool {
     b >= DEL || matches!(b, CAN | SUB | ESC)
 }
 
@@ -86,10 +86,10 @@ pub const fn is_dcs_boundary(&b: &u8) -> bool {
 /// the scan, `None` otherwise. ANSI-dense input leaves runs this short, where
 /// a SWAR/SIMD probe is overkill.
 #[inline(always)]
-pub(crate) fn first_stop_01(bytes: &[u8], is_stop: impl Fn(&u8) -> bool) -> Option<usize> {
+pub(crate) fn first_stop_01(bytes: &[u8], is_stop: impl Fn(u8) -> bool) -> Option<usize> {
     match bytes {
-        [b0, ..] if is_stop(b0) => Some(0),
-        [_, b1, ..] if is_stop(b1) => Some(1),
+        [b0, ..] if is_stop(*b0) => Some(0),
+        [_, b1, ..] if is_stop(*b1) => Some(1),
         _ => None,
     }
 }

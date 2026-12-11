@@ -2,21 +2,31 @@
 
 <!-- cargo-rdme start -->
 
-SWAR and SIMD byte-scanning primitives shared by the vtty crates.
+SWAR and SIMD byte scanning and UTF-8 transcoding.
 
 Byte scanners answer one question: the index of the first byte matching a
-class. Two backends — an 8-bytes-per-iteration SWAR loop, and, with the
-`simd` feature (default), a vectorized scan selected by the [`dispatch!`](https://docs.rs/vtty_simd/latest/vtty_simd/macro.dispatch.html)
-macro. Byte classes live in `byte` so the two paths cannot drift.
+class, via one of two backends:
 
-The `transcode` feature adds the SIMD UTF-8→UTF-32 transcode with its
-compile-time lookup tables.
+- a SWAR loop scanning 8 bytes per iteration, always available.
+- a vectorized scan selected by the [`dispatch!`](https://docs.rs/vtty_simd/latest/vtty_simd/macro.dispatch.html) macro, enabled by the
+  `simd` feature (default).
+
+Byte classes live in `byte` so the two paths cannot drift.
+
+The vectorized backend runs on
+[fearless_simd](https://docs.rs/fearless_simd), re-exported for callers that
+need a `Simd` token.
+
+The `transcode` feature adds the SIMD UTF-8 to UTF-32 transcode with its
+compile-time lookup tables, adapted from
+[simdutf](https://github.com/simdutf/simdutf).
 
 ## Features
 
-- `simd` (default): vectorized scans on the architecture baseline (SSE2 on
-  x86, NEON on aarch64). Without it, the SWAR path still works.
-- `transcode`: SIMD UTF-8→UTF-32 transcode. Implies `simd`.
+- `simd` (default): vectorized scans on the architecture baseline (SSE4.2
+  with an SSE2 fallback on x86, NEON on aarch64). Without it, the SWAR
+  path still works.
+- `transcode`: SIMD UTF-8 to UTF-32 transcode. Implies `simd`.
 
 <!-- cargo-rdme end -->
 

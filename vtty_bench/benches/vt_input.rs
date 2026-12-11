@@ -445,10 +445,7 @@ fn bench_vt_input(c: &mut Criterion) {
             "vtty",
             case,
             bytes,
-            (
-                vtty::Parser::new(),
-                VttySink::default()
-            ),
+            (vtty::Parser::new(), VttySink::default()),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink
@@ -592,10 +589,7 @@ fn bench_vt_bandwidth(c: &mut Criterion) {
             "vtty",
             case,
             bytes,
-            (
-                vtty::Parser::new(),
-                VttySink::default()
-            ),
+            (vtty::Parser::new(), VttySink::default()),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink
@@ -721,10 +715,7 @@ fn bench_vt_recordings(c: &mut Criterion) {
             "vtty",
             case,
             bytes,
-            (
-                vtty::Parser::new(),
-                VttySink::default()
-            ),
+            (vtty::Parser::new(), VttySink::default()),
             |(mut parser, mut sink)| {
                 parser.advance(&mut sink, bytes);
                 sink

@@ -44,23 +44,23 @@ BENCH_CORPUS=/path/to/vtty-corpus cargo bench -p vtty_bench --bench vt_input -- 
 ## Results: `vt_input` (parser floor)
 
 | case             | vtty           | vte        | vtparse   | rio-vt     | vt100     |
-| ---------------- | --------------- | ---------- | --------- | ---------- | --------- |
-| plain            | **20.26 GiB/s** | 2.62 GiB/s | 937 MiB/s | 3.08 GiB/s | 181 MiB/s |
-| scroll_storm     | 2.77 GiB/s      | 2.53 GiB/s | 943 MiB/s | 2.13 GiB/s | 129 MiB/s |
-| utf8_mixed       | **2.22 GiB/s**  | 1.46 GiB/s | 518 MiB/s | 1.98 GiB/s | 232 MiB/s |
-| ansi_mixed       | **1.72 GiB/s**  | 570 MiB/s  | 344 MiB/s | 677 MiB/s  | 319 MiB/s |
-| ansi_two_styles  | **2.37 GiB/s**  | 719 MiB/s  | 408 MiB/s | 711 MiB/s  | 273 MiB/s |
-| ansi_bare_csi    | **2.59 GiB/s**  | 956 MiB/s  | 535 MiB/s | 862 MiB/s  | 237 MiB/s |
-| sgr_churn        | 1.73 GiB/s      | 608 MiB/s  | 407 MiB/s | 851 MiB/s  | 462 MiB/s |
-| cursor_motion    | 2.29 GiB/s      | 662 MiB/s  | 401 MiB/s | 744 MiB/s  | 468 MiB/s |
-| sync_churn       | **2.13 GiB/s**  | 712 MiB/s  | 462 MiB/s | 897 MiB/s  | 151 MiB/s |
-| truecolor_unique | 1.39 GiB/s      | 621 MiB/s  | 426 MiB/s | 888 MiB/s  | 504 MiB/s |
-| sgr_nvim         | **1.70 GiB/s**  | 606 MiB/s  | 425 MiB/s | 758 MiB/s  | 286 MiB/s |
-| bracketed_paste  | 2.74 GiB/s      | 1.36 GiB/s | 659 MiB/s | 1.32 GiB/s | 212 MiB/s |
-| osc_heavy        | **2.95 GiB/s**  | 771 MiB/s  | 250 MiB/s | 2.44 GiB/s | 233 MiB/s |
-| dcs_sixel        | **10.91 GiB/s** | 1.00 GiB/s | 954 MiB/s | 7.23 GiB/s | 781 MiB/s |
-| tui_redraw       | **2.35 GiB/s**  | 763 MiB/s  | 474 MiB/s | 929 MiB/s  | 173 MiB/s |
-| cli_color        | 2.76 GiB/s      | 991 MiB/s  | 559 MiB/s | 1006 MiB/s | 176 MiB/s |
+| ---------------- | -------------- | ---------- | --------- | ---------- | --------- |
+| plain            | **22.49 GiB/s** | 1.43 GiB/s | 635 MiB/s | 3.19 GiB/s | 178 MiB/s |
+| scroll_storm     | **2.83 GiB/s**  | 2.58 GiB/s | 957 MiB/s | 2.18 GiB/s | 127 MiB/s |
+| utf8_mixed       | **2.38 GiB/s**  | 1.41 GiB/s | 530 MiB/s | 1.97 GiB/s | 252 MiB/s |
+| ansi_mixed       | **1.76 GiB/s**  | 602 MiB/s  | 359 MiB/s | 735 MiB/s  | 313 MiB/s |
+| ansi_two_styles  | **2.03 GiB/s**  | 710 MiB/s  | 394 MiB/s | 704 MiB/s  | 270 MiB/s |
+| ansi_bare_csi    | **2.57 GiB/s**  | 938 MiB/s  | 523 MiB/s | 883 MiB/s  | 238 MiB/s |
+| sgr_churn        | **1.76 GiB/s**  | 638 MiB/s  | 419 MiB/s | 875 MiB/s  | 452 MiB/s |
+| cursor_motion    | **1.82 GiB/s**  | 657 MiB/s  | 404 MiB/s | 772 MiB/s  | 469 MiB/s |
+| sync_churn       | **1.96 GiB/s**  | 723 MiB/s  | 449 MiB/s | 903 MiB/s  | 153 MiB/s |
+| truecolor_unique | **1.30 GiB/s**  | 654 MiB/s  | 412 MiB/s | 917 MiB/s  | 498 MiB/s |
+| sgr_nvim         | **1.59 GiB/s**  | 610 MiB/s  | 417 MiB/s | 815 MiB/s  | 287 MiB/s |
+| bracketed_paste  | **2.49 GiB/s**  | 1.32 GiB/s | 656 MiB/s | 1.34 GiB/s | 215 MiB/s |
+| osc_heavy        | **2.57 GiB/s**  | 777 MiB/s  | 253 MiB/s | 2.37 GiB/s | 253 MiB/s |
+| dcs_sixel        | **12.70 GiB/s** | 1.02 GiB/s | 972 MiB/s | 7.28 GiB/s | 791 MiB/s |
+| tui_redraw       | **2.05 GiB/s**  | 787 MiB/s  | 466 MiB/s | 931 MiB/s  | 169 MiB/s |
+| cli_color        | **2.44 GiB/s**  | 1017 MiB/s | 548 MiB/s | 991 MiB/s  | 174 MiB/s |
 
 *vt100 is a full-screen emulator, not a standalone parser.
 
@@ -68,11 +68,11 @@ BENCH_CORPUS=/path/to/vtty-corpus cargo bench -p vtty_bench --bench vt_input -- 
 
 | case             | vtty          |
 | ---              | ---           |
-| plain            | **226 MiB/s** |
-| sgr_nvim         | 594 MiB/s     |
-| sgr_churn        | **883 MiB/s** |
-| truecolor_unique | 648 MiB/s     |
-| ansi_mixed       | **560 MiB/s** |
+| plain            | **225 MiB/s** |
+| sgr_nvim         | **614 MiB/s** |
+| sgr_churn        | **948 MiB/s** |
+| truecolor_unique | **668 MiB/s** |
+| ansi_mixed       | **576 MiB/s** |
 
 Measured on Apple Silicon (aarch64). Numbers are medians of 20 Criterion samples from a full-suite run; throughput is sensitive to thermal throttling and CPU clock, so results vary run-to-run; treat as relative rankings rather than absolute figures.
 

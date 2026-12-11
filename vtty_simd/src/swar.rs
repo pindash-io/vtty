@@ -32,18 +32,14 @@ const fn swar_byte_eq(w: u64, b: u8) -> u64 {
 
 /// SWAR scan over whole words.
 ///
-/// Index of the first byte whose `stop_mask` bit is set, or `None` when every
-/// word is clear.
+/// Returns the index of the first byte whose `stop_mask` bit is set, or
+/// `None` when every word is clear.
 #[inline(always)]
 pub(crate) fn first_stop_word(words: &[[u8; 8]], stop_mask: impl Fn(u64) -> u64) -> Option<usize> {
-    for (i, &word) in words.iter().enumerate() {
+    words.iter().enumerate().find_map(|(i, &word)| {
         let stop = stop_mask(u64::from_le_bytes(word));
-        if stop == 0 {
-            continue;
-        }
-        return Some(i * 8 + (stop.trailing_zeros() / 8) as usize);
-    }
-    None
+        (stop != 0).then(|| i * 8 + (stop.trailing_zeros() >> 3) as usize)
+    })
 }
 
 /// SWAR scan.
@@ -54,14 +50,17 @@ pub(crate) fn first_stop_word(words: &[[u8; 8]], stop_mask: impl Fn(u64) -> u64)
 pub(crate) fn first_where(
     bytes: &[u8],
     stop_mask: impl Fn(u64) -> u64,
-    is_stop: impl Fn(&u8) -> bool,
+    is_stop: impl Fn(u8) -> bool,
 ) -> usize {
-    let whole = bytes.len() & !7;
-    let (words, tail) = bytes.split_at(whole);
-    if let Some(i) = first_stop_word(words.as_chunks::<8>().0, stop_mask) {
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    if let Some(i) = first_stop_word(chunks, stop_mask) {
         return i;
     }
-    whole + tail.iter().position(is_stop).unwrap_or(tail.len())
+    chunks.len() * 8
+        + remainder
+            .iter()
+            .position(|&b| is_stop(b))
+            .unwrap_or(remainder.len())
 }
 
 /// SWAR mask for non-printable bytes (`b < 0x20 || b >= DEL`).
