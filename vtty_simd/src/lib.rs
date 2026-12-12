@@ -12,9 +12,8 @@
 //!
 //! Byte classes live in `byte` so the two paths cannot drift.
 //!
-//! The vectorized backend runs on
-//! [fearless_simd](https://docs.rs/fearless_simd), re-exported for callers that
-//! need a `Simd` token.
+//! The vectorized backend runs on [fearless_simd](https://docs.rs/fearless_simd),
+//! re-exported for callers that need a `Simd` token.
 //!
 //! The `transcode` feature adds the SIMD UTF-8 to UTF-32 transcode with its
 //! compile-time lookup tables, adapted from

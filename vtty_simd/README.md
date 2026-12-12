@@ -1,4 +1,16 @@
+<div align="center">
+
 # vtty_simd
+
+**SIMD byte scanning**
+
+[![crates.io](https://img.shields.io/crates/v/vtty_simd.svg)](https://crates.io/crates/vtty_simd)
+[![docs.rs](https://docs.rs/vtty_simd/badge.svg)](https://docs.rs/vtty_simd)
+[![Apache 2.0 or MIT license.](https://img.shields.io/badge/license-Apache--2.0_OR_MIT-blue.svg)](#license)
+[![Build status](https://github.com/pindash-io/vtty/workflows/CI/badge.svg)](https://github.com/pindash-io/vtty/actions)
+[![dependency status](https://deps.rs/crate/vtty_simd/latest/status.svg)](https://deps.rs/crate/vtty_simd)
+
+</div>
 
 <!-- cargo-rdme start -->
 
@@ -13,9 +25,8 @@ class, via one of two backends:
 
 Byte classes live in `byte` so the two paths cannot drift.
 
-The vectorized backend runs on
-[fearless_simd](https://docs.rs/fearless_simd), re-exported for callers that
-need a `Simd` token.
+The vectorized backend runs on [fearless_simd](https://docs.rs/fearless_simd),
+re-exported for callers that need a `Simd` token.
 
 The `transcode` feature adds the SIMD UTF-8 to UTF-32 transcode with its
 compile-time lookup tables, adapted from

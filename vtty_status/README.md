@@ -1,13 +1,24 @@
+<div align="center">
+
 # vtty_status
+
+**OSC 7501 protocol**
+
+[![crates.io](https://img.shields.io/crates/v/vtty_status.svg)](https://crates.io/crates/vtty_status)
+[![docs.rs](https://docs.rs/vtty_status/badge.svg)](https://docs.rs/vtty_status)
+[![Apache 2.0 or MIT license.](https://img.shields.io/badge/license-Apache--2.0_OR_MIT-blue.svg)](#license)
+[![Build status](https://github.com/pindash-io/vtty/workflows/CI/badge.svg)](https://github.com/pindash-io/vtty/actions)
+[![dependency status](https://deps.rs/crate/vtty_status/latest/status.svg)](https://deps.rs/crate/vtty_status)
+
+</div>
 
 <!-- cargo-rdme start -->
 
 `OSC 7501` Program Status Protocol codec and `Perform` hook.
 
-The optional `OSC 7501` extension: the [`ProgramStatus`](https://docs.rs/vtty_status/latest/vtty_status/status/struct.ProgramStatus.html) codec (parse and
-encode) and the [`PerformProgramStatus`](https://docs.rs/vtty_status/latest/vtty_status/status/trait.PerformProgramStatus.html) hook, which a
-[`vtty_core::Perform`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html) sink implements to receive typed reports instead of
-parsing the escape sequence itself.
+The optional `OSC 7501` extension: the [`ProgramStatus`](https://docs.rs/vtty_status/latest/vtty_status/status/struct.ProgramStatus.html) codec (parse and encode)
+and the [`PerformProgramStatus`](https://docs.rs/vtty_status/latest/vtty_status/status/trait.PerformProgramStatus.html) hook, which a [`vtty_core::Perform`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html) sink
+implements to receive typed reports instead of parsing the escape sequence itself.
 
 ## Usage
 

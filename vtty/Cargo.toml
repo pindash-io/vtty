@@ -36,7 +36,6 @@ smallvec.workspace = true
 simdutf8 = { workspace = true, optional = true }
 
 [dev-dependencies]
-vtty_codec.workspace = true
 smallvec.workspace = true
 vte.workspace = true
 rio-vt.workspace = true

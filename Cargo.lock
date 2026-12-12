@@ -1130,7 +1130,6 @@ dependencies = [
  "simdutf8",
  "smallvec 2.0.0-rc.2",
  "vte",
- "vtty_codec",
  "vtty_core",
  "vtty_simd",
  "vtty_status",

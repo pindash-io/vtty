@@ -4,13 +4,13 @@
 
 # vtty
 
-**Zero-allocation, panic-free DEC VT500 parser with SIMD scanning, UTF-8 decoding, and no_std support.**
+**Zero-allocation, panic-free DEC VT500 terminal parser with SIMD scanning, UTF-8 decoding, and `no_std` support.**
 
 [![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/crates/vtty)
 [![docs.rs](https://docs.rs/vtty/badge.svg)](https://docs.rs/vtty)
-[![dependency status](https://deps.rs/repo/github/pindash-io/vtty/status.svg)](https://deps.rs/repo/github/pindash-io/vtty)
 [![Apache 2.0 or MIT license.](https://img.shields.io/badge/license-Apache--2.0_OR_MIT-blue.svg)](#license)
 [![Build status](https://github.com/pindash-io/vtty/workflows/CI/badge.svg)](https://github.com/pindash-io/vtty/actions)
+[![dependency status](https://deps.rs/crate/vtty/latest/status.svg)](https://deps.rs/crate/vtty/latest)
 
 </div>
 
@@ -18,13 +18,13 @@
 
 ### Core
 
-| crate                        | purpose                                                                                |
-| ---------------------------- | -------------------------------------------------------------------------------------- |
-| [`vtty`](vtty)               | Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and `no_std` support. |
-| [`vtty_simd`](vtty_simd)     | SWAR and `fearless_simd` byte-scanning and UTF-8 transcoding primitives.               |
-| [`vtty_core`](vtty_core)     | `Perform` contract, terminal model types, and protocol reply builders.                 |
-| [`vtty_status`](vtty_status) | OSC 7501 Program Status Protocol codec and `Perform` hook.                             |
-| [`vtty_width`](vtty_width)   | Unicode 18.0 display cell widths and streaming emoji segmentation.                     |
+| crate                        | purpose                                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| [`vtty`](vtty)               | Zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding and `no_std` support. |
+| [`vtty_simd`](vtty_simd)     | SWAR and SIMD byte-scanning and UTF-8 transcoding primitives.                                   |
+| [`vtty_core`](vtty_core)     | `Perform` contract, terminal model types, and protocol reply builders.                          |
+| [`vtty_status`](vtty_status) | OSC 7501 Program Status Protocol codec and `Perform` hook.                                      |
+| [`vtty_width`](vtty_width)   | Unicode 18.0 display cell widths and streaming emoji segmentation.                              |
 
 ### Experimental
 
@@ -39,10 +39,10 @@
 
 ## Features
 
+- **`no_std`**: enabled by default across the parser, codec, and width crates.
 - **Safety**: `#![forbid(unsafe_code)]`; no `unwrap`/`expect`/`panic` on any runtime path.
 - **Zero-allocation**: bulk `print_bytes` / `print_codepoints` and coalesced `print_sgr`/`print_cup`/`print_line` callbacks; a parser is inline state plus one bounded `OSC` payload buffer.
 - **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (AVX2/SSE4.2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
-- **`no_std`**: enabled by default across the parser, codec, and width crates.
 - **UTF-8 & Width**: maximal-subpart substitution, 8-bit C1 controls, cross-chunk split code point/sequence state, and streaming Unicode 18.0 display width (`vtty_width`).
 - **Replies**: `reply` (default) formats DECRQSS/DECRQM/DA answers; `termcap` adds the XTGETTCAP table; `status` adds the `OSC 7501` codec.
 - **Serialization**: compact, `no_std`, zero-allocation `Encode`/`Decode` codec ([`vtty_codec`](vtty_codec), experimental) for events, replies, and terminal state.

@@ -3,10 +3,9 @@
 
 //! `OSC 7501` Program Status Protocol codec and `Perform` hook.
 //!
-//! The optional `OSC 7501` extension: the [`ProgramStatus`] codec (parse and
-//! encode) and the [`PerformProgramStatus`] hook, which a
-//! [`vtty_core::Perform`] sink implements to receive typed reports instead of
-//! parsing the escape sequence itself.
+//! The optional `OSC 7501` extension: the [`ProgramStatus`] codec (parse and encode)
+//! and the [`PerformProgramStatus`] hook, which a [`vtty_core::Perform`] sink
+//! implements to receive typed reports instead of parsing the escape sequence itself.
 //!
 //! ## Usage
 //!

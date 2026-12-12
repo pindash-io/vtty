@@ -1,9 +1,21 @@
+<div align="center">
+
 # vtty
+
+**DEC VT500 terminal parser**
+
+[![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/crates/vtty)
+[![docs.rs](https://docs.rs/vtty/badge.svg)](https://docs.rs/vtty)
+[![Apache 2.0 or MIT license.](https://img.shields.io/badge/license-Apache--2.0_OR_MIT-blue.svg)](#license)
+[![Build status](https://github.com/pindash-io/vtty/workflows/CI/badge.svg)](https://github.com/pindash-io/vtty/actions)
+[![dependency status](https://deps.rs/crate/vtty/latest/status.svg)](https://deps.rs/crate/vtty)
+
+</div>
 
 <!-- cargo-rdme start -->
 
-Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and
-`no_std` support.
+Zero-allocation, panic-free DEC VT500 terminal parser with SIMD scanning,
+UTF-8 decoding, and `no_std` support.
 
 `vtty` turns bytes into typed events via the `Perform` callback trait and
 re-exports the terminal model types (`ColorId`, `SgrFlags`, `Charset`, …)
@@ -45,20 +57,6 @@ Fused callbacks ([`print_line`](https://docs.rs/vtty_core/latest/vtty_core/perfo
 [`print_cup`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_cup)) collapse a printable run with its
 trailing `\n`/`\r\n`/CUP into one callback; override them when the fused
 form renders differently from the split one.
-
-## Serialization
-
-Every owned type round-trips through the compact, `no_std` binary codec:
-
-```rust
-use vtty_codec::{decode_from_slice, encode_to_vec};
-use vtty::{Event, Parser};
-
-let mut parser = Parser::new();
-let events = parser.parse_events(b"\x1b[1;31mhi");
-let bytes = encode_to_vec(&events)?;
-assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
-```
 
 ## Features
 
