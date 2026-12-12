@@ -436,6 +436,14 @@ pub fn cell_widths(text: &str) -> Vec<usize> {
 
 /// [`cell_widths`] from already-decoded code points: the no-re-decode path
 /// for callers that hold `u32` code points (the `transcoded` parser path).
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::cell_widths_from_codepoints;
+///
+/// assert_eq!(cell_widths_from_codepoints(&['a' as u32, '👍' as u32]), vec![1, 2]);
+/// ```
 #[must_use]
 pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
     let mut widths = Vec::with_capacity(cps.len());
@@ -520,6 +528,16 @@ pub fn cell_width_sum(text: &str) -> usize {
 /// Snaps a glyph advance to the cell grid.
 ///
 /// `>1.5` cells = 2, `>0` = 1, else 0.
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::cell_advance;
+///
+/// assert_eq!(cell_advance(16.0, 8.0), 16.0);
+/// assert_eq!(cell_advance(8.0, 8.0), 8.0);
+/// assert_eq!(cell_advance(0.0, 8.0), 0.0);
+/// ```
 #[inline]
 #[must_use]
 pub const fn cell_advance(advance: f32, cell_w: f32) -> f32 {
@@ -547,6 +565,16 @@ fn find_char(widths: &[usize], mut pred: impl FnMut(usize, usize) -> bool) -> us
 
 /// Char index of the glyph starting at (or containing) `col` (floor).
 /// `widths.len()` past the last cell.
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::cell_col_char_from_widths;
+///
+/// let widths = [1, 2, 1]; // "a👍b"
+/// assert_eq!(cell_col_char_from_widths(&widths, 0), 0);
+/// assert_eq!(cell_col_char_from_widths(&widths, 2), 1); // wide tail maps to lead
+/// ```
 #[inline]
 #[must_use]
 pub fn cell_col_char_from_widths(widths: &[usize], col: usize) -> usize {
@@ -597,6 +625,15 @@ fn find_byte(
 
 /// Byte offset of the char starting at cell column `cell_col` (floor; a wide
 /// char's second cell maps to its lead). Clamped to `text.len()`.
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::cell_col_byte_widths;
+///
+/// assert_eq!(cell_col_byte_widths("a👍b", 2), 1); // wide tail maps to lead
+/// assert_eq!(cell_col_byte_widths("a👍b", 3), 5);
+/// ```
 #[must_use]
 pub fn cell_col_byte_widths(text: &str, cell_col: usize) -> usize {
     // The printable-ASCII fast path gives one cell per byte with no width table.
@@ -630,6 +667,14 @@ pub fn cell_col_byte_ceil_from_widths(text: &str, widths: &[usize], cell_col: us
 
 /// The byte offset (into `text`) just past the grapheme cluster containing
 /// `byte` (base + trailing zero-width marks). Never crosses `\n`.
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::grapheme_end_from_widths;
+///
+/// assert_eq!(grapheme_end_from_widths("e\u{301}", &[1, 0], 0), 3);
+/// ```
 #[must_use]
 #[inline]
 pub fn grapheme_end_from_widths(text: &str, widths: &[usize], byte: usize) -> usize {

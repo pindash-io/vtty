@@ -295,6 +295,7 @@ pub fn splice_offset(t: usize, pos: usize, end: usize, diff: isize) -> Option<us
 ///
 /// Pure in the text and the boundary data, so the spec's non-compositionality
 /// cases are testable.
+#[must_use]
 pub fn split_widths(text: &str, b: &SplitBoundaries, start: usize) -> Vec<usize> {
     if Scanner::new().first_non_ascii(text.as_bytes()) == text.len() {
         return vec![1; text.len()];
@@ -308,6 +309,7 @@ pub fn split_widths(text: &str, b: &SplitBoundaries, start: usize) -> Vec<usize>
 /// The cursor advance of one printed char. `dfa_w` is `Some` for a buffered
 /// char (part of the segmented DFA), `None` for a direct mark. §3.2.
 #[inline]
+#[must_use]
 pub const fn classify_cell(
     zwj: bool,
     is_target: bool,
