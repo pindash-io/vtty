@@ -315,13 +315,10 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
     let mid_mask = simd.splat_u32x4(0x3f00);
     let high_mask = simd.splat_u32x4(0x0f0000);
 
-    while out.len().saturating_sub(written) >= 4
-        && let Some(rem) = bytes.get(pos..)
-        && let Some(chunk @ [b0, _, _, b3, _, _, b6, _, _, b9, ..]) = rem.first_chunk::<16>()
-        && matches!(b0, 0xe0..=0xef)
-        && matches!(b3, 0xe0..=0xef)
-        && matches!(b6, 0xe0..=0xef)
-        && matches!(b9, 0xe0..=0xef)
+    while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>())
+        && let Some(chunk @ [b0, _, _, b3, _, _, b6, _, _, b9, ..]) =
+            bytes.get(pos..).and_then(|rem| rem.first_chunk::<16>())
+        && (u32::from_ne_bytes([*b0, *b3, *b6, *b9]) & 0xf0f0_f0f0) == 0xe0e0_e0e0
     {
         let v = u8x16::load_array_ref(simd, chunk);
         let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast::<u32x4<S>>();
@@ -330,13 +327,9 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
         let low = perm & ascii_mask;
         let mid = simd.shr_u32x4(perm & mid_mask, 2);
         let high = simd.shr_u32x4(perm & high_mask, 4);
-        let cps: [u32; 4] = (low | mid | high).into();
+        let cps = low | mid | high;
 
-        if let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>()) {
-            *dst = cps;
-        } else {
-            break;
-        }
+        *dst = cps.into();
 
         written += 4;
         pos += 12;
@@ -351,13 +344,13 @@ mod tests {
 
     #[test]
     fn decode_3byte_run_decodes_four_cjk() {
-        // 中 (U+4E2D) 文 (U+6587) 泳 (U+6CF3) 本 (U+672C)
+        // 中 (U+4E2D) 文 (U+6587) 泳 (U+6CF3) 咏 (U+548F)
         let bytes =
-            [0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0xb3, 0xb3, 0xe6, 0x9c, 0xac, 0, 0, 0, 0];
+            [0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0xb3, 0xb3, 0xe5, 0x92, 0x8f, 0, 0, 0, 0];
         let mut out = [0_u32; 4];
         let (written, consumed) = dispatch!(fearless_simd::Level::baseline(), simd => decode_3byte_run(simd, &bytes, &mut out));
         assert_eq!(written, 4);
         assert_eq!(consumed, 12);
-        assert_eq!(out, [0x4e2d, 0x6587, 0x6cf3, 0x672c]);
+        assert_eq!(out, [0x4e2d, 0x6587, 0x6cf3, 0x548f]);
     }
 }
