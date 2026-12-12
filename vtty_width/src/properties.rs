@@ -41,30 +41,35 @@ impl Properties {
 
     /// The `Emoji` binary property.
     #[inline]
+    #[must_use]
     pub const fn is_emoji(self) -> bool {
         self.0 & Self::EMOJI != 0
     }
 
     /// The `Emoji_Modifier_Base` binary property.
     #[inline]
+    #[must_use]
     pub const fn is_modifier_base(self) -> bool {
         self.0 & Self::MODIFIER_BASE != 0
     }
 
     /// The `Emoji_Presentation` binary property.
     #[inline]
+    #[must_use]
     pub const fn is_emoji_presentation(self) -> bool {
         self.0 & Self::EMOJI_PRESENTATION != 0
     }
 
     /// The `Emoji_Modifier` binary property (Fitzpatrick skin tone).
     #[inline]
+    #[must_use]
     pub const fn is_emoji_modifier(self) -> bool {
         self.0 & Self::EMOJI_MODIFIER != 0
     }
 
     /// The `Regional_Indicator` binary property.
     #[inline]
+    #[must_use]
     pub const fn is_regional_indicator(self) -> bool {
         self.0 & Self::REGIONAL_INDICATOR != 0
     }
@@ -72,12 +77,14 @@ impl Properties {
     /// The `Extended_Pictographic` binary property (includes the reserved
     /// emoji ranges, the VS15/VS16 base predicate).
     #[inline]
+    #[must_use]
     pub const fn is_extended_pictographic(self) -> bool {
         self.0 & Self::EXTENDED_PICTOGRAPHIC != 0
     }
 
     /// The display width (0/1/2).
     #[inline]
+    #[must_use]
     pub const fn width(self) -> u8 {
         ((self.0 >> Self::WIDTH_SHIFT) & Self::WIDTH_MASK) as u8
     }
@@ -86,12 +93,14 @@ impl Properties {
     ///
     /// One cell by default, two under CJK width mode.
     #[inline]
+    #[must_use]
     pub const fn is_ambiguous(self) -> bool {
         self.0 & Self::AMBIGUOUS != 0
     }
 
     /// The grapheme cluster break symbol (UAX #29, folded to [`Gcb`]).
     #[inline]
+    #[must_use]
     pub const fn gcb(self) -> Gcb {
         Gcb::from_u8(((self.0 >> Self::GCB_SHIFT) & Self::GCB_MASK) as u8)
     }
@@ -99,12 +108,11 @@ impl Properties {
     /// The ICU4X runtime counterpart of the baked lookup (feature `icu`).
     #[cfg(feature = "icu")]
     pub fn from_icu(ch: char) -> Self {
-        use icu_properties::CodePointSetData;
-        use icu_properties::CodePointSetDataBorrowed;
         use icu_properties::props::{
             Emoji, EmojiModifier, EmojiModifierBase, EmojiPresentation, ExtendedPictographic,
             RegionalIndicator,
         };
+        use icu_properties::{CodePointSetData, CodePointSetDataBorrowed};
         const EMOJI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<Emoji>();
         const PRES: CodePointSetDataBorrowed<'static> =
             CodePointSetData::new::<EmojiPresentation>();
@@ -196,6 +204,7 @@ impl Gcb {
 
     /// Whether this symbol is a C0 control, CR, or LF (GB4/GB5).
     #[inline]
+    #[must_use]
     pub const fn is_control(self) -> bool {
         matches!(self, Self::Control | Self::CR | Self::LF)
     }
@@ -259,6 +268,7 @@ pub(crate) const fn category_from(p: Properties, c: char) -> EmojiSegmentationCa
 ///
 /// A combining mark, selector, ZWJ, skin tone, tag char or control.
 #[inline]
+#[must_use]
 pub fn is_zero_width(c: char) -> bool {
     !matches!(cell_width(c), Some(1) | Some(2))
 }
@@ -268,10 +278,11 @@ pub fn is_zero_width(c: char) -> bool {
 /// break (ZWSP) to keep the mark's separate glyph.
 ///
 /// Scoped to the combining diacritical marks U+0300..=U+036F, the block
-/// where the `ccmp` precomposed composition happens (e + U+0301 → é). Emoji
+/// where the `ccmp` precomposed composition happens (e + U+0301 forms é). Emoji
 /// selectors, skin tones, and Hangul Jamo are excluded: they compose through
 /// other shaping features (VS/ZWJ/algorithmic Hangul), not `ccmp`.
 #[inline]
+#[must_use]
 pub fn composes_precomposed(base: char, mark: char) -> bool {
     const COMPOSITION: icu_normalizer::properties::CanonicalCompositionBorrowed<'static> =
         icu_normalizer::properties::CanonicalComposition::new();
@@ -284,6 +295,7 @@ pub fn composes_precomposed(base: char, mark: char) -> bool {
 /// for anything else. Mirrors [`crate::EmojiDFA::presentation_style`], the
 /// single source of truth for which selector means which presentation.
 #[inline]
+#[must_use]
 pub const fn vs_width(selector: char) -> usize {
     match selector {
         '\u{FE0F}' => 2,
@@ -302,31 +314,31 @@ pub const fn cjk_fast_width(c: char) -> Option<usize> {
     let cp = c as u32;
     // CJK Unified + Ext A + Yi + enclosed/compat: the dominant non-ASCII hot
     // path. `wrapping_sub` makes one `<` test the whole range, no branch.
-    if cp.wrapping_sub(0x329A) < (0xA48C - 0x329A + 1) {
+    if cp.wrapping_sub(0x329a) < (0xa48c - 0x329a + 1) {
         return Some(2);
     }
     // Kana, radicals, fullwidth, compat ideographs and the supplementary CJK
-    // planes: one flat match over all 23 ranges measured 22% slower per char.
+    // planes; one flat match over all 23 ranges measured 22% slower per char.
     match cp {
         ..0x10000
             if matches!(
                 cp,
-                0x2E9B..=0x2EF3
-                    | 0x2F00..=0x2FD5
-                    | 0x2FF0..=0x3029
+                0x2e9b..=0x2ef3
+                    | 0x2f00..=0x2fd5
+                    | 0x2ff0..=0x3029
                     | 0x3041..=0x3096
-                    | 0x309B..=0x30FF
-                    | 0x3105..=0x312F
+                    | 0x309b..=0x30ff
+                    | 0x3105..=0x312f
                     | 0x3131..=0x3163
-                    | 0x3165..=0x318E
-                    | 0x3190..=0x31E5
-                    | 0x31EF..=0x321E
+                    | 0x3165..=0x318e
+                    | 0x3190..=0x31e5
+                    | 0x31ef..=0x321e
                     | 0x3220..=0x3247
                     | 0x3250..=0x3296
-                    | 0xA490..=0xA4C6
-                    | 0xF900..=0xFAFF
-                    | 0xFE30..=0xFE52
-                    | 0xFF01..=0xFF60
+                    | 0xa490..=0xa4c6
+                    | 0xf900..=0xfaff
+                    | 0xfe30..=0xfe52
+                    | 0xff01..=0xff60
             ) =>
         {
             Some(2)
@@ -334,13 +346,13 @@ pub const fn cjk_fast_width(c: char) -> Option<usize> {
         ..0x10000 => None,
         _ if matches!(
             cp,
-            0x17000..=0x18CD5
-                | 0x18D80..=0x18DF2
-                | 0x1B000..=0x1B122
-                | 0x1B170..=0x1B2FB
-                | 0x1D300..=0x1D356
-                | 0x20000..=0x2FFFD
-                | 0x30000..=0x3FFFD
+            0x17000..=0x18cd5
+                | 0x18d80..=0x18df2
+                | 0x1b000..=0x1b122
+                | 0x1b170..=0x1b2fb
+                | 0x1d300..=0x1d356
+                | 0x20000..=0x2fffd
+                | 0x30000..=0x3fffd
         ) =>
         {
             Some(2)
@@ -359,9 +371,9 @@ pub fn pua_fast_width(c: char) -> Option<usize> {
     let cp = c as u32;
     // Each `wrapping_sub` range check wraps below its lower bound, so one `<`
     // covers the inclusive range (see `cjk_fast_width`).
-    if cp.wrapping_sub(0xE000) < (0xF8FF - 0xE000 + 1)
-        || cp.wrapping_sub(0xF0000) < (0xFFFFD - 0xF0000 + 1)
-        || cp.wrapping_sub(0x100000) < (0x10FFFD - 0x100000 + 1)
+    if cp.wrapping_sub(0xe000) < (0xf8ff - 0xe000 + 1)
+        || cp.wrapping_sub(0xf0000) < (0xffffd - 0xf0000 + 1)
+        || cp.wrapping_sub(0x100000) < (0x10fffd - 0x100000 + 1)
     {
         return Some(match crate::cjk_width() {
             true => 2,
@@ -409,12 +421,12 @@ pub fn emoji_fast_width(c: char) -> Option<usize> {
 /// Resolution order.
 ///
 /// ASCII, the terminal overrides (skin tones, halfwidth katakana, tags), the
-/// baked composite width, then ICU4X `Emoji_Presentation` (width-1 emoji →
-/// 2). The broader `Emoji` property is deliberately unused: it covers
+/// baked composite width, then ICU4X `Emoji_Presentation` (width-1 emoji
+/// widens to 2). The broader `Emoji` property is deliberately unused: it covers
 /// text-default symbols the mono font owns at one cell.
 #[inline]
 pub fn cell_width(c: char) -> Option<usize> {
-    // ASCII fast path: printable = 1 cell, control = no width.
+    // The ASCII fast path gives printable 1 cell and control no width.
     if c.is_ascii() {
         return (!c.is_ascii_control()).then_some(1);
     }
@@ -452,7 +464,7 @@ pub(crate) fn cell_width_from(p: Properties, c: char) -> Option<usize> {
     if w <= 1 && p.is_emoji_presentation() {
         return Some(2);
     }
-    // CJK width mode: East Asian Width "Ambiguous" (A) becomes 2 cells,
+    // CJK width mode makes East Asian Width Ambiguous (A) 2 cells,
     // matching wcwidth under a CJK locale.
     if w == 1 && p.is_ambiguous() && crate::cjk_width() {
         return Some(2);

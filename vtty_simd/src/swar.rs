@@ -44,8 +44,8 @@ pub(crate) fn first_stop_word(words: &[[u8; 8]], stop_mask: impl Fn(u64) -> u64)
 
 /// SWAR scan.
 ///
-/// [`first_stop_word`] over the whole words of `bytes`, then the <8-byte tail
-/// with the scalar `is_stop`, or `bytes.len()` when nothing hits.
+/// [`first_stop_word`] over the whole 8-byte words, then the scalar `is_stop`
+/// over the remainder of fewer than 8 bytes; `bytes.len()` when nothing hits.
 #[inline(always)]
 pub(crate) fn first_where(
     bytes: &[u8],
@@ -56,11 +56,7 @@ pub(crate) fn first_where(
     if let Some(i) = first_stop_word(chunks, stop_mask) {
         return i;
     }
-    chunks.len() * 8
-        + remainder
-            .iter()
-            .position(|&b| is_stop(b))
-            .unwrap_or(remainder.len())
+    chunks.len() * 8 + remainder.iter().position(|&b| is_stop(b)).unwrap_or(remainder.len())
 }
 
 /// SWAR mask for non-printable bytes (`b < 0x20 || b >= DEL`).
@@ -167,7 +163,7 @@ mod tests {
         }
     }
 
-    /// `EM` (0x19) then `CAN` (0x18) — the fuzz-crash pattern. `swar_byte_eq`'s
+    /// `EM` (0x19) then `CAN` (0x18); the fuzz-crash pattern. `swar_byte_eq`'s
     /// borrow false-positives must not cancel the CAN match.
     #[test]
     fn dcs_stop_mask_flags_can_after_em() {

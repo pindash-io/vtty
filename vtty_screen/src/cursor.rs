@@ -7,7 +7,7 @@ use crate::Screen;
 use crate::cell::BufferFlags;
 
 impl Screen {
-    /// Consume a pending wrap (the cursor one past the last column) by
+    /// Consumes a pending wrap (the cursor one past the last column) by
     /// clamping the cursor back to the last column.
     #[inline]
     pub(crate) fn clear_wrap(&mut self) {
@@ -22,11 +22,7 @@ impl Screen {
     /// (`down` = bottom).
     pub(crate) const fn row_bound(&self, down: bool) -> u32 {
         if self.active.flags.contains(BufferFlags::ORIGIN) {
-            if down {
-                self.active.margins.bottom
-            } else {
-                self.active.margins.top
-            }
+            if down { self.active.margins.bottom } else { self.active.margins.top }
         } else if down {
             self.rows - 1
         } else {
@@ -48,11 +44,7 @@ impl Screen {
         self.active.cursor.row = if down {
             (self.active.cursor.row + n).min(self.row_bound(true))
         } else {
-            self.active
-                .cursor
-                .row
-                .saturating_sub(n)
-                .max(self.row_bound(false))
+            self.active.cursor.row.saturating_sub(n).max(self.row_bound(false))
         };
     }
 
@@ -109,13 +101,13 @@ impl Screen {
         self.cols - 1
     }
 
-    /// HTS: set a tab stop at the cursor column.
+    /// HTS: sets a tab stop at the cursor column.
     pub(crate) fn hts(&mut self) {
         self.clear_wrap();
         self.tab_stops[self.active.cursor.col as usize] = true;
     }
 
-    /// TBC: clear a tab stop at the cursor (`0`, the default) or all of them (`3`).
+    /// TBC: clears a tab stop at the cursor (`0`, the default) or all of them (`3`).
     pub(crate) fn tbc(&mut self, params: &[i32]) {
         self.clear_wrap();
         match params.first().copied().unwrap_or(0) {
@@ -138,15 +130,11 @@ impl Screen {
     }
 
     pub(crate) fn set_margins(&mut self, params: &[i32]) {
-        // DECSTBM: 0 or negative means the default row, and must not reach the
+        // In DECSTBM, 0 or negative means the default row and must not reach the
         // `- 1` below (a `0` param would underflow).
         let top = params.first().copied().filter(|&p| p > 0).unwrap_or(1) as u32 - 1;
-        let bottom = params
-            .get(1)
-            .copied()
-            .filter(|&p| p > 0)
-            .unwrap_or(self.rows as i32) as u32
-            - 1;
+        let bottom =
+            params.get(1).copied().filter(|&p| p > 0).unwrap_or(self.rows as i32) as u32 - 1;
         // DECSTBM requires top < bottom; otherwise the sequence is ignored.
         if top >= bottom || bottom >= self.rows {
             return;

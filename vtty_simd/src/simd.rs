@@ -3,10 +3,13 @@
 
 //! SIMD-accelerated byte scans for the hot paths.
 
-use fearless_simd::{Simd, mask8x16, prelude::*, u8x16, u32x4};
+use fearless_simd::prelude::*;
+use fearless_simd::{Simd, mask8x16, u8x16, u32x4};
 
-use crate::byte::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB};
-use crate::byte::{is_dcs_boundary, is_esc, is_non_ascii, is_non_printable, is_osc_boundary};
+use crate::byte::{
+    C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB, is_dcs_boundary, is_esc, is_non_ascii,
+    is_non_printable, is_osc_boundary,
+};
 
 /// Minimum run length that pays for the SIMD dispatch; below it the SWAR path
 /// is faster, and ANSI-dense input produces runs this short.
@@ -30,8 +33,8 @@ enum ScanKind {
 /// Dispatches a kernel to the target's SIMD level.
 ///
 /// NEON on aarch64, WASM SIMD on wasm32, SSE4.2 (with an SSE2 fallback) on
-/// x86 — the kernels use 128-bit lanes, so AVX2/AVX-512 add binary size, not
-/// speed — and a scalar fallback elsewhere.
+/// x86; the kernels use 128-bit lanes, so AVX2/AVX-512 add binary size, not
+/// speed; and a scalar fallback elsewhere.
 #[macro_export]
 macro_rules! dispatch {
     ($level:expr, $simd:pat => $op:expr) => {{
@@ -59,30 +62,29 @@ macro_rules! dispatch {
                     },
                 )
             }
-            all(
-                any(target_arch = "x86", target_arch = "x86_64"),
-                target_feature = "sse2"
-            ) => match level.as_sse4_2() {
-                Some(token) => $crate::fearless_simd::Simd::vectorize(
-                    token,
-                    #[inline(always)]
-                    || {
-                        let $simd = token;
-                        $op
-                    },
-                ),
-                None => {
-                    let token = level.as_sse2().expect("every x86 level has SSE2");
-                    $crate::fearless_simd::Simd::vectorize(
+            all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2") => {
+                match level.as_sse4_2() {
+                    Some(token) => $crate::fearless_simd::Simd::vectorize(
                         token,
                         #[inline(always)]
                         || {
                             let $simd = token;
                             $op
                         },
-                    )
+                    ),
+                    None => {
+                        let token = level.as_sse2().expect("every x86 level has SSE2");
+                        $crate::fearless_simd::Simd::vectorize(
+                            token,
+                            #[inline(always)]
+                            || {
+                                let $simd = token;
+                                $op
+                            },
+                        )
+                    }
                 }
-            },
+            }
             _ => match level {
                 $crate::fearless_simd::Level::Fallback(token) => {
                     $crate::fearless_simd::Simd::vectorize(
@@ -264,10 +266,7 @@ const fn matches_kind(b: u8, kind: ScanKind) -> bool {
 /// measured slower here.
 #[inline(always)]
 fn first_set<S: Simd>(mask: mask8x16<S>) -> usize {
-    <[i8; 16]>::from(mask)
-        .iter()
-        .position(|&m| m != 0)
-        .unwrap_or(16)
+    <[i8; 16]>::from(mask).iter().position(|&m| m != 0).unwrap_or(16)
 }
 
 /// One UTF-8 byte's seven payload bits.
@@ -333,10 +332,7 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
         let high = simd.shr_u32x4(perm & high_mask, 4);
         let cps: [u32; 4] = (low | mid | high).into();
 
-        if let Some(dst) = out
-            .get_mut(written..)
-            .and_then(|s| s.first_chunk_mut::<4>())
-        {
+        if let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>()) {
             *dst = cps;
         } else {
             break;
@@ -355,14 +351,13 @@ mod tests {
 
     #[test]
     fn decode_3byte_run_decodes_four_cjk() {
-        // 中 (U+4E2D) 文 (U+6587) 日 (U+65E5) 本 (U+672C)
-        let bytes = [
-            0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac, 0, 0, 0, 0,
-        ];
+        // 中 (U+4E2D) 文 (U+6587) 泳 (U+6CF3) 本 (U+672C)
+        let bytes =
+            [0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0xb3, 0xb3, 0xe6, 0x9c, 0xac, 0, 0, 0, 0];
         let mut out = [0_u32; 4];
         let (written, consumed) = dispatch!(fearless_simd::Level::baseline(), simd => decode_3byte_run(simd, &bytes, &mut out));
         assert_eq!(written, 4);
         assert_eq!(consumed, 12);
-        assert_eq!(out, [0x4e2d, 0x6587, 0x65e5, 0x672c]);
+        assert_eq!(out, [0x4e2d, 0x6587, 0x6cf3, 0x672c]);
     }
 }

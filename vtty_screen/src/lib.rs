@@ -160,10 +160,7 @@ impl Buffer {
             bg: DEFAULT_BG_ID,
             protect: false,
             flags: BufferFlags::empty(),
-            margins: Margins {
-                top: 0,
-                bottom: rows - 1,
-            },
+            margins: Margins { top: 0, bottom: rows - 1 },
             continuation: vec![false; rows as usize],
         }
     }
@@ -198,7 +195,7 @@ pub struct Screen {
     pub(crate) progress: Progress,
     /// Scrolled-off full-screen lines (oldest first).
     pub(crate) scrollback: Scrollback,
-    /// Tab stops (column → has stop). Default: every 8th column.
+    /// Tab stops (whether each column has a stop). Default: every 8th column.
     pub(crate) tab_stops: Vec<bool>,
 }
 
@@ -324,7 +321,7 @@ impl Screen {
         self.modes.contains(ScreenFlags::ALT_ACTIVE)
     }
 
-    /// Enter the alternate screen, swapping the per-buffer state. `clear` also
+    /// Enters the alternate screen, swapping the per-buffer state. `clear` also
     /// blanks the new grid (DEC 1047/1049); DEC 47 keeps the content.
     fn enter_alt(&mut self, clear: bool) {
         if self.modes.contains(ScreenFlags::ALT_ACTIVE) {
@@ -339,7 +336,7 @@ impl Screen {
         }
     }
 
-    /// Leave the alternate screen buffer, swapping back to the main screen
+    /// Leaves the alternate screen buffer, swapping back to the main screen
     /// (restoring the cursor that was saved on entry).
     fn leave_alt(&mut self) {
         if !self.modes.contains(ScreenFlags::ALT_ACTIVE) {
@@ -355,12 +352,14 @@ impl Screen {
 
     /// Column count.
     #[inline]
+    #[must_use]
     pub const fn cols(&self) -> u32 {
         self.cols
     }
 
     /// Row count.
     #[inline]
+    #[must_use]
     pub const fn rows(&self) -> u32 {
         self.rows
     }
@@ -368,6 +367,7 @@ impl Screen {
     /// Cursor position `(row, col)`, 0-based. A pending wrap reports the
     /// last column, not one past it.
     #[inline]
+    #[must_use]
     pub const fn cursor(&self) -> (u32, u32) {
         let col = if self.active.cursor.col >= self.cols {
             self.cols - 1
@@ -472,11 +472,7 @@ impl Screen {
             "scroll_top {} out of bounds",
             self.active.scroll_top
         );
-        assert_eq!(
-            self.active.continuation.len(),
-            self.rows as usize,
-            "continuation length"
-        );
+        assert_eq!(self.active.continuation.len(), self.rows as usize, "continuation length");
         assert_eq!(
             self.active.cells.len(),
             (self.cols as usize) * (self.rows as usize),
@@ -579,11 +575,7 @@ impl Screen {
     #[inline]
     pub(crate) const fn row_offset(&self, row: u32) -> usize {
         let sum = self.active.scroll_top as usize + row as usize;
-        let phys = if sum >= self.rows as usize {
-            sum - self.rows as usize
-        } else {
-            sum
-        };
+        let phys = if sum >= self.rows as usize { sum - self.rows as usize } else { sum };
         phys * self.cols as usize
     }
 
@@ -591,25 +583,17 @@ impl Screen {
     #[inline]
     pub(crate) const fn phys_row(&self, row: u32) -> usize {
         let sum = self.active.scroll_top as usize + row as usize;
-        if sum >= self.rows as usize {
-            sum - self.rows as usize
-        } else {
-            sum
-        }
+        if sum >= self.rows as usize { sum - self.rows as usize } else { sum }
     }
 
-    /// Rotate the grid so logical row `0` is at physical offset `0`, which
+    /// Rotates the grid so logical row `0` is at physical offset `0`, which
     /// region operations need before a contiguous memmove.
     pub(crate) fn materialize(&mut self) {
         if self.active.scroll_top == 0 {
             return;
         }
-        self.active
-            .cells
-            .rotate_left(self.active.scroll_top as usize * self.cols as usize);
-        self.active
-            .continuation
-            .rotate_left(self.active.scroll_top as usize);
+        self.active.cells.rotate_left(self.active.scroll_top as usize * self.cols as usize);
+        self.active.continuation.rotate_left(self.active.scroll_top as usize);
         self.active.scroll_top = 0;
     }
 
@@ -618,12 +602,8 @@ impl Screen {
         if self.inactive.scroll_top == 0 {
             return;
         }
-        self.inactive
-            .cells
-            .rotate_left(self.inactive.scroll_top as usize * self.cols as usize);
-        self.inactive
-            .continuation
-            .rotate_left(self.inactive.scroll_top as usize);
+        self.inactive.cells.rotate_left(self.inactive.scroll_top as usize * self.cols as usize);
+        self.inactive.continuation.rotate_left(self.inactive.scroll_top as usize);
         self.inactive.scroll_top = 0;
     }
 
@@ -646,9 +626,7 @@ impl Screen {
     /// Renders every row to text, one `String` per row.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
-        (0..self.rows)
-            .map(|r| self.render_line(r).unwrap_or_default())
-            .collect()
+        (0..self.rows).map(|r| self.render_line(r).unwrap_or_default()).collect()
     }
 
     /// Renders every row to ANSI-styled text, for snapshots and tests.
@@ -731,6 +709,7 @@ impl Screen {
 
     /// The maximum scrollback capacity (`0` disables).
     #[inline]
+    #[must_use]
     pub const fn max_scrollback(&self) -> usize {
         self.scrollback.max()
     }
@@ -807,7 +786,7 @@ impl Screen {
         self.scrollback.line(i).map(render_cells)
     }
 
-    /// Attach a zero-width glyph to the cell left of the cursor; marks past
+    /// Attaches a zero-width glyph to the cell left of the cursor; marks past
     /// eight, or with no base, are dropped.
     fn attach_mark(&mut self, c: char) {
         if self.active.cursor.col == 0 {

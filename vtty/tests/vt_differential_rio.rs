@@ -18,8 +18,8 @@ fn differential_against_rio_vt() {
     let mut diffs = 0_usize;
     let mut skipped = 0_usize;
     for bytes in corpus() {
-        // Documented divergence: rio-vt allows up to four intermediates, while
-        // vtty (and vte) cap at two per the DEC spec. Skip those sequences.
+        // rio-vt allows up to four intermediates, while vtty (and vte) cap at
+        // two per the DEC spec; skip those sequences.
         if has_intermediate_overflow(&bytes, 2) {
             skipped += 1;
             continue;
@@ -36,8 +36,5 @@ fn differential_against_rio_vt() {
             diffs += 1;
         }
     }
-    assert_eq!(
-        diffs, 0,
-        "{diffs} sequences differ from rio-vt ({skipped} skipped)"
-    );
+    assert_eq!(diffs, 0, "{diffs} sequences differ from rio-vt ({skipped} skipped)");
 }

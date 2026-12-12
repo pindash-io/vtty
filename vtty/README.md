@@ -40,9 +40,9 @@ parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 With `simd` (default), the parser uses SIMD scanning and UTF-8
 validation.
 
-Fused callbacks — [`print_line`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_line),
+Fused callbacks ([`print_line`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_line),
 [`print_crlf_line`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_crlf_line), and
-[`print_cup`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_cup) — collapse a printable run with its
+[`print_cup`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html#tymethod.print_cup)) collapse a printable run with its
 trailing `\n`/`\r\n`/CUP into one callback; override them when the fused
 form renders differently from the split one.
 
@@ -66,7 +66,7 @@ assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
 - Zero-allocation: one `print_bytes` per ASCII run, one `print_codepoints`
   per non-ASCII run; CSI/OSC/DCS state is inline.
 - `no_std`: `simd` (default) enables SIMD scanning and UTF-8 validation;
-  `simd_transcode` adds the SIMD UTF-8→UTF-32 path.
+  `simd_transcode` adds the SIMD UTF-8 to UTF-32 path.
 - UTF-8: maximal-subpart substitution; 8-bit C1 controls (DEC "anywhere").
 - Wire protocols (on by default, opt out with `default-features = false`):
   `reply` (DECRQSS/DECRQM/XTGETTCAP), `termcap` (`Cap`/`CapValue`, implies

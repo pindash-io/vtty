@@ -206,7 +206,7 @@ mod tests {
     #[test]
     fn print_codepoints_defaults_to_per_codepoint_print() {
         let mut r = Recorder::default();
-        r.print_codepoints(&[0x41, 0x1F600, 0x110000]);
+        r.print_codepoints(&[0x41, 0x1f600, 0x110000]);
         assert_eq!(r.printed, "A\u{1F600}\u{FFFD}");
     }
 

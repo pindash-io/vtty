@@ -9,8 +9,7 @@
 //!
 //! [xterm control sequences]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html
 
-use compact_str::CompactString;
-use compact_str::format_compact;
+use compact_str::{CompactString, format_compact};
 use smallvec::SmallVec;
 
 /// Inline capacity for one mouse sequence; SGR is the longest at 19 bytes.
@@ -76,14 +75,10 @@ impl MouseButton {
     /// Button code + 32, and 1-based coordinates + 32.
     #[inline]
     const fn x10_bytes(self, x: u16, y: u16) -> (u8, u16, u16) {
-        (
-            (self as u8).wrapping_add(32),
-            x.wrapping_add(33),
-            y.wrapping_add(33),
-        )
+        ((self as u8).wrapping_add(32), x.wrapping_add(33), y.wrapping_add(33))
     }
 
-    /// Encode as SGR (`CSI < … M/m`). `x`/`y` are 0-based; the wire is
+    /// Encodes as SGR (`CSI < … M/m`). `x`/`y` are 0-based; the wire is
     /// 1-based, and press/release differ only in the final byte.
     #[inline]
     #[must_use]
@@ -164,32 +159,23 @@ mod tests {
         assert_eq!(MouseButton::Left.encode_sgr(3, 4, true), "\x1b[<0;4;5M");
         assert_eq!(MouseButton::Left.encode_sgr(3, 4, false), "\x1b[<0;4;5m");
         assert_eq!(MouseButton::Right.encode_sgr(4, 9, false), "\x1b[<2;5;10m");
-        assert_eq!(
-            MouseButton::WheelUp.encode_sgr(10, 20, true),
-            "\x1b[<64;11;21M"
-        );
-        // Pure motion (no button) is button 3 in SGR: 32 | 3 = 35.
-        assert_eq!(
-            MouseButton::MotionNoButton.encode_sgr(3, 4, true),
-            "\x1b[<35;4;5M"
-        );
-        // Motion with the left button held (drag) is button 0: 32.
+        assert_eq!(MouseButton::WheelUp.encode_sgr(10, 20, true), "\x1b[<64;11;21M");
+        // Pure motion (no button) is button 3 in SGR; 32 | 3 = 35.
+        assert_eq!(MouseButton::MotionNoButton.encode_sgr(3, 4, true), "\x1b[<35;4;5M");
+        // Motion with the left button held (drag) is button 0; 32.
         assert_eq!(MouseButton::Motion.encode_sgr(3, 4, true), "\x1b[<32;4;5M");
-        // DEC 1005 UTF-8 mouse: X10 prefix + UTF-8 coordinates.
+        // DEC 1005 UTF-8 mouse uses an X10 prefix and UTF-8 coordinates.
         assert_eq!(MouseButton::Left.encode_utf8(0, 0), "\x1b[M !!");
-        // Coordinates past 0x7F encode as 2-byte UTF-8 (U+0080).
+        // Coordinates past 0x7f encode as 2-byte UTF-8 (U+0080).
         assert_eq!(MouseButton::Left.encode_utf8(95, 95), "\x1b[M \u{80}\u{80}");
     }
 
     #[test]
     fn mouse_x10_encoding() {
-        // Left button at (0,0): cb=32(' '), cx=33('!'), cy=33('!').
-        assert_eq!(
-            MouseButton::Left.encode_x10(0, 0).as_ref(),
-            &b"\x1b[M !!"[..]
-        );
-        // Coordinate 95 → cx = 128 = 0x80: a raw non-UTF-8 byte, not the UTF-8
-        // encoding of U+0080.
+        // Left button at (0,0); cb=32(' '), cx=33('!'), cy=33('!').
+        assert_eq!(MouseButton::Left.encode_x10(0, 0).as_ref(), &b"\x1b[M !!"[..]);
+        // Coordinate 95 gives cx = 128 = 0x80; a raw non-UTF-8 byte, not the
+        // UTF-8 encoding of U+0080.
         assert_eq!(
             MouseButton::Left.encode_x10(95, 95).as_ref(),
             &[0x1b, b'[', b'M', b' ', 0x80, 0x80]
@@ -199,15 +185,12 @@ mod tests {
     #[test]
     fn mouse_encode_utf8_mode() {
         let utf8 = MouseTracking::ENABLED | MouseTracking::UTF8;
-        assert_eq!(
-            MouseButton::Left.encode(utf8, 0, 0, true).as_deref(),
-            Some(&b"\x1b[M !!"[..])
-        );
+        assert_eq!(MouseButton::Left.encode(utf8, 0, 0, true).as_deref(), Some(&b"\x1b[M !!"[..]));
     }
 
     #[test]
     fn mouse_encode_shared_encoder() {
-        // Tracking off → no report.
+        // Tracking off means no report.
         let off = MouseTracking::empty();
         assert_eq!(MouseButton::Left.encode(off, 0, 0, true), None);
 
@@ -224,14 +207,8 @@ mod tests {
 
         // X10 release uses the generic button-3 code.
         let x10 = MouseTracking::ENABLED;
-        assert_eq!(
-            MouseButton::Left.encode(x10, 0, 0, true).as_deref(),
-            Some(&b"\x1b[M !!"[..])
-        );
-        assert_eq!(
-            MouseButton::Left.encode(x10, 0, 0, false).as_deref(),
-            Some(&b"\x1b[M#!!"[..])
-        );
+        assert_eq!(MouseButton::Left.encode(x10, 0, 0, true).as_deref(), Some(&b"\x1b[M !!"[..]));
+        assert_eq!(MouseButton::Left.encode(x10, 0, 0, false).as_deref(), Some(&b"\x1b[M#!!"[..]));
 
         // DEC 9 X10 press-only mode suppresses releases (1000 reports both).
         let x10_mode = MouseTracking::ENABLED | MouseTracking::X10;
@@ -245,7 +222,7 @@ mod tests {
             "DEC 9 reports no releases"
         );
 
-        // SGR-pixel (1016): 1-based pixel coordinates.
+        // SGR-pixel (1016) uses 1-based pixel coordinates.
         let px = MouseTracking::ENABLED | MouseTracking::PIXEL;
         assert_eq!(
             MouseButton::Left.encode(px, 27, 72, true).as_deref(),

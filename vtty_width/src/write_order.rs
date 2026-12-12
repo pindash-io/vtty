@@ -58,7 +58,7 @@ pub struct EmojiTrace {
 }
 
 impl EmojiTrace {
-    // `fb`: bit 0 = fresh base (DFA restarts), bit 1 = re-open boundary
+    // `fb` bit 0 = fresh base (DFA restarts), bit 1 = re-open boundary
     // (print time). A marker past the end is a future marker.
     const FB_FRESH: u8 = 0x01;
     const FB_REOPEN: u8 = 0x02;
@@ -145,15 +145,11 @@ impl EmojiTrace {
     #[inline]
     pub fn splice_fb(&mut self, pos: usize, old_len: usize, diff: isize) {
         let fb = &mut self.boundaries.fb;
-        // Clamp to the trace's span: a test that direct-assigns `text`
+        // Clamp to the trace's span; a test that direct-assigns `text`
         // leaves `fb` empty, so a later edit can carry a `pos` past it.
         let max = fb.last().map_or(0, |&(a, _)| a);
         let pos = pos.min(max + 1);
-        let saved = fb
-            .binary_search_by_key(&pos, |&(a, _)| a)
-            .ok()
-            .map(|i| fb[i].1)
-            .unwrap_or(0);
+        let saved = fb.binary_search_by_key(&pos, |&(a, _)| a).ok().map(|i| fb[i].1).unwrap_or(0);
         let end = pos + old_len;
         let mut new_fb: Vec<(usize, u8)> = Vec::with_capacity(fb.len());
         for &(abs, flags) in fb.iter() {
@@ -192,7 +188,7 @@ pub(crate) fn split_offsets(text: &str, fb: &[(usize, u8)], start: usize) -> Vec
     }
     let end = start + text.len();
     let mut offs: Vec<usize> = Vec::new();
-    // Sparse trace: iterate only the recorded (non-zero) entries and keep
+    // Iterate only the recorded (non-zero) entries of a sparse trace and keep
     // those inside `[start, end)`. The bytes not present are implicitly zero.
     for &(abs, flags) in fb {
         if flags == 0 || abs < start || abs >= end {
@@ -204,10 +200,7 @@ pub(crate) fn split_offsets(text: &str, fb: &[(usize, u8)], start: usize) -> Vec
         }
         if rel > 0
             && text[..rel].ends_with('\u{200D}')
-            && text[rel..]
-                .chars()
-                .next()
-                .is_some_and(|c| !crate::is_zero_width(c))
+            && text[rel..].chars().next().is_some_and(|c| !crate::is_zero_width(c))
         {
             offs.push(rel);
             continue;
@@ -239,7 +232,7 @@ pub(crate) fn segmented_widths(text: &str, offs: &[usize]) -> Vec<usize> {
 }
 
 /// Un-widen a REP/direct-ZWJ flushed base that the whole-text DFA widened
-/// (e.g. `❤ ZWJ` → 2 cells). `zwj_flushes` holds absolute byte offsets.
+/// (e.g. `❤ ZWJ` to 2 cells). `zwj_flushes` holds absolute byte offsets.
 pub(crate) fn override_flush_width<T: Copy + Into<usize>>(
     text: &str,
     zwj_flushes: &[T],
@@ -259,10 +252,7 @@ pub(crate) fn override_flush_width<T: Copy + Into<usize>>(
         // base, so the flushed-native override must not apply.
         let mut has_zwj = false;
         let mut has_vs = false;
-        for c in text[flush..]
-            .chars()
-            .take_while(|&c| crate::is_zero_width(c))
-        {
+        for c in text[flush..].chars().take_while(|&c| crate::is_zero_width(c)) {
             if c == '\u{200D}' {
                 has_zwj = true;
             }
@@ -285,7 +275,7 @@ pub(crate) fn override_flush_width<T: Copy + Into<usize>>(
     }
 }
 
-/// Splices the sorted offsets through a `[pos, end) -> diff` byte edit.
+/// Splices the sorted offsets through a `[pos, end)` to `diff` byte edit.
 ///
 /// Keep `t < pos`, drop `[pos, end)`, shift the rest by `diff`.
 #[inline]
@@ -356,6 +346,7 @@ pub const fn classify_cell(
 ///
 /// `max(cell, dfa_w)`.
 #[inline]
+#[must_use]
 pub fn wrap_width(cell: usize, dfa_w: Option<usize>) -> usize {
     dfa_w.map_or(cell, |w| cell.max(w))
 }
@@ -367,15 +358,12 @@ mod tests {
     #[cfg(any(feature = "baked", feature = "icu"))]
     #[test]
     fn split_widths_matches_theorem_1() {
-        // E1 = P(👍) P(ZWJ) P(👍): no boundary → the second 👍 is a 0-cell
+        // E1 = P(👍) P(ZWJ) P(👍); no boundary, so the second 👍 is a 0-cell
         // continuation of the same ZWJ family.
         let text = "👍\u{200D}👍";
-        assert_eq!(
-            split_widths(text, &SplitBoundaries::default(), 0),
-            vec![2, 0, 0]
-        );
+        assert_eq!(split_widths(text, &SplitBoundaries::default(), 0), vec![2, 0, 0]);
 
-        // E2 = P(👍) P(ZWJ) K P(👍): a fresh base at byte 7 (the second 👍)
+        // E2 = P(👍) P(ZWJ) K P(👍); a fresh base at byte 7 (the second 👍)
         // restarts the DFA, so it is a fresh 2-cell base.
         let mut b = SplitBoundaries::default();
         b.fb.push((7, 0x01));
@@ -385,13 +373,10 @@ mod tests {
     #[cfg(any(feature = "baked", feature = "icu"))]
     #[test]
     fn split_widths_breaks_a_zwj_family_on_vs15() {
-        // Layer 3 agrees with the DFA: a VS15 on the last member splits the family
+        // Layer 3 agrees with the DFA; a VS15 on the last member splits the family
         // into the couple + a text member.
         let text = "\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}\u{FE0E}";
-        assert_eq!(
-            split_widths(text, &SplitBoundaries::default(), 0),
-            vec![2, 0, 0, 0, 1, 0]
-        );
+        assert_eq!(split_widths(text, &SplitBoundaries::default(), 0), vec![2, 0, 0, 0, 1, 0]);
         assert_eq!(crate::cell_widths(text), vec![2, 0, 0, 0, 1, 0]);
     }
 
@@ -409,36 +394,21 @@ mod tests {
 
     #[test]
     fn classify_cell_matches_the_spec_cases() {
-        // buffered: zwj + target → 0 (family continuation).
-        assert_eq!(
-            classify_cell(true, true, false, 2, Some(2), false, false),
-            0
-        );
-        // buffered: raw>0 but DFA width 0 → 0.
-        assert_eq!(
-            classify_cell(false, false, false, 1, Some(0), false, false),
-            0
-        );
-        // buffered: followed_by_zwj widens → DFA width.
-        assert_eq!(
-            classify_cell(false, false, false, 1, Some(2), true, false),
-            2
-        );
-        // buffered: raw==0 (combining mark) → trust the DFA width.
-        assert_eq!(
-            classify_cell(false, false, false, 0, Some(1), false, false),
-            1
-        );
-        // buffered: otherwise → native raw.
-        assert_eq!(
-            classify_cell(false, false, false, 1, Some(1), false, false),
-            1
-        );
-        // direct: zwj + target + no wrap pending → 0.
+        // buffered; zwj + target → 0 (family continuation).
+        assert_eq!(classify_cell(true, true, false, 2, Some(2), false, false), 0);
+        // buffered; raw > 0 but DFA width 0 returns 0.
+        assert_eq!(classify_cell(false, false, false, 1, Some(0), false, false), 0);
+        // buffered; followed_by_zwj widens to DFA width.
+        assert_eq!(classify_cell(false, false, false, 1, Some(2), true, false), 2);
+        // buffered; raw == 0 (combining mark), so trust the DFA width.
+        assert_eq!(classify_cell(false, false, false, 0, Some(1), false, false), 1);
+        // buffered; otherwise, native raw.
+        assert_eq!(classify_cell(false, false, false, 1, Some(1), false, false), 1);
+        // direct; zwj + target + no wrap pending → 0.
         assert_eq!(classify_cell(true, true, false, 2, None, false, false), 0);
-        // direct: wrap pending → raw (no swallow).
+        // direct; wrap pending returns raw (no swallow).
         assert_eq!(classify_cell(true, true, true, 2, None, false, false), 2);
-        // direct: otherwise → raw.
+        // direct; otherwise, raw.
         assert_eq!(classify_cell(false, false, false, 1, None, false, false), 1);
     }
 

@@ -33,13 +33,7 @@ pub(super) struct Params {
 
 impl Default for Params {
     fn default() -> Self {
-        Self {
-            param: 0,
-            empty: true,
-            values: [0; MAX_PARAM_COUNT],
-            len: 0,
-            sep: 0,
-        }
+        Self { param: 0, empty: true, values: [0; MAX_PARAM_COUNT], len: 0, sep: 0 }
     }
 }
 

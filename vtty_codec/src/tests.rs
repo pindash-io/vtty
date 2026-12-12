@@ -1,12 +1,13 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use super::*;
 use alloc::string::ToString;
 use alloc::vec;
 use alloc::vec::Vec;
+
 use smallvec::SmallVec;
 
+use super::*;
 use crate::io::{Read, SliceReader, SliceWriter, VecWriter, Write};
 use crate::varint::{decode_varint, encode_varint};
 
@@ -22,11 +23,7 @@ where
     T: Encode + Decode + PartialEq + core::fmt::Debug,
 {
     let bytes = ok(encode_to_vec(value));
-    assert_eq!(
-        bytes.len(),
-        value.encoded_len(),
-        "encoded_len must match encode"
-    );
+    assert_eq!(bytes.len(), value.encoded_len(), "encoded_len must match encode");
     ok(decode_from_slice(&bytes))
 }
 
@@ -117,28 +114,19 @@ fn collections_roundtrip() {
 #[test]
 fn truncated_input() {
     let bytes = ok(encode_to_vec(&0x1234_5678_u32));
-    assert_eq!(
-        decode_from_slice::<u32>(&bytes[..3]),
-        Err(DecodeError::UnexpectedEof)
-    );
+    assert_eq!(decode_from_slice::<u32>(&bytes[..3]), Err(DecodeError::UnexpectedEof));
 }
 
 #[test]
 fn buffer_too_small() {
     let value = 0x1234_5678_u32;
     let mut buf = [0_u8; 3];
-    assert_eq!(
-        value.encode(&mut SliceWriter::new(&mut buf)),
-        Err(EncodeError::BufferTooSmall)
-    );
+    assert_eq!(value.encode(&mut SliceWriter::new(&mut buf)), Err(EncodeError::BufferTooSmall));
 }
 
 #[test]
 fn invalid_bool() {
-    assert_eq!(
-        decode_from_slice::<bool>(&[2]),
-        Err(DecodeError::InvalidValue)
-    );
+    assert_eq!(decode_from_slice::<bool>(&[2]), Err(DecodeError::InvalidValue));
 }
 
 #[test]
@@ -149,14 +137,7 @@ fn streaming_decoder_chunked() {
     let mut decoder = Decoder::<Vec<u32>>::new();
     for (i, _) in bytes.iter().enumerate() {
         let decoded = ok(decoder.advance(&bytes[i..=i]));
-        assert_eq!(
-            decoded,
-            if i + 1 == bytes.len() {
-                Some(value.clone())
-            } else {
-                None
-            }
-        );
+        assert_eq!(decoded, if i + 1 == bytes.len() { Some(value.clone()) } else { None });
     }
 }
 
@@ -199,14 +180,8 @@ fn varint_boundary() {
 
 #[test]
 fn error_display() {
-    assert_eq!(
-        EncodeError::BufferTooSmall.to_string(),
-        "encode buffer too small"
-    );
-    assert_eq!(
-        DecodeError::UnexpectedEof.to_string(),
-        "unexpected end of input"
-    );
+    assert_eq!(EncodeError::BufferTooSmall.to_string(), "encode buffer too small");
+    assert_eq!(DecodeError::UnexpectedEof.to_string(), "unexpected end of input");
     assert_eq!(DecodeError::InvalidValue.to_string(), "invalid value");
 }
 
@@ -327,20 +302,14 @@ fn decode_iter_invalid_tail() {
 fn string_rejects_invalid_utf8() {
     // varint(2) + [0xff, 0xfe] is not valid UTF-8.
     let bytes = [0x02_u8, 0xff, 0xfe];
-    assert_eq!(
-        decode_from_slice::<alloc::string::String>(&bytes),
-        Err(DecodeError::InvalidValue)
-    );
+    assert_eq!(decode_from_slice::<alloc::string::String>(&bytes), Err(DecodeError::InvalidValue));
 }
 
 #[test]
 fn char_rejects_surrogate() {
     // U+D800 is a surrogate, not a valid `char`.
     let bytes = 0xd800_u32.to_le_bytes();
-    assert_eq!(
-        decode_from_slice::<char>(&bytes),
-        Err(DecodeError::InvalidValue)
-    );
+    assert_eq!(decode_from_slice::<char>(&bytes), Err(DecodeError::InvalidValue));
 }
 
 #[test]
@@ -350,10 +319,7 @@ fn sequence_length_bounded_by_input() {
     let mut bytes = [0xff_u8; 9].to_vec();
     bytes.push(0x01); // LEB128 for `usize::MAX`.
     bytes.extend_from_slice(&[1, 2, 3]);
-    assert_eq!(
-        decode_from_slice::<Vec<u8>>(&bytes),
-        Err(DecodeError::UnexpectedEof)
-    );
+    assert_eq!(decode_from_slice::<Vec<u8>>(&bytes), Err(DecodeError::UnexpectedEof));
 }
 
 /// Byte source that hides its remaining length, standing in for a stream.
@@ -385,7 +351,7 @@ fn streaming_reader_decodes_a_sequence() {
 
 #[test]
 fn streaming_reader_stops_at_the_element_count() {
-    // A prefix shorter than the payload: the extra bytes stay unread.
+    // A prefix shorter than the payload; the extra bytes stay unread.
     let mut bytes = ok(encode_to_vec(&vec![1_u32, 2]));
     bytes[0] = 1;
     let mut reader = Chunks { bytes: &bytes };
@@ -399,10 +365,7 @@ fn streaming_prefix_past_the_end_fails() {
     let mut bytes = [0xff_u8; 9].to_vec();
     bytes.push(0x01);
     let mut reader = Chunks { bytes: &bytes };
-    assert_eq!(
-        Vec::<u8>::decode(&mut reader),
-        Err(DecodeError::UnexpectedEof)
-    );
+    assert_eq!(Vec::<u8>::decode(&mut reader), Err(DecodeError::UnexpectedEof));
 }
 
 #[test]

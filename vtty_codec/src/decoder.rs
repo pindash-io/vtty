@@ -26,9 +26,7 @@ pub struct Decoder<T> {
 
 impl<T> fmt::Debug for Decoder<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Decoder")
-            .field("buf", &self.buf)
-            .finish_non_exhaustive()
+        f.debug_struct("Decoder").field("buf", &self.buf).finish_non_exhaustive()
     }
 }
 
@@ -36,10 +34,7 @@ impl<T> Decoder<T> {
     /// An empty decoder.
     #[inline]
     pub const fn new() -> Self {
-        Self {
-            buf: Vec::new(),
-            marker: PhantomData,
-        }
+        Self { buf: Vec::new(), marker: PhantomData }
     }
 }
 
@@ -112,11 +107,7 @@ impl<T> fmt::Debug for DecodeIter<'_, T> {
 impl<'a, T: Decode> DecodeIter<'a, T> {
     /// Decodes values from `bytes`.
     pub fn new(bytes: &'a [u8]) -> Self {
-        Self {
-            reader: SliceReader::new(bytes),
-            done: false,
-            marker: PhantomData,
-        }
+        Self { reader: SliceReader::new(bytes), done: false, marker: PhantomData }
     }
 }
 
@@ -165,13 +156,14 @@ pub fn decode_iter<T: Decode>(bytes: &[u8]) -> DecodeIter<'_, T> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
+
     use super::*;
     use crate::error::DecodeError;
-    use alloc::vec;
 
     #[test]
     fn decoder_advance_incremental() {
-        // `Vec<u8>` encodes as varint len + bytes: [2, b'a', b'b'].
+        // `Vec<u8>` encodes as varint len + bytes; [2, b'a', b'b'].
         let mut dec = Decoder::<Vec<u8>>::new();
         assert_eq!(dec.advance(&[2]), Ok(None));
         assert_eq!(dec.advance(b"a"), Ok(None));
@@ -188,10 +180,7 @@ mod tests {
 
     #[test]
     fn decoder_finish_errors_on_truncated() {
-        assert_eq!(
-            Decoder::<Vec<u8>>::new().finish(),
-            Err(DecodeError::UnexpectedEof)
-        );
+        assert_eq!(Decoder::<Vec<u8>>::new().finish(), Err(DecodeError::UnexpectedEof));
         // A length prefix promising more bytes than arrived.
         let mut dec = Decoder::<Vec<u8>>::new();
         assert_eq!(dec.advance(&[3, b'a']), Ok(None));

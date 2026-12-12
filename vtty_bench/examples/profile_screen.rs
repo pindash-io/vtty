@@ -113,11 +113,7 @@ fn corpus(case: &str) -> Vec<u8> {
                     (i * 67) % 256,
                     (i * 13) % 256
                 );
-                line += if i % 2 == 1 {
-                    "\x1b[3mital\x1b[0m "
-                } else {
-                    "\x1b[4munder\x1b[0m "
-                };
+                line += if i % 2 == 1 { "\x1b[3mital\x1b[0m " } else { "\x1b[4munder\x1b[0m " };
             }
             line += "\r\n";
             line.repeat(BYTES / line.len() + 1).into_bytes()

@@ -37,8 +37,8 @@ Extracted from the design specification, trimmed to what this crate implements: 
 | the lone-mark fix                     | `vtty_width::emoji::finalize_lead` (crate-internal)                                                                                                      |
 | $`\mathsf{cont\_t}`$                  | `vtty_width::emoji::run_continues` (crate-internal)                                                                                                      |
 | the grapheme-breaker decision         | `vtty_width::composes_precomposed`                                                                                                                       |
-| cell↔char floor/ceil/end              | `vtty_width::{cell_col_char_from_widths, cell_col_char_ceil_from_widths, cell_col_char_end_from_widths}`                                                 |
-| cell↔byte floor/ceil + grapheme tails | `vtty_width::{cell_col_byte_widths, cell_col_byte_from_widths, cell_col_byte_ceil_from_widths, grapheme_end_from_widths, grapheme_tail_end_from_widths}` |
+| cell/char floor/ceil/end              | `vtty_width::{cell_col_char_from_widths, cell_col_char_ceil_from_widths, cell_col_char_end_from_widths}`                                                 |
+| cell/byte floor/ceil + grapheme tails | `vtty_width::{cell_col_byte_widths, cell_col_byte_from_widths, cell_col_byte_ceil_from_widths, grapheme_end_from_widths, grapheme_tail_end_from_widths}` |
 | $`B`$                                 | `SplitBoundaries.fb`, a sparse $`(byte, flags)`$ trace                                                                                                   |
 | $`F`$                                 | `SplitBoundaries.zwj_flushes`                                                                                                                            |
 | $`W`$                                 | `vtty_width::split_widths(text, &SplitBoundaries, a)`                                                                                                    |
@@ -65,8 +65,8 @@ Extracted from the design specification, trimmed to what this crate implements: 
 
 ```math
 \begin{aligned}
-\mathsf{CTRL}    &= \{ c : c < \texttt{0x20} \lor c = \texttt{0x7F} \} \\
-\mathsf{PRINT}   &= \{ c : \texttt{0x20} \le c \le \texttt{0x7E} \} \\
+\mathsf{CTRL}    &= \{ c : c < \texttt{0x20} \lor c = \texttt{0x7f} \} \\
+\mathsf{PRINT}   &= \{ c : \texttt{0x20} \le c \le \texttt{0x7e} \} \\
 \mathsf{SKIN}    &= [\texttt{U+1F3FB}, \texttt{U+1F3FF}] \\
 \mathsf{TAG}     &= [\texttt{U+E0020}, \texttt{U+E007F}] \\
 \mathsf{DAKUTEN} &= \{ \texttt{U+FF9E}, \texttt{U+FF9F} \}
@@ -224,7 +224,7 @@ fix(w, s):
   return w
 ```
 
-`hangul` is the two-bit GB6/GB7/GB8 state: bit 0 = a V may follow, bit 1 = a T may follow; `L → 1`, `LV → 3`, `V → 3`, `LVT → 2`, `T → 2`, else `0`.
+`hangul` is the two-bit GB6/GB7/GB8 state: bit 0 = a V may follow, bit 1 = a T may follow; `L = 1`, `LV = 3`, `V = 3`, `LVT = 2`, `T = 2`, else `0`.
 
 | text                                          | $`w_2`$        |
 | ---                                           | ---            |
@@ -464,7 +464,7 @@ Behaviours the layers above do not cover, plus the write-order API surface a str
 
 #### Canonical composition (grapheme-breaker decision)
 
-`composes_precomposed(base, mark)`: does `base` + `mark` have a Unicode canonical precomposed form (`e`+U+0301 → `é`)? A renderer inserts the ZWSP grapheme break only when this is true; a non-composing base (`◌`, symbols, CJK) keeps its grapheme intact so the GPOS mark anchor still positions the mark over the base. Scoped to the combining diacritical marks U+0300..=U+036F (the `ccmp` block); emoji selectors and Hangul jamo are excluded.
+`composes_precomposed(base, mark)`: does `base` + `mark` have a Unicode canonical precomposed form (`e`+U+0301 forms `é`)? A renderer inserts the ZWSP grapheme break only when this is true; a non-composing base (`◌`, symbols, CJK) keeps its grapheme intact so the GPOS mark anchor still positions the mark over the base. Scoped to the combining diacritical marks U+0300..=U+036F (the `ccmp` block); emoji selectors and Hangul jamo are excluded.
 
 Locked by `tests::composes_precomposed_scopes_to_diacritics`.
 
@@ -497,7 +497,7 @@ L jamo (U+1100) is 2 cells; V/T jamo (U+1160..=U+11FF) are zero-width continuati
 
 Locked by `tests::hangul_jamo_and_syllable_widths`.
 
-#### Cell↔char walkers
+#### Cell/char walkers
 
 Three char-index walkers over the precomputed `cell_widths` vector: a renderer's run char-range boundaries (floor/ceil/end):
 
@@ -505,7 +505,7 @@ Three char-index walkers over the precomputed `cell_widths` vector: a renderer's
 - `cell_col_char_ceil_from_widths(w, col)`: the first glyph at or past `col` (ceil; a 0-width char at the boundary is included).
 - `cell_col_char_end_from_widths(w, col)`: one past the glyph ENDING at `col`, including its trailing 0-width continuations. The boundary is inclusive (`cell + w >= col`, not `>`), so a glyph whose cell range ends exactly at `col` is included (the 2-cell ZWJ-family run-end case).
 
-These own every cell↔char boundary in one place, so grid width (not font advance) propagates through a renderer's run layout. The byte-level counterparts (`cell_col_byte_widths`, `cell_col_byte_from_widths`, `cell_col_byte_ceil_from_widths`) and the grapheme tails (`grapheme_end_from_widths`, `grapheme_tail_end_from_widths`) are locked by `tests::cell_col_char_boundaries_floor_ceil_end`, `tests::cell_col_byte_widths_steps_over_merged_emoji` and `tests::cell_col_boundaries_past_end`.
+These own every cell/char boundary in one place, so grid width (not font advance) propagates through a renderer's run layout. The byte-level counterparts (`cell_col_byte_widths`, `cell_col_byte_from_widths`, `cell_col_byte_ceil_from_widths`) and the grapheme tails (`grapheme_end_from_widths`, `grapheme_tail_end_from_widths`) are locked by `tests::cell_col_char_boundaries_floor_ceil_end`, `tests::cell_col_byte_widths_steps_over_merged_emoji` and `tests::cell_col_boundaries_past_end`.
 
 #### Write-order API surface
 

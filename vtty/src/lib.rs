@@ -39,9 +39,9 @@
 //! With `simd` (default), the parser uses SIMD scanning and UTF-8
 //! validation.
 //!
-//! Fused callbacks — [`print_line`](Perform::print_line),
+//! Fused callbacks ([`print_line`](Perform::print_line),
 //! [`print_crlf_line`](Perform::print_crlf_line), and
-//! [`print_cup`](Perform::print_cup) — collapse a printable run with its
+//! [`print_cup`](Perform::print_cup)) collapse a printable run with its
 //! trailing `\n`/`\r\n`/CUP into one callback; override them when the fused
 //! form renders differently from the split one.
 //!
@@ -68,7 +68,7 @@
 //! - Zero-allocation: one `print_bytes` per ASCII run, one `print_codepoints`
 //!   per non-ASCII run; CSI/OSC/DCS state is inline.
 //! - `no_std`: `simd` (default) enables SIMD scanning and UTF-8 validation;
-//!   `simd_transcode` adds the SIMD UTF-8→UTF-32 path.
+//!   `simd_transcode` adds the SIMD UTF-8 to UTF-32 path.
 //! - UTF-8: maximal-subpart substitution; 8-bit C1 controls (DEC "anywhere").
 //! - Wire protocols (on by default, opt out with `default-features = false`):
 //!   `reply` (DECRQSS/DECRQM/XTGETTCAP), `termcap` (`Cap`/`CapValue`, implies
@@ -106,14 +106,13 @@ mod parser;
 mod table;
 mod utf8;
 
+pub use limits::{DEFAULT_BATCH, MAX_OSC_PAYLOAD};
+pub use parser::Parser;
 pub use vtty_core::*;
+pub use vtty_simd::Scanner;
 #[cfg(feature = "status")]
 #[cfg_attr(docsrs, doc(cfg(feature = "status")))]
 pub use vtty_status::*;
-
-pub use limits::{DEFAULT_BATCH, MAX_OSC_PAYLOAD};
-pub use parser::Parser;
-pub use vtty_simd::Scanner;
 
 /// Compile-time guarantee.
 ///
@@ -133,12 +132,11 @@ pub mod prelude {
     #[cfg_attr(docsrs, doc(cfg(feature = "termcap")))]
     pub use crate::{Cap, CapValue};
     pub use crate::{
-        Charset, Charsets, ColorId, ColorSpec, ConformanceLevel, CursorStyle, Event, Key,
-        KeyEncoding, KeyEventKind, KeyLocation, KeyModes, KeySpec, KittyFlags, Modifiers,
-        MouseButton, MouseTracking, Parser, Perform, Recording, Scs, Sgr, SgrEffect, SgrFlags,
-        State, StyleFlags, TermFlags, UnderlineStyle,
+        Charset, Charsets, ColorId, ColorSpec, ConformanceLevel, CursorStyle, DEFAULT_BG_ID,
+        DEFAULT_FG_ID, Event, Key, KeyEncoding, KeyEventKind, KeyLocation, KeyModes, KeySpec,
+        KittyFlags, Modifiers, MouseButton, MouseTracking, Parser, Perform, Recording, Scs, Sgr,
+        SgrEffect, SgrFlags, State, StyleFlags, TermFlags, UnderlineStyle,
     };
-    pub use crate::{DEFAULT_BG_ID, DEFAULT_FG_ID};
     #[cfg(feature = "status")]
     #[cfg_attr(docsrs, doc(cfg(feature = "status")))]
     pub use crate::{PerformProgramStatus, ProgramStatus, StatusKind, StatusState};

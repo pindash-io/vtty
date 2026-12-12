@@ -3,9 +3,9 @@
 
 //! Cell-column and byte-column mappings, and the ASCII scans.
 
-use crate::*;
-
 use vtty_simd::Scanner;
+
+use crate::*;
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
@@ -14,10 +14,7 @@ fn cell_col_byte_widths_steps_over_a_broken_family() {
     let text = "\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}\u{FE0E}";
     assert_eq!(cell_col_byte_widths(text, 0), 0);
     assert_eq!(cell_col_byte_widths(text, 1), 0);
-    assert_eq!(
-        cell_col_byte_widths(text, 2),
-        "\u{1F469}\u{200D}\u{1F468}\u{200D}".len()
-    );
+    assert_eq!(cell_col_byte_widths(text, 2), "\u{1F469}\u{200D}\u{1F468}\u{200D}".len());
     assert_eq!(cell_col_byte_widths(text, 3), text.len());
 }
 
@@ -34,20 +31,20 @@ fn cell_advance_snaps_to_grid() {
 
 #[test]
 fn cell_col_char_boundaries_floor_ceil_end() {
-    // "👍🏽x" → widths [2, 0, 1]: wide lead, zero-width modifier, ASCII.
+    // "👍🏽x" has widths [2, 0, 1]: wide lead, zero-width modifier, ASCII.
     let w = [2, 0, 1];
-    // Floor: a column inside a wide glyph maps to its lead char.
+    // Floor; a column inside a wide glyph maps to its lead char.
     assert_eq!(cell_col_char_from_widths(&w, 0), 0);
     assert_eq!(cell_col_char_from_widths(&w, 1), 0);
     assert_eq!(cell_col_char_from_widths(&w, 2), 2);
     assert_eq!(cell_col_char_from_widths(&w, 3), 3);
-    // Ceil: the first char whose start cell is at or past the column; a
+    // Ceil; the first char whose start cell is at or past the column; a
     // zero-width continuation at the boundary is included.
     assert_eq!(cell_col_char_ceil_from_widths(&w, 0), 0);
     assert_eq!(cell_col_char_ceil_from_widths(&w, 1), 1);
     assert_eq!(cell_col_char_ceil_from_widths(&w, 2), 1);
     assert_eq!(cell_col_char_ceil_from_widths(&w, 3), 3);
-    // End: one past the glyph ending at the column, trailing zero-width
+    // End; one past the glyph ending at the column, trailing zero-width
     // continuations included.
     assert_eq!(cell_col_char_end_from_widths(&w, 0), 2);
     assert_eq!(cell_col_char_end_from_widths(&w, 1), 2);
@@ -108,16 +105,16 @@ fn cell_col_boundaries_past_end() {
 
 #[test]
 fn col_byte_walkers_floor_and_ceil() {
-    // "中ab" → widths [2, 1, 1]; 中 is 3 UTF-8 bytes.
+    // "中ab" has widths [2, 1, 1]; 中 is 3 UTF-8 bytes.
     let text = "中ab";
     let w = [2, 1, 1];
-    // Floor: a column inside a wide glyph maps to its leading byte.
+    // Floor; a column inside a wide glyph maps to its leading byte.
     assert_eq!(cell_col_byte_from_widths(text, &w, 0), 0);
     assert_eq!(cell_col_byte_from_widths(text, &w, 1), 0);
     assert_eq!(cell_col_byte_from_widths(text, &w, 2), 3);
     assert_eq!(cell_col_byte_from_widths(text, &w, 3), 4);
     assert_eq!(cell_col_byte_from_widths(text, &w, 99), text.len());
-    // Ceil: a column on a wide glyph's second cell returns the byte after
+    // Ceil; a column on a wide glyph's second cell returns the byte after
     // the wide char, so a straddling boundary drops it whole.
     assert_eq!(cell_col_byte_ceil_from_widths(text, &w, 0), 0);
     assert_eq!(cell_col_byte_ceil_from_widths(text, &w, 1), 3);
@@ -128,7 +125,7 @@ fn col_byte_walkers_floor_and_ceil() {
 
 #[test]
 fn grapheme_end_and_tail_end_walkers() {
-    // "⚠\u{FE0F}x" → widths [2, 0, 1]; ⚠ and VS16 are 3 UTF-8 bytes each.
+    // "⚠\u{FE0F}x" has widths [2, 0, 1]; ⚠ and VS16 are 3 UTF-8 bytes each.
     let text = "⚠\u{FE0F}x";
     let w = [2, 0, 1];
     // Cluster end from the base byte spans the base PLUS its zero-width

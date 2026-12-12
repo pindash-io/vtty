@@ -17,6 +17,7 @@ macro_rules! private_modes {
         /// The DEC private-mode parameter (`? Pm h/l` / DECRQM). `0` for
         /// ANSI modes (insert, `CSI 4 h`) and for [`TermFlags::NONE`].
         #[inline]
+        #[must_use]
         pub const fn private_param(self) -> i32 {
             match self {
                 $(Self::$flag => $param,)+
@@ -24,7 +25,7 @@ macro_rules! private_modes {
             }
         }
 
-        /// Reverse lookup for DECRQM's numeric parameter; unknown →
+        /// Reverse lookup for DECRQM's numeric parameter; unknown maps to
         /// [`TermFlags::NONE`].
         #[inline]
         pub const fn from_private_param(param: i32) -> Self {
@@ -192,11 +193,11 @@ impl TermFlags {
         UNICODE_CORE => 2027,                // DEC 2027
         COLOR_SCHEME_UPDATES => 2031,        // XTCOLORMOD
         IN_BAND_RESIZE => 2048,              // DEC 2048
-        SMOOTH_SCROLL => 4,                   // DECSCLM
-        PRINT_FORM_FEED => 18,                // DECPFF
-        PRINT_EXTENT => 19,                   // DECPEX
-        HEBREW_ENCODING => 35,                // DECHEBM
-        NATIONAL_REPLACEMENT => 42,           // DECNRCM
+        SMOOTH_SCROLL => 4,                  // DECSCLM
+        PRINT_FORM_FEED => 18,               // DECPFF
+        PRINT_EXTENT => 19,                  // DECPEX
+        HEBREW_ENCODING => 35,               // DECHEBM
+        NATIONAL_REPLACEMENT => 42,          // DECNRCM
     }
 
     /// Mouse-tracking + protocol modes; reset on alt-screen entry so pagers
@@ -270,35 +271,17 @@ mod tests {
         assert_eq!(TermFlags::from_private_param(12), TermFlags::CURSOR_BLINK);
         assert_eq!(TermFlags::from_private_param(1000), TermFlags::MOUSE_NORMAL);
         assert_eq!(TermFlags::from_private_param(1006), TermFlags::MOUSE_SGR);
-        assert_eq!(
-            TermFlags::from_private_param(1047),
-            TermFlags::ALT_SCREEN_1047
-        );
-        assert_eq!(
-            TermFlags::from_private_param(1049),
-            TermFlags::ALT_SCREEN_1049
-        );
+        assert_eq!(TermFlags::from_private_param(1047), TermFlags::ALT_SCREEN_1047);
+        assert_eq!(TermFlags::from_private_param(1049), TermFlags::ALT_SCREEN_1049);
         assert_eq!(TermFlags::from_private_param(66), TermFlags::KEYPAD_KEYS);
-        assert_eq!(
-            TermFlags::from_private_param(67),
-            TermFlags::BACKARROW_KEY_MODE
-        );
+        assert_eq!(TermFlags::from_private_param(67), TermFlags::BACKARROW_KEY_MODE);
         assert_eq!(TermFlags::from_private_param(1035), TermFlags::NUMLOCK);
         // 4 is both IRM (ANSI) and DECSCLM (DEC private).
         assert_eq!(TermFlags::from_private_param(4), TermFlags::SMOOTH_SCROLL);
-        assert_eq!(
-            TermFlags::from_private_param(18),
-            TermFlags::PRINT_FORM_FEED
-        );
+        assert_eq!(TermFlags::from_private_param(18), TermFlags::PRINT_FORM_FEED);
         assert_eq!(TermFlags::from_private_param(19), TermFlags::PRINT_EXTENT);
-        assert_eq!(
-            TermFlags::from_private_param(35),
-            TermFlags::HEBREW_ENCODING
-        );
-        assert_eq!(
-            TermFlags::from_private_param(42),
-            TermFlags::NATIONAL_REPLACEMENT
-        );
+        assert_eq!(TermFlags::from_private_param(35), TermFlags::HEBREW_ENCODING);
+        assert_eq!(TermFlags::from_private_param(42), TermFlags::NATIONAL_REPLACEMENT);
         assert_eq!(TermFlags::from_private_param(999), TermFlags::NONE);
     }
 
@@ -317,26 +300,17 @@ mod tests {
     #[test]
     fn mode_line_mouse_paste_table() {
         assert_eq!(TermFlags::from_private_param(9), TermFlags::MOUSE_X10);
-        assert_eq!(
-            TermFlags::from_private_param(2004),
-            TermFlags::BRACKETED_PASTE
-        );
+        assert_eq!(TermFlags::from_private_param(2004), TermFlags::BRACKETED_PASTE);
         assert_eq!(TermFlags::MOUSE_X10.private_param(), 9);
         assert_eq!(TermFlags::BRACKETED_PASTE.private_param(), 2004);
     }
 
     #[test]
     fn mode_code_ansi_vs_private() {
-        // ANSI modes (no `?`): KAM 2, IRM 4, SRM 12, LNM 20.
-        assert_eq!(
-            TermFlags::from_mode_code(2, false),
-            TermFlags::KEYBOARD_ACTION
-        );
+        // ANSI modes (no `?`) map 2 to KAM, 4 to IRM, 12 to SRM, 20 to LNM.
+        assert_eq!(TermFlags::from_mode_code(2, false), TermFlags::KEYBOARD_ACTION);
         assert_eq!(TermFlags::from_mode_code(4, false), TermFlags::INSERT);
-        assert_eq!(
-            TermFlags::from_mode_code(12, false),
-            TermFlags::SEND_RECEIVE
-        );
+        assert_eq!(TermFlags::from_mode_code(12, false), TermFlags::SEND_RECEIVE);
         assert_eq!(TermFlags::from_mode_code(20, false), TermFlags::LINEFEED);
         // They are not DEC private modes, so the `?` form is unknown (except
         // 4 and 12, which are also DECSCLM and cursor-blink in the private
@@ -346,10 +320,7 @@ mod tests {
         assert_eq!(TermFlags::from_mode_code(12, true), TermFlags::CURSOR_BLINK);
         assert_eq!(TermFlags::from_mode_code(20, true), TermFlags::NONE);
         // DEC private modes only resolve in the `?` form.
-        assert_eq!(
-            TermFlags::from_mode_code(25, true),
-            TermFlags::CURSOR_VISIBLE
-        );
+        assert_eq!(TermFlags::from_mode_code(25, true), TermFlags::CURSOR_VISIBLE);
         assert_eq!(TermFlags::from_mode_code(25, false), TermFlags::NONE);
         assert_eq!(TermFlags::from_mode_code(1006, true), TermFlags::MOUSE_SGR);
         assert_eq!(TermFlags::from_mode_code(1006, false), TermFlags::NONE);
@@ -361,7 +332,7 @@ mod tests {
     #[test]
     fn mode_code_any_lookup() {
         // XTSAVE/XTRESTORE look up any tracked mode by code, DEC private
-        // first (the sequences are `?`-prefixed). 4 is ambiguous: DECSCLM
+        // first (the sequences are `?`-prefixed). 4 is ambiguous; DECSCLM
         // wins over IRM.
         assert_eq!(TermFlags::from_any_mode_code(4), TermFlags::SMOOTH_SCROLL);
         assert_eq!(TermFlags::from_any_mode_code(20), TermFlags::LINEFEED);

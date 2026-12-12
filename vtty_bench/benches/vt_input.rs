@@ -172,7 +172,7 @@ fn utf8_mixed(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0..40 {
         line += &format!("ascii{i} ");
-        line += "日本語テキスト ";
+        line += "詠泳咏怺栐咏水 ";
         line += "🚀✨🎯 ";
         line += "e\u{301} ";
     }
@@ -195,11 +195,7 @@ fn ansi_mixed(total: usize) -> Vec<u8> {
             (i * 67) % 256,
             (i * 13) % 256
         );
-        line += if i % 2 == 1 {
-            "\x1b[3mital\x1b[0m "
-        } else {
-            "\x1b[4munder\x1b[0m "
-        };
+        line += if i % 2 == 1 { "\x1b[3mital\x1b[0m " } else { "\x1b[4munder\x1b[0m " };
     }
     line += "\r\n";
     line.repeat(total / line.len() + 1).into_bytes()
@@ -209,11 +205,7 @@ fn ansi_mixed(total: usize) -> Vec<u8> {
 fn ansi_two_styles(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0_u32..30 {
-        line += if i.is_multiple_of(2) {
-            "\x1b[31mword\x1b[0m "
-        } else {
-            "\x1b[44mword\x1b[0m "
-        };
+        line += if i.is_multiple_of(2) { "\x1b[31mword\x1b[0m " } else { "\x1b[44mword\x1b[0m " };
     }
     line += "\r\n";
     line.repeat(total / line.len() + 1).into_bytes()
@@ -276,7 +268,7 @@ fn bracketed_paste(total: usize) -> Vec<u8> {
     for i in 0..20 {
         line += &format!("pasted block {i}: ");
         line += "quoted 'text' and \"double\" quotes\t";
-        line += "日本語 🚀 ";
+        line += "詠泳咏 🚀 ";
         line += "\x1b[32mstyled\x1b[0m ";
         line += "\r\n";
     }
@@ -362,11 +354,7 @@ fn tui_redraw(total: usize) -> Vec<u8> {
     frame += "\x1b[?1049h\x1b[?25l";
     for row in 1..=ROWS {
         frame += &format!("\x1b[{row};1H");
-        frame += if row.is_multiple_of(2) {
-            "\x1b[1;32m"
-        } else {
-            "\x1b[1;36m"
-        };
+        frame += if row.is_multiple_of(2) { "\x1b[1;32m" } else { "\x1b[1;36m" };
         frame += &format!("row {row:<4} status ok\x1b[0m");
         frame += "\x1b[K";
         frame += "\r\n";
@@ -382,11 +370,7 @@ fn cli_color(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0_u32..12 {
         line += "\x1b[m";
-        line += if i.is_multiple_of(2) {
-            "\x1b[32m"
-        } else {
-            "\x1b[31m"
-        };
+        line += if i.is_multiple_of(2) { "\x1b[32m" } else { "\x1b[31m" };
         line += "modified file.rs\x1b[0m\n";
         line += "\x1b[33mwarning\x1b[m: something\n";
     }
@@ -548,10 +532,7 @@ fn bench_vt_screen(c: &mut Criterion) {
 
 /// Total bytes for the bandwidth/parallel groups (`VTTY_BENCH_BYTES`).
 fn bench_bytes() -> usize {
-    std::env::var("VTTY_BENCH_BYTES")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(512 * 1024 * 1024)
+    std::env::var("VTTY_BENCH_BYTES").ok().and_then(|v| v.parse().ok()).unwrap_or(512 * 1024 * 1024)
 }
 
 /// Thread count for the parallel group (`VTTY_BENCH_THREADS`).
@@ -559,11 +540,7 @@ fn bench_threads() -> usize {
     std::env::var("VTTY_BENCH_THREADS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or_else(|| {
-            std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(1)
-        })
+        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1))
         .max(1)
 }
 
@@ -640,11 +617,7 @@ fn bench_vt_parallel(c: &mut Criterion) {
         group.throughput(Throughput::Bytes(bytes.len() as u64));
         group.bench_function(BenchmarkId::new("vtty", *case), |b| {
             b.iter_batched(
-                || {
-                    bytes
-                        .chunks(bytes.len().div_ceil(threads))
-                        .collect::<Vec<_>>()
-                },
+                || bytes.chunks(bytes.len().div_ceil(threads)).collect::<Vec<_>>(),
                 |chunks| {
                     std::thread::scope(|scope| {
                         for chunk in chunks {
@@ -751,10 +724,7 @@ fn bench_vt_recordings(c: &mut Criterion) {
             "vtty-screen",
             case,
             bytes,
-            (
-                vtty::Parser::new(),
-                vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),
-            ),
+            (vtty::Parser::new(), vtty_screen::Screen::new(u32::from(COLS), u32::from(ROWS)),),
             |(mut parser, mut screen)| {
                 parser.advance(&mut screen, bytes);
                 screen

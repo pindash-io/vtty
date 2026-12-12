@@ -47,14 +47,7 @@ impl Screen {
                 c..c + n,
             )
         } else {
-            (
-                start + n * width..end,
-                start,
-                end - n * width..end,
-                c + n..b + 1,
-                c,
-                b + 1 - n..b + 1,
-            )
+            (start + n * width..end, start, end - n * width..end, c + n..b + 1, c, b + 1 - n..b + 1)
         };
 
         self.active.cells.copy_within(src, dst);
@@ -88,9 +81,7 @@ impl Screen {
             if n == 0 {
                 return;
             }
-            self.active
-                .cells
-                .copy_within(row + start..end - n, row + start + n);
+            self.active.cells.copy_within(row + start..end - n, row + start + n);
             self.active.cells[row + start..row + start + n].fill(Cell::default());
             return;
         }
@@ -112,9 +103,7 @@ impl Screen {
         if del == 0 {
             return;
         }
-        self.active
-            .cells
-            .copy_within(row + start + del..end, row + start);
+        self.active.cells.copy_within(row + start + del..end, row + start);
         self.active.cells[end - del..end].fill(Cell::default());
     }
 }

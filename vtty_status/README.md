@@ -36,7 +36,7 @@ struct Screen;
 impl Perform for Screen {}
 
 impl PerformProgramStatus for Screen {
-    fn program_status(&mut self, status: &ProgramStatus) {
+    fn program_status(&mut self, status: ProgramStatus) {
         // OSC 7501 state arrived.
     }
 }

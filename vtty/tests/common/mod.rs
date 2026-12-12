@@ -7,24 +7,16 @@
 //! streams can be compared directly.
 
 // Each test crate uses a different subset of these helpers.
-#![allow(
-    dead_code,
-    reason = "each test crate uses a different subset of these helpers"
-)]
+#![allow(dead_code, reason = "each test crate uses a different subset of these helpers")]
 
 use smallvec::SmallVec;
-
 use vtty::Event;
 
 /// Flattens a nested sub-param iterator into the flat `i32` vector [`Event`]
 /// uses.
 macro_rules! flat_params {
     ($params:expr) => {
-        $params
-            .iter()
-            .flatten()
-            .map(|&v| v as i32)
-            .collect::<SmallVec<i32, 8>>()
+        $params.iter().flatten().map(|&v| v as i32).collect::<SmallVec<i32, 8>>()
     };
 }
 
@@ -73,10 +65,8 @@ impl vte::Perform for VteRec {
         });
     }
     fn esc_dispatch(&mut self, int: &[u8], _ignore: bool, b: u8) {
-        self.acts.push(Event::EscDispatch {
-            intermediates: int.iter().copied().collect(),
-            byte: b,
-        });
+        self.acts
+            .push(Event::EscDispatch { intermediates: int.iter().copied().collect(), byte: b });
     }
     fn hook(&mut self, params: &vte::Params, int: &[u8], _ignore: bool, f: char) {
         self.acts.push(Event::DcsHook {
@@ -122,9 +112,7 @@ impl rio_vt::performer::parser::Perform for RioRec {
     }
     fn print_codepoints(&mut self, codepoints: &[u32]) {
         self.acts.extend(
-            codepoints
-                .iter()
-                .map(|&cp| Event::Print(char::from_u32(cp).unwrap_or('\u{FFFD}'))),
+            codepoints.iter().map(|&cp| Event::Print(char::from_u32(cp).unwrap_or('\u{FFFD}'))),
         );
     }
     fn execute(&mut self, b: u8) {
@@ -145,10 +133,8 @@ impl rio_vt::performer::parser::Perform for RioRec {
         });
     }
     fn esc_dispatch(&mut self, int: &[u8], _ignore: bool, b: u8) {
-        self.acts.push(Event::EscDispatch {
-            intermediates: int.iter().copied().collect(),
-            byte: b,
-        });
+        self.acts
+            .push(Event::EscDispatch { intermediates: int.iter().copied().collect(), byte: b });
     }
     fn hook(
         &mut self,
@@ -239,12 +225,7 @@ pub(crate) fn corpus() -> Vec<Vec<u8>> {
 
     // Private markers are only a valid CSI prefix; after a param the DEC
     // machine drops the sequence.
-    for seq in [
-        &b"\x1b[1>m"[..],
-        &b"\x1b[1;2?m"[..],
-        &b"\x1b[?1>m"[..],
-        &b"\x1b[>?m"[..],
-    ] {
+    for seq in [&b"\x1b[1>m"[..], &b"\x1b[1;2?m"[..], &b"\x1b[?1>m"[..], &b"\x1b[>?m"[..]] {
         v.push(seq.to_vec());
     }
 
@@ -271,14 +252,14 @@ pub(crate) fn corpus() -> Vec<Vec<u8>> {
     v.push(vec![0x80]); // lone continuation
     v.push(vec![0xc0]); // invalid 2-byte lead alone
     v.push(vec![0xf5]); // invalid lead (U+110000+ / 5-byte lead)
-    v.push(vec![0xf1, 0xfb]); // 0xFB is not a continuation byte
+    v.push(vec![0xf1, 0xfb]); // 0xfb is not a continuation byte
     v.push(vec![0xff, 0xf1, 0xfb]); // invalid lead + valid lead + invalid byte
     // Invalid second byte on a constrained lead: not a truncated partial,
     // both parsers decode it as U+FFFD.
     v.push(vec![0xf4, 0xad]);
-    v.push(vec![0xe0, 0x80]); // 0xE0 requires 0xA0..=0xBF
-    v.push(vec![0xed, 0xa0, 0x80]); // 0xED excludes surrogates
-    v.push(vec![0xf0, 0x80, 0x80, 0x80]); // 0xF0 requires 0x90..=0xBF
+    v.push(vec![0xe0, 0x80]); // 0xe0 requires 0xa0..=0xbf
+    v.push(vec![0xed, 0xa0, 0x80]); // 0xed excludes surrogates
+    v.push(vec![0xf0, 0x80, 0x80, 0x80]); // 0xf0 requires 0x90..=0xbf
 
     // CAN/SUB inside a CSI, ESC aborts and restarts.
     v.push(b"\x1b[1\x18;2m".to_vec());
@@ -537,17 +518,14 @@ pub(crate) fn normalize(events: &[Event]) -> Vec<Event> {
                     out.push(Event::Print(b as char));
                 }
             }
-            Event::CsiDispatch {
-                params,
-                sep: _,
-                intermediates,
-                final_byte,
-            } => out.push(Event::CsiDispatch {
-                params: params.clone(),
-                sep: 0,
-                intermediates: intermediates.clone(),
-                final_byte: *final_byte,
-            }),
+            Event::CsiDispatch { params, sep: _, intermediates, final_byte } => {
+                out.push(Event::CsiDispatch {
+                    params: params.clone(),
+                    sep: 0,
+                    intermediates: intermediates.clone(),
+                    final_byte: *final_byte,
+                });
+            }
             other => out.push(other.clone()),
         }
     }

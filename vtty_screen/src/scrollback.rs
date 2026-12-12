@@ -25,10 +25,7 @@ pub(crate) struct Scrollback {
 impl Scrollback {
     /// An empty scrollback with capacity `max`.
     pub(crate) fn new(max: usize) -> Self {
-        Self {
-            lines: VecDeque::new(),
-            max,
-        }
+        Self { lines: VecDeque::new(), max }
     }
 
     /// The number of retained lines.
@@ -43,7 +40,7 @@ impl Scrollback {
         self.max
     }
 
-    /// Drop all retained lines.
+    /// Drops all retained lines.
     pub(crate) fn clear(&mut self) {
         self.lines.clear();
     }
@@ -87,12 +84,12 @@ impl Scrollback {
         self.lines.get(i).map(|(row, _)| row.as_slice())
     }
 
-    /// Iterate over `(cells, continuation)` in oldest-first order.
+    /// Iterates over `(cells, continuation)` in oldest-first order.
     pub(crate) fn iter(&self) -> impl Iterator<Item = &(Vec<Cell>, bool)> {
         self.lines.iter()
     }
 
-    /// Replace the retained lines with `lines`, keeping the capacity.
+    /// Replaces the retained lines with `lines`, keeping the capacity.
     pub(crate) fn replace(&mut self, lines: Vec<(Vec<Cell>, bool)>) {
         self.lines = lines.into();
     }

@@ -6,13 +6,12 @@
 //! The emoji property source for the segmentation DFA lives in
 //! [`crate::Properties::from_icu`].
 
-use icu_properties::CodePointMapData;
-use icu_properties::CodePointMapDataBorrowed;
-use icu_properties::CodePointSetData;
-use icu_properties::CodePointSetDataBorrowed;
-use icu_properties::props::ExtendedPictographic;
 use icu_properties::props::{
-    DefaultIgnorableCodePoint, EastAsianWidth, GeneralCategory, GraphemeClusterBreak,
+    DefaultIgnorableCodePoint, EastAsianWidth, ExtendedPictographic, GeneralCategory,
+    GraphemeClusterBreak,
+};
+use icu_properties::{
+    CodePointMapData, CodePointMapDataBorrowed, CodePointSetData, CodePointSetDataBorrowed,
 };
 
 use crate::properties::Gcb;
@@ -25,6 +24,7 @@ use crate::properties::Gcb;
 ///   `1`.
 ///
 /// [`crate::cell_width`] uses the baked table instead.
+#[must_use]
 pub fn width_icu(cp: char) -> usize {
     const GC: CodePointMapDataBorrowed<'static, GeneralCategory> = CodePointMapData::new();
     const EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> = CodePointMapData::new();
@@ -34,9 +34,9 @@ pub fn width_icu(cp: char) -> usize {
 
     match cp as u32 {
         // unicode-width's documented special cases (see the generator).
-        0x115F | 0x17A4 => 2,
-        0x2D7F => 1,
-        0x1160..=0x11FF | 0xD7B0..=0xD7C6 | 0xD7CB..=0xD7FB => 0,
+        0x115f | 0x17a4 => 2,
+        0x2d7f => 1,
+        0x1160..=0x11ff | 0xd7b0..=0xd7c6 | 0xd7cb..=0xd7fb => 0,
         _ => match GC.get(cp) {
             // Control and surrogate have no width; non-spacing and
             // enclosing marks (Mn, Me) are zero cells. Spacing marks (Mc)
@@ -64,25 +64,25 @@ const fn is_curated_zero_width(cp: u32) -> bool {
     matches!(
         cp,
         0x0605
-            | 0x070F
+            | 0x070f
             | 0x0890
             | 0x0891
-            | 0x08E2
-            | 0x0D4E
-            | 0xA8FA
-            | 0x111C2
-            | 0x111C3
-            | 0x113D1
-            | 0x1193F
+            | 0x08e2
+            | 0x0d4e
+            | 0xa8fa
+            | 0x111c2
+            | 0x111c3
+            | 0x113d1
+            | 0x1193f
             | 0x11941
-            | 0x11A84
-            | 0x11A85
-            | 0x11A86
-            | 0x11A87
-            | 0x11A88
-            | 0x11A89
-            | 0x11D46
-            | 0x11F02
+            | 0x11a84
+            | 0x11a85
+            | 0x11a86
+            | 0x11a87
+            | 0x11a88
+            | 0x11a89
+            | 0x11d46
+            | 0x11f02
     )
 }
 

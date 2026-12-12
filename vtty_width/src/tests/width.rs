@@ -131,11 +131,7 @@ fn cell_widths_from_codepoints_matches_str() {
     ];
     for text in samples {
         let cps: Vec<u32> = text.chars().map(u32::from).collect();
-        assert_eq!(
-            cell_widths_from_codepoints(&cps),
-            cell_widths(text),
-            "mismatch for {text:?}"
-        );
+        assert_eq!(cell_widths_from_codepoints(&cps), cell_widths(text), "mismatch for {text:?}");
     }
 }
 
@@ -150,7 +146,7 @@ fn text_default_emoji_stay_one_cell() {
     assert_eq!(cell_widths("❤\u{FE0F}"), vec![2, 0]);
     assert_eq!(cell_widths("↕\u{FE0F}"), vec![2, 0]);
     // A combining mark attaches to the text-default base without widening
-    // it: only VS16/VS15 or a ZWJ-family membership changes the width.
+    // it; only VS16/VS15 or a ZWJ-family membership changes the width.
     assert_eq!(cell_widths("❤\u{301}"), vec![1, 0]);
     assert_eq!(cell_widths("↕\u{301}"), vec![1, 0]);
     // An Emoji_Presentation base stays 2 cells with a combining mark.
@@ -173,10 +169,7 @@ fn cell_widths_merges_vs16_and_zwj_emoji() {
     assert_eq!(cell_widths("▶\u{FE0F}\u{FE0E}"), vec![2, 0, 0]);
     assert_eq!(cell_widths("😐\u{FE0E}\u{FE0F}"), vec![1, 0, 0]);
     // A ZWJ family emoji is one 2-cell unit; the components contribute 0.
-    assert_eq!(
-        cell_widths("👨\u{200D}👩\u{200D}👧\u{200D}👦x"),
-        vec![2, 0, 0, 0, 0, 0, 0, 1]
-    );
+    assert_eq!(cell_widths("👨\u{200D}👩\u{200D}👧\u{200D}👦x"), vec![2, 0, 0, 0, 0, 0, 0, 1]);
     // Plain CJK is still per-char 2, ASCII per-char 1.
     assert_eq!(cell_widths("中ab"), vec![2, 1, 1]);
     // A skin-tone modifier stays zero-width, the base emoji stays 2.
@@ -191,10 +184,7 @@ fn cell_widths_merges_vs16_and_zwj_emoji() {
     // ZWJ sequences with VS16 on one or both sides stay one 2-cell unit
     // (ratatui: "🐻❄️" and "👁️🗨️" are single 2-wide emoji).
     assert_eq!(cell_widths("🐻\u{200D}❄\u{FE0F}x"), vec![2, 0, 0, 0, 1]);
-    assert_eq!(
-        cell_widths("👁\u{FE0F}\u{200D}🗨\u{FE0F}x"),
-        vec![2, 0, 0, 0, 0, 1]
-    );
+    assert_eq!(cell_widths("👁\u{FE0F}\u{200D}🗨\u{FE0F}x"), vec![2, 0, 0, 0, 0, 1]);
     // ASCII prefix + non-ASCII tail (exercises the SIMD ASCII split).
     assert_eq!(cell_widths("ab中😀c"), vec![1, 1, 2, 2, 1]);
     // `1` + VS16 + U+20E3 is one 2-cell keycap; without the U+20E3 the
@@ -225,10 +215,7 @@ fn vs15_breaks_a_zwj_family() {
         vec![2, 0, 0, 0, 1, 0, 1]
     );
     // VS15 on the SECOND member breaks the couple the same way.
-    assert_eq!(
-        cell_widths("\u{1F469}\u{200D}\u{1F468}\u{FE0E}"),
-        vec![2, 0, 1, 0]
-    );
+    assert_eq!(cell_widths("\u{1F469}\u{200D}\u{1F468}\u{FE0E}"), vec![2, 0, 1, 0]);
     // A four-person family with VS15 on the last member: the first three
     // stay a family (2 cells) + a text-presentation 👦 (1 cell).
     assert_eq!(
@@ -236,16 +223,13 @@ fn vs15_breaks_a_zwj_family() {
         vec![2, 0, 0, 0, 0, 0, 1, 0]
     );
     // VS16 (emoji presentation) on the last member does NOT break the
-    // family: it is a valid emoji presentation sequence element.
+    // family; it is a valid emoji presentation sequence element.
     assert_eq!(
         cell_widths("\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}\u{FE0F}"),
         vec![2, 0, 0, 0, 0, 0]
     );
     // The unbroken family still collapses to one 2-cell glyph.
-    assert_eq!(
-        cell_widths("\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}"),
-        vec![2, 0, 0, 0, 0]
-    );
+    assert_eq!(cell_widths("\u{1F469}\u{200D}\u{1F468}\u{200D}\u{1F467}"), vec![2, 0, 0, 0, 0]);
 }
 
 /// The fuzz-minimized fixture prefix.
@@ -336,10 +320,7 @@ fn lone_zwj_is_ignored() {
 fn mark_after_space_followed_by_mark_is_standalone() {
     // A mark after a space attaches to it, unless another mark follows: the
     // first mark then needs its own cell to give the second a base.
-    assert_eq!(
-        cell_widths("佞\u{1FE0F} \u{0320}\u{0320}\u{FF76}"),
-        vec![2, 1, 1, 1, 0, 1]
-    );
+    assert_eq!(cell_widths("佞\u{1FE0F} \u{0320}\u{0320}\u{FF76}"), vec![2, 1, 1, 1, 0, 1]);
     // Single mark after a space attaches (existing behavior).
     assert_eq!(cell_widths("❤ \u{0301}"), vec![1, 1, 0]);
     // Two marks after a visible base attach to it (the base is visible).
@@ -373,10 +354,7 @@ fn halfwidth_sound_mark_does_not_attach_to_emoji_base() {
     assert_eq!(cell_widths("❤\u{fe0f}ﾞ"), vec![2, 0, 1]);
     // The whole-text DFA still ZWJ-joins `❤` into the `👨` family
     // (`[0, 0]`), but the halfwidth `ﾞ` stays 1 cell.
-    assert_eq!(
-        cell_widths("瘀ｶﾞ👨\u{200d}❤\u{fe0f}ﾞ"),
-        vec![2, 1, 1, 2, 0, 0, 0, 1]
-    );
+    assert_eq!(cell_widths("瘀ｶﾞ👨\u{200d}❤\u{fe0f}ﾞ"), vec![2, 1, 1, 2, 0, 0, 0, 1]);
 }
 
 #[test]
@@ -387,21 +365,11 @@ fn tui_symbols_are_single_cell() {
         '─', '│', '┌', '┐', '└', '┘', '╭', '╮', '╰', '╯', '▀', '▄', '█', '▌', '▐', '░', '▒', '▓',
         '⠿', '⣿', '•', '●', '○', '←', '→', '↑', '↓',
     ] {
-        assert_eq!(
-            cell_width(c),
-            Some(1),
-            "U+{:04X} should be 1 cell",
-            c as u32
-        );
+        assert_eq!(cell_width(c), Some(1), "U+{:04X} should be 1 cell", c as u32);
     }
     // Keycap / key symbols gitui uses for its keybinding hints.
     for c in ['⌥', '⌦', '⌫', '⎋', '⏎', '⇥', '⇧', '⇞', '▸', '▾', '✓', '…'] {
-        assert_eq!(
-            cell_width(c),
-            Some(1),
-            "U+{:04X} should be 1 cell",
-            c as u32
-        );
+        assert_eq!(cell_width(c), Some(1), "U+{:04X} should be 1 cell", c as u32);
     }
 }
 
@@ -451,10 +419,7 @@ fn stray_zwj_after_non_emoji_does_not_swallow_next() {
     // A ZWJ after a CJK char is a stray joiner (DFA Start rejects it): the
     // emoji after it is a fresh 2-cell glyph, not a 0-width continuation.
     assert_eq!(cell_widths("侞\u{200D}\u{200D}👍"), vec![2, 0, 0, 2]);
-    assert_eq!(
-        cell_widths("👍侞\u{200D}\u{200D}👍侞"),
-        vec![2, 2, 0, 0, 2, 2]
-    );
+    assert_eq!(cell_widths("👍侞\u{200D}\u{200D}👍侞"), vec![2, 2, 0, 0, 2, 2]);
     // A stray ZWJ after a plain ASCII letter behaves the same.
     assert_eq!(cell_widths("a\u{200D}👍"), vec![1, 0, 2]);
 }
@@ -470,9 +435,6 @@ fn tibetan_vowel_signs_attach_but_tsek_is_punctuation() {
     assert_eq!(cell_width('\u{0F92}'), Some(0)); // ྒ
     assert_eq!(cell_width('\u{0F0B}'), Some(1)); // ་
     assert_eq!(cell_width('\u{0F0D}'), Some(1)); // །
-    // 26 chars → 21 cells: the five marks contribute no cells.
-    assert_eq!(
-        cell_widths("ཤེལ་སྒོ་ཟ་ནས་ང་ན་གི་མ་རེད།").iter().sum::<usize>(),
-        21
-    );
+    // 26 chars produce 21 cells: the five marks contribute no cells.
+    assert_eq!(cell_widths("ཤེལ་སྒོ་ཟ་ནས་ང་ན་གི་མ་རེད།").iter().sum::<usize>(), 21);
 }

@@ -77,10 +77,7 @@ impl Perform for Screen {
     fn print_codepoints(&mut self, codepoints: &[u32]) {
         // Segment the run into grapheme clusters so ZWJ emoji families write
         // as one cell instead of separate glyphs.
-        let text: String = codepoints
-            .iter()
-            .filter_map(|&cp| char::from_u32(cp))
-            .collect();
+        let text: String = codepoints.iter().filter_map(|&cp| char::from_u32(cp)).collect();
         for grapheme in vtty_grapheme::graphemes(&text) {
             self.put_cluster(grapheme.as_str(&text));
         }
@@ -109,13 +106,13 @@ impl Perform for Screen {
     }
 
     fn csi_dispatch(&mut self, params: &[i32], _sep: u16, intermediates: &[u8], f: u8) {
-        // DECSTR (`CSI ! p`): soft reset. The `!` intermediate distinguishes
+        // DECSTR (`CSI ! p`) is a soft reset. The `!` intermediate distinguishes
         // it from the DEC private (`?`) sequences handled by `csi`.
         if intermediates.first() == Some(&b'!') && f == b'p' {
             self.soft_reset();
             return;
         }
-        // DECSCA (`CSI Ps " q`): protect attribute for subsequent cells.
+        // DECSCA (`CSI Ps " q`) sets the protect attribute for subsequent cells.
         if intermediates.first() == Some(&b'"') && f == b'q' {
             self.decsca(params);
             return;

@@ -12,7 +12,8 @@
 //!
 //! [simdutf]: <https://github.com/simdutf/simdutf>
 
-use fearless_simd::{Simd, prelude::*, u8x16, u16x8, u32x4};
+use fearless_simd::prelude::*;
+use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
 use crate::byte::{DEL, SPACE};
 use crate::simd::{PAYLOAD_MASK, decode_3byte, finish_u32x4_3byte};
@@ -75,18 +76,9 @@ const fn codepoint_count(mask: u32) -> u8 {
 /// Classifies a 12-bit mask into `(shuffle index, consumed bytes)`.
 const fn classify(mask: u32) -> (u8, u8) {
     match (codepoint_count(mask), codepoint_sizes(mask)) {
-        (
-            6..,
-            [
-                a @ ..=2,
-                b @ ..=2,
-                c @ ..=2,
-                d @ ..=2,
-                e @ ..=2,
-                f @ ..=2,
-                ..,
-            ],
-        ) => (rank6([a, b, c, d, e, f]), a + b + c + d + e + f),
+        (6.., [a @ ..=2, b @ ..=2, c @ ..=2, d @ ..=2, e @ ..=2, f @ ..=2, ..]) => {
+            (rank6([a, b, c, d, e, f]), a + b + c + d + e + f)
+        }
         (4.., [a @ ..=3, b @ ..=3, c @ ..=3, d @ ..=3, ..]) => (rank4([a, b, c, d]), a + b + c + d),
         (3.., [a @ ..=4, b @ ..=4, c @ ..=4, ..]) => (rank3([a, b, c]), a + b + c),
         _ => (209, 12),
@@ -159,12 +151,7 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     let mut code = 0_usize;
     while code < 81 {
         table[idx] = shuf::<4>(
-            [
-                digit(code, 3, 3),
-                digit(code, 3, 2),
-                digit(code, 3, 1),
-                digit(code, 3, 0),
-            ],
+            [digit(code, 3, 3), digit(code, 3, 2), digit(code, 3, 1), digit(code, 3, 0)],
             4,
         );
         idx += 1;
@@ -410,12 +397,9 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
 
     // 76-byte lookahead vector loop, then the scalar tail.
     while out.len().saturating_sub(written) >= BLOCK_MAX_OUTPUT
-        && let Some(block) = bytes
-            .get(pos..)
-            .and_then(|s| s.first_chunk::<BLOCK_WINDOW_LEN>())
-        && let Some(shifted64) = block
-            .get(1..65)
-            .and_then(|s| s.as_chunks::<16>().0.as_array::<4>())
+        && let Some(block) = bytes.get(pos..).and_then(|s| s.first_chunk::<BLOCK_WINDOW_LEN>())
+        && let Some(shifted64) =
+            block.get(1..65).and_then(|s| s.as_chunks::<16>().0.as_array::<4>())
         && let Some(rem_out) = out.get_mut(written..)
     {
         let (cps, step) = transcode_block(simd, block, shifted64, rem_out);
@@ -528,18 +512,11 @@ mod tests {
             }
         }
 
-        let patterns: Vec<Vec<usize>> = c12
-            .iter()
-            .chain(c123.iter())
-            .chain(c1234.iter())
-            .cloned()
-            .collect();
+        let patterns: Vec<Vec<usize>> =
+            c12.iter().chain(c123.iter()).chain(c1234.iter()).cloned().collect();
         assert_eq!(patterns.len(), 209, "three cases must total 209 patterns");
-        let index: HashMap<Vec<usize>, usize> = patterns
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (p.clone(), i))
-            .collect();
+        let index: HashMap<Vec<usize>, usize> =
+            patterns.iter().enumerate().map(|(i, p)| (p.clone(), i)).collect();
 
         for (i, p) in patterns.iter().enumerate() {
             let expected = ref_shuf(p, if p.len() == 6 { 2 } else { 4 });
@@ -591,10 +568,7 @@ mod tests {
             cps.extend_from_slice(&out[..c]);
             i += k;
         }
-        let decoded: Vec<u32> = cps
-            .into_iter()
-            .take_while(|&cp| cp != b' ' as u32)
-            .collect();
+        let decoded: Vec<u32> = cps.into_iter().take_while(|&cp| cp != b' ' as u32).collect();
         let expected: [u32; 5] = ['a', '水', '🚀', 'e', '水'].map(|c| c as u32);
         assert_eq!(decoded.as_slice(), expected.as_slice());
     }

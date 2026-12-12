@@ -100,10 +100,10 @@ const fn transition_impl(state: ParseState, b: u8) -> (Action, ParseState) {
             0x30..=0x4f | 0x51..=0x57 | 0x59 | 0x5a | 0x5c | 0x60..=0x7e => {
                 (Action::ESC_DISPATCH, ParseState::Ground)
             }
-            0x50 => (Action::NONE, ParseState::DcsEntry), // 'P' → DCS
-            0x58 | 0x5e | 0x5f => (Action::NONE, ParseState::SosPmApcString), // 'X' '^' '_' → SOS/PM/APC
-            0x5b => (Action::NONE, ParseState::CsiEntry),                     // '[' → CSI
-            0x5d => (Action::OSC_START, ParseState::OscString),               // ']' → OSC
+            0x50 => (Action::NONE, ParseState::DcsEntry), // 'P' starts DCS
+            0x58 | 0x5e | 0x5f => (Action::NONE, ParseState::SosPmApcString), // 'X' '^' '_' start SOS/PM/APC
+            0x5b => (Action::NONE, ParseState::CsiEntry),                     // '[' starts CSI
+            0x5d => (Action::OSC_START, ParseState::OscString),               // ']' starts OSC
             _ => (Action::NONE, ParseState::Escape),
         },
         ParseState::EscapeIntermediate => match b {
@@ -207,7 +207,7 @@ const fn transition_impl(state: ParseState, b: u8) -> (Action, ParseState) {
             0x00..=0x17 | 0x19 | 0x1c..=0x1f => (Action::NONE, ParseState::SosPmApcString),
             0x18 | 0x1a => (Action::EXECUTE, ParseState::Ground),
             0x1b => (Action::NONE, ParseState::Escape),
-            // SOS/PM/APC: the first content byte is the action (kitty's `G`), so
+            // SOS/PM/APC's first content byte is the action (kitty's `G`), so
             // dispatch it as a hook and reuse the DCS state for put/unhook.
             0x20..=0x7e => (Action::HOOK, ParseState::DcsPassthrough),
             0x9c => (Action::NONE, ParseState::Ground),
@@ -242,8 +242,7 @@ pub(crate) fn transition(state: ParseState, b: u8) -> (Action, ParseState) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, ParseState, TABLE};
-    use super::{build_table, transition};
+    use super::{Action, ParseState, TABLE, build_table, transition};
 
     /// Independent transcription of Paul Flo Williams' [VT500 parser state
     /// diagram], restricted to bytes `0x00..=0x7f` (C0 + GL + `DEL`). C1
@@ -387,14 +386,14 @@ mod tests {
     /// other pair must match `dec_step` exactly.
     fn vtty_deviation(state: ParseState, b: u8) -> Option<(Action, ParseState)> {
         Some(match (state, b) {
-            // kitty colon sub-parameters: `:` separates (SGR `38:2::r:g:b`, `4:3`), not
-            // ignore the sequence as DEC specified.
+            // Kitty's `:` sub-parameter separator splits SGR `38:2::r:g:b` and
+            // `4:3` instead of ignoring the sequence as DEC specifies.
             (ParseState::CsiEntry, 0x3a) => (Action::NONE, ParseState::CsiParam),
             (ParseState::CsiParam, 0x3a) => (Action::NONE, ParseState::CsiParam),
             (ParseState::DcsEntry, 0x3a) => (Action::NONE, ParseState::DcsParam),
             (ParseState::DcsParam, 0x3a) => (Action::NONE, ParseState::DcsParam),
-            // kitty APC `_G`: content bytes dispatch hook/put/unhook instead of being
-            // ignored as DEC specified.
+            // Kitty's APC `_G` dispatches content bytes as hook/put/unhook
+            // instead of ignoring them as DEC specifies.
             (ParseState::SosPmApcString, 0x20..=0x7e) => (Action::HOOK, ParseState::DcsPassthrough),
             _ => return None,
         })

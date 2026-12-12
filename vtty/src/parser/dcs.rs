@@ -5,9 +5,8 @@
 
 use vtty_core::Perform;
 
-use crate::table::ParseState;
-
 use super::Parser;
+use crate::table::ParseState;
 
 impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// `DcsEntry` dispatch.

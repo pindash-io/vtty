@@ -16,6 +16,7 @@ pub fn set_cjk_width(wide: bool) {
 
 /// Reads the process-local CJK width mode.
 #[inline]
+#[must_use]
 pub fn cjk_width() -> bool {
     CJK_WIDTH.load(Ordering::Relaxed)
 }

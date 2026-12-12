@@ -12,12 +12,9 @@
 use alloc::string::ToString;
 use core::fmt::Write as _;
 
-use compact_str::CompactString;
-use compact_str::format_compact;
+use compact_str::{CompactString, format_compact};
 
-use crate::u32_to_array;
-use crate::{ColorId, SgrFlags};
-use crate::{DEFAULT_BG_ID, DEFAULT_FG_ID};
+use crate::{ColorId, DEFAULT_BG_ID, DEFAULT_FG_ID, SgrFlags, u32_to_array};
 
 /// DCS/OSC string terminator (`ESC \`).
 pub(crate) const ST: &str = "\x1b\\";
@@ -62,10 +59,7 @@ impl Reply {
     /// `DCS {valid} $ r {value} ST`.
     #[must_use]
     pub fn decrqss(valid: bool, value: &str) -> CompactString {
-        format_compact!(
-            "{}{value}\x1b\\",
-            if valid { DECRQSS_OK } else { DECRQSS_ERR }
-        )
+        format_compact!("{}{value}\x1b\\", if valid { DECRQSS_OK } else { DECRQSS_ERR })
     }
 
     /// Builds an XTGETTCAP answer.
@@ -143,7 +137,7 @@ impl Reply {
     #[inline]
     #[must_use]
     pub fn osc_background(c: [f32; 4]) -> CompactString {
-        // Pure ASCII, so validation cannot fail: stay strict rather than splice
+        // Pure ASCII, so validation cannot fail; stay strict rather than splice
         // U+FFFD into a broken reply.
         CompactString::from_utf8(crate::color::format_osc_background(c)).unwrap_or_default()
     }
@@ -162,7 +156,7 @@ fn terminate(buf: &mut CompactString) {
     buf.push_str(ST);
 }
 
-/// Append an XTGETTCAP answer; `value` is omitted for booleans and failures.
+/// Appends an XTGETTCAP answer; `value` is omitted for booleans and failures.
 pub(crate) fn xtgettcap(buf: &mut CompactString, ok: bool, key: &[u8], value: Option<&[u8]>) {
     buf.push_str(if ok { XTGETTCAP_OK } else { XTGETTCAP_ERR });
     buf.push_str(&const_hex::encode(key));
@@ -173,7 +167,7 @@ pub(crate) fn xtgettcap(buf: &mut CompactString, ok: bool, key: &[u8], value: Op
     terminate(buf);
 }
 
-/// Append an XTGETTCAP decimal-integer answer, hex-encoding the digits of
+/// Appends an XTGETTCAP decimal-integer answer, hex-encoding the digits of
 /// the decimal form (same bytes as [`xtgettcap`] with a numeric value).
 pub(crate) fn xtgettcap_num_append(buf: &mut CompactString, key: &[u8], n: usize) {
     xtgettcap(buf, true, key, Some(n.to_string().as_bytes()));
@@ -195,7 +189,7 @@ fn xtgettcap_num_build(key: &[u8], n: usize) -> CompactString {
     buf
 }
 
-/// Append an SGR color (`;{base}9`, `;{base}8;5;n` or `;{base}8;2;r;g;b`).
+/// Appends an SGR color (`;{base}9`, `;{base}8;5;n` or `;{base}8;2;r;g;b`).
 fn push_sgr_color(
     s: &mut CompactString,
     base: u8,
@@ -243,14 +237,8 @@ mod tests {
     #[test]
     fn sgr_reply_format() {
         let pal = [0_u32; 256];
-        assert_eq!(
-            Reply::sgr(DEFAULT_FG_ID, DEFAULT_BG_ID, SgrFlags::DEFAULT, &pal),
-            "0;39;49"
-        );
-        assert_eq!(
-            Reply::sgr(DEFAULT_FG_ID, DEFAULT_BG_ID, SgrFlags::BOLD, &pal),
-            "0;1;39;49"
-        );
+        assert_eq!(Reply::sgr(DEFAULT_FG_ID, DEFAULT_BG_ID, SgrFlags::DEFAULT, &pal), "0;39;49");
+        assert_eq!(Reply::sgr(DEFAULT_FG_ID, DEFAULT_BG_ID, SgrFlags::BOLD, &pal), "0;1;39;49");
         // 5 = indexed, 258 = an RGB id (0x112233ff) in the palette.
         let mut pal = [0_u32; 259];
         pal[258] = 0x112233ff;
@@ -263,18 +251,12 @@ mod tests {
     #[test]
     fn sgr_rgb_id_out_of_palette_falls_back_to_default() {
         let pal = [0_u32; 256];
-        assert_eq!(
-            Reply::sgr(ColorId(258), DEFAULT_BG_ID, SgrFlags::DEFAULT, &pal),
-            "0;39;49"
-        );
+        assert_eq!(Reply::sgr(ColorId(258), DEFAULT_BG_ID, SgrFlags::DEFAULT, &pal), "0;39;49");
     }
 
     #[test]
     fn xtgettcap_reply_formats() {
-        assert_eq!(
-            Reply::xtgettcap_reply(b"RGB", b"8/8/8"),
-            "\x1bP1+r524742=382f382f38\x1b\\"
-        );
+        assert_eq!(Reply::xtgettcap_reply(b"RGB", b"8/8/8"), "\x1bP1+r524742=382f382f38\x1b\\");
         assert_eq!(Reply::xtgettcap_reply_bool(b"am"), "\x1bP1+r616d\x1b\\");
         assert_eq!(Reply::xtgettcap_error(b"nope"), "\x1bP0+r6e6f7065\x1b\\");
         assert_eq!(Reply::xtgettcap_num(b"co", 80), "\x1bP1+r636f=3830\x1b\\");
@@ -282,17 +264,8 @@ mod tests {
 
     #[test]
     fn osc_reply_formats() {
-        assert_eq!(
-            Reply::osc_color(10, 0x112233ff),
-            "\x1b]10;rgb:1111/2222/3333\x1b\\"
-        );
-        assert_eq!(
-            Reply::osc_palette(4, 0x112233ff),
-            "\x1b]4;4;rgb:1111/2222/3333\x1b\\"
-        );
-        assert_eq!(
-            Reply::osc_background([1.0, 0.0, 0.0, 1.0]),
-            "\x1b]11;rgb:ffff/0000/0000\x1b\\"
-        );
+        assert_eq!(Reply::osc_color(10, 0x112233ff), "\x1b]10;rgb:1111/2222/3333\x1b\\");
+        assert_eq!(Reply::osc_palette(4, 0x112233ff), "\x1b]4;4;rgb:1111/2222/3333\x1b\\");
+        assert_eq!(Reply::osc_background([1.0, 0.0, 0.0, 1.0]), "\x1b]11;rgb:ffff/0000/0000\x1b\\");
     }
 }

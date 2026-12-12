@@ -32,10 +32,8 @@ impl vte::Perform for VteRec {
         });
     }
     fn esc_dispatch(&mut self, int: &[u8], _ignore: bool, b: u8) {
-        self.acts.push(Event::EscDispatch {
-            intermediates: int.iter().copied().collect(),
-            byte: b,
-        });
+        self.acts
+            .push(Event::EscDispatch { intermediates: int.iter().copied().collect(), byte: b });
     }
     fn hook(&mut self, params: &vte::Params, int: &[u8], _ignore: bool, f: char) {
         let flat: smallvec::SmallVec<i32, 8> = params.iter().flatten().map(|&v| v as i32).collect();
@@ -87,8 +85,7 @@ fn run_vtty_parser(mut p: vtty::Parser, bytes: &[u8]) -> Vec<Event> {
     let events = p.parse_events(bytes);
     let mut out = Vec::with_capacity(events.len());
     for mut e in events {
-        // Params first: normalize the empty sentinels and the empty
-        // param list.
+        // Normalize the empty sentinels and the empty param list first.
         match &mut e {
             Event::CsiDispatch { params, .. } | Event::DcsHook { params, .. } => {
                 for p in params.iter_mut() {
@@ -108,17 +105,9 @@ fn run_vtty_parser(mut p: vtty::Parser, bytes: &[u8]) -> Vec<Event> {
                     out.push(Event::Print(b as char));
                 }
             }
-            Event::CsiDispatch {
-                params,
-                sep: _,
-                intermediates,
-                final_byte,
-            } => out.push(Event::CsiDispatch {
-                params,
-                sep: 0,
-                intermediates,
-                final_byte,
-            }),
+            Event::CsiDispatch { params, sep: _, intermediates, final_byte } => {
+                out.push(Event::CsiDispatch { params, sep: 0, intermediates, final_byte });
+            }
             other => out.push(other),
         }
     }
@@ -200,11 +189,11 @@ pub fn has_rio_utf8_simd_divergence(data: &[u8]) -> bool {
                         check_second = false;
                         continue;
                     }
-                    // Truncated / ill-formed sequence → simdutf error path.
+                    // truncated / ill-formed sequence takes the simdutf error path.
                     return true;
                 }
                 match b {
-                    // Lone continuation byte (no active sequence).
+                    // lone continuation byte (no active sequence).
                     0x80..=0xbf => return true,
                     0xc2..=0xdf => {
                         pending = 1;
@@ -215,7 +204,7 @@ pub fn has_rio_utf8_simd_divergence(data: &[u8]) -> bool {
                         check_second = true;
                         lead = b;
                     }
-                    // Overlong / out-of-range lead byte.
+                    // overlong / out-of-range lead byte.
                     0xc0 | 0xc1 | 0xf5..=0xff => return true,
                     _ => {}
                 }
@@ -430,7 +419,7 @@ pub fn has_osc_verbatim_divergence(data: &[u8]) -> bool {
                     i += 1;
                 }
                 0x1b => {
-                    // ESC ends the OSC and starts the next: reprocess from Ground.
+                    // ESC ends the OSC and starts the next; reprocess from Ground.
                     s = S::Ground;
                 }
                 0x00..=0x06 | 0x08..=0x17 | 0x19 | 0x1c..=0x1f => {
@@ -485,7 +474,7 @@ fn has_c1_divergence(data: &[u8]) -> bool {
                         check_second = false;
                         continue;
                     }
-                    // Broken sequence → reprocess `b` below as a fresh byte.
+                    // Broken sequence, so reprocess `b` below as a fresh byte.
                     pending = 0;
                     check_second = false;
                 }
@@ -516,8 +505,8 @@ fn has_c1_divergence(data: &[u8]) -> bool {
                     b'[' => mode = Mode::Csi,
                     b'P' => mode = Mode::Dcs,
                     b']' => mode = Mode::Osc,
-                    // SOS/PM/APC introducers: vtty dispatches hook/put/unhook
-                    // (kitty graphics), vte drops them.
+                    // SOS/PM/APC introduce hook/put/unhook (kitty graphics); vte
+                    // drops them.
                     b'X' | b'^' | b'_' => return true,
                     0x30..=0x7e => mode = Mode::Ground,
                     _ => {}
@@ -592,8 +581,8 @@ mod tests {
 
     #[test]
     fn differential_normalization_matches_vte() {
-        // The CI fuzz crash: bulk print runs plus a UTF-8 check mark must
-        // expand to per-byte `Print`, matching vte.
+        // Bulk print runs plus a UTF-8 check mark must expand to per-byte
+        // `Print`, matching vte (the CI fuzz crash).
         let data: &[u8] = &[
             36, 32, 108, 115, 32, 45, 108, 97, 13, 10, 116, 111, 116, 97, 108, 32, 48, 13, 10, 27,
             91, 49, 59, 51, 50, 109, 100, 111, 110, 101, 27, 91, 48, 109, 32, 226, 156, 147, 32,
@@ -603,10 +592,7 @@ mod tests {
 
         // Colon-separated params must zero the `sep` bitfield.
         assert_eq!(run_vtty(b"\x1b[4:2m"), run_vte(b"\x1b[4:2m"));
-        assert_eq!(
-            run_vtty(b"\x1b[38:2::255:0:0m"),
-            run_vte(b"\x1b[38:2::255:0:0m")
-        );
+        assert_eq!(run_vtty(b"\x1b[38:2::255:0:0m"), run_vte(b"\x1b[38:2::255:0:0m"));
 
         // Empty params before `;` use the -2 sentinel; normalize to 0.
         assert_eq!(run_vtty(b"\x1b[;m"), run_vte(b"\x1b[;m"));
@@ -624,16 +610,16 @@ mod tests {
 
     #[test]
     fn valid_utf8_is_not_flagged() {
-        // "a日b", all well-formed.
-        assert!(!has_rio_utf8_simd_divergence(b"a\xe6\x97\xa5b"));
+        // "a泳b", all well-formed.
+        assert!(!has_rio_utf8_simd_divergence(b"a\xe6\xb3\xb3b"));
         // Emoji + combining mark.
         assert!(!has_rio_utf8_simd_divergence("🚀✨e\u{301}".as_bytes()));
     }
 
     #[test]
     fn lone_continuation_is_flagged() {
-        // "a日" then a lone 0xB8 continuation byte.
-        assert!(has_rio_utf8_simd_divergence(b"a\xe6\x97\xa5\xb8b"));
+        // "a泳" then a lone 0xb8 continuation byte.
+        assert!(has_rio_utf8_simd_divergence(b"a\xe6\xb3\xb3\xb8b"));
         // A run of lone continuation bytes.
         assert!(has_rio_utf8_simd_divergence(b"\xb8\xb8\xb8"));
     }
@@ -667,7 +653,7 @@ mod tests {
 
     #[test]
     fn escape_sequences_are_not_utf8() {
-        // A CSI sequence containing 0xB8 in its params is NOT ground UTF-8.
+        // A CSI sequence containing 0xb8 in its params is NOT ground UTF-8.
         assert!(!has_rio_utf8_simd_divergence(b"\x1b[\xb8m"));
         // OSC payload bytes are not ground UTF-8 either.
         assert!(!has_rio_utf8_simd_divergence(b"\x1b]0;\xb8title\x07"));
@@ -678,8 +664,8 @@ mod tests {
         // `ESC SP ]` is an EscDispatch, so the bytes after it are ground UTF-8
         // again; the truncated `D5` lead must be flagged.
         assert!(has_rio_utf8_simd_divergence(b"\x1b\xc2\xc2 \x5d\xd5\x31"));
-        // Without the `]` final, the escape sequence is still open: `D5 31`
-        // are escape-payload/ignored bytes, not ground UTF-8.
+        // Without the `]` final the escape sequence is still open; `D5 31` are
+        // escape-payload/ignored bytes, not ground UTF-8.
         assert!(!has_rio_utf8_simd_divergence(b"\x1b\xc2\xc2 \xd5\x31"));
     }
 
@@ -718,15 +704,11 @@ mod tests {
         assert!(has_osc_verbatim_divergence(b"\x1b]8;;http://x;y\x1b\\"));
         // A back-to-back `ESC ] ... ESC ] ...` must not lose the second OSC
         // when the first is terminated by ESC.
-        assert!(has_osc_verbatim_divergence(
-            b"\x1b]52;c;Q\x1b]0;win;title\x07"
-        ));
+        assert!(has_osc_verbatim_divergence(b"\x1b]52;c;Q\x1b]0;win;title\x07"));
         assert!(!has_osc_verbatim_divergence(b"\x1b]52;c;Q\x1b]0;title\x07"));
         // `ESC` followed by executed C0 controls still introduces OSC; the
         // `]` need not be immediately after `ESC`.
-        assert!(has_osc_verbatim_divergence(
-            b"\x1b\x11\x00\x00]0;win;title\x07"
-        ));
+        assert!(has_osc_verbatim_divergence(b"\x1b\x11\x00\x00]0;win;title\x07"));
         // But an intermediate before `]` makes it an escape final, not OSC.
         assert!(!has_osc_verbatim_divergence(b"\x1b ]0;win;title\x07"));
         // No OSC at all.

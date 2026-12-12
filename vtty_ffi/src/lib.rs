@@ -37,10 +37,7 @@
 
 #![deny(missing_docs)]
 #![deny(clippy::undocumented_unsafe_blocks)]
-#![expect(
-    missing_debug_implementations,
-    reason = "opaque FFI state does not need Debug"
-)]
+#![expect(missing_debug_implementations, reason = "opaque FFI state does not need Debug")]
 
 use core::ffi::c_char;
 
@@ -130,10 +127,7 @@ pub extern "C" fn vt_version() -> u32 {
 #[must_use]
 #[unsafe(no_mangle)]
 pub extern "C" fn vt_new() -> *mut VtState {
-    Box::into_raw(Box::new(VtState {
-        parser: vtty::Parser::new(),
-        state: vtty::State::new(),
-    }))
+    Box::into_raw(Box::new(VtState { parser: vtty::Parser::new(), state: vtty::State::new() }))
 }
 
 /// Releases a state allocated by [`vt_new`].
@@ -206,11 +200,7 @@ pub unsafe extern "C" fn vt_flush(state: *mut VtState) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vt_text(state: *const VtState) -> *const c_char {
     // SAFETY: `state` is null or a live `vt_new` pointer, per the caller contract.
-    unsafe {
-        with_state(state, std::ptr::null::<c_char>(), |s| {
-            s.state.text.as_ptr().cast()
-        })
-    }
+    unsafe { with_state(state, std::ptr::null::<c_char>(), |s| s.state.text.as_ptr().cast()) }
 }
 
 /// Byte length of [`vt_text`].
@@ -336,7 +326,7 @@ mod tests {
             assert_eq!((start, end), (0, 5));
             assert!(vt_line_range(s, 1, &mut start, &mut end));
             assert_eq!((start, end), (6, 11));
-            // Out of range: returns false and leaves start/end untouched.
+            // Out of range returns false and leaves start/end untouched.
             let before = (start, end);
             assert!(!vt_line_range(s, 2, &mut start, &mut end));
             assert_eq!((start, end), before);
@@ -448,10 +438,7 @@ mod tests {
             assert_eq!(vt_text_len(s), 3);
             let text = vt_text(s);
             assert!(!text.is_null());
-            assert_eq!(
-                std::slice::from_raw_parts(text.cast::<u8>(), 3),
-                &[0xef, 0xbf, 0xbd]
-            );
+            assert_eq!(std::slice::from_raw_parts(text.cast::<u8>(), 3), &[0xef, 0xbf, 0xbd]);
             vt_free(s);
 
             // A null state with valid out-params hits the null-state guard.

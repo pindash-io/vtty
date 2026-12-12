@@ -6,10 +6,9 @@
 use vtty_core::Perform;
 use vtty_simd::Scanner;
 
+use super::Parser;
 use crate::table::ParseState;
 use crate::utf8::decode_utf8;
-
-use super::Parser;
 
 impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// Ground state.

@@ -80,7 +80,7 @@ fn screen_invariants_hold_under_vt_input() {
     let mut parser = Parser::new();
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
 
-    // Sequences that toggle the trickiest machines: alt-screen, margins, ICH,
+    // Sequences that toggle the trickiest machines; alt-screen, margins, ICH,
     // wide glyphs, OSC, DCS, DECALN, soft reset.
     let curated: &[&[u8]] = &[
         b"hello world\r\n",
@@ -150,7 +150,7 @@ fn margin_regressions() {
     let mut screen = Screen::new(3, 5);
     let mut parser = Parser::new();
 
-    parser.advance(&mut screen, b"\x1b[2;0r"); // bottom 0 → default (last row)
+    parser.advance(&mut screen, b"\x1b[2;0r"); // bottom 0 means the default (last row).
     screen.check_invariants();
 
     screen = Screen::new(3, 5);

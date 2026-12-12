@@ -134,11 +134,8 @@ impl Run {
         self.dfa.step_record(cat);
         self.len += 1;
         self.prev_zwj = cat == EmojiSegmentationCategory::Zwj;
-        self.ri_count = if cat == EmojiSegmentationCategory::RegionalIndicator {
-            self.ri_count + 1
-        } else {
-            0
-        };
+        self.ri_count =
+            if cat == EmojiSegmentationCategory::RegionalIndicator { self.ri_count + 1 } else { 0 };
         self.keycap_end |= cat == EmojiSegmentationCategory::KeycapEnd;
     }
 
@@ -251,7 +248,7 @@ pub(crate) const fn is_emoji_starter_from(p: Properties, c: char) -> bool {
         || p.is_modifier_base()
         || p.is_emoji_presentation()
         || (p.is_emoji() && !p.is_emoji_modifier())
-        || matches!(c as u32, 0x30..=0x39 | 0x23 | 0x2A | 0x1F3F4)
+        || matches!(c as u32, 0x30..=0x39 | 0x23 | 0x2a | 0x1f3f4)
 }
 
 /// Whether `c`, with the packed properties `p`, is an emoji continuation.
@@ -262,10 +259,10 @@ pub(crate) const fn is_continuation_from(p: Properties, c: char) -> bool {
     p.is_emoji_modifier()
         || matches!(
             c as u32,
-            0x200D | 0x20E3 | 0xFE0E | 0xFE0F
-                | 0xE0030..=0xE0039
-                | 0xE0061..=0xE007A
-                | 0xE007F
+            0x200d | 0x20e3 | 0xfe0e | 0xfe0f
+                | 0xe0030..=0xe0039
+                | 0xe0061..=0xe007a
+                | 0xe007f
         )
 }
 
@@ -280,9 +277,9 @@ pub(crate) const fn fresh_emoji_continues_from(
     gcb2: Gcb,
 ) -> bool {
     match c as u32 {
-        0x30..=0x39 | 0x23 | 0x2A => {
-            // KeycapBase lead: only VS15/VS16/U+20E3 continue.
-            matches!(c2 as u32, 0xFE0E | 0xFE0F | 0x20E3)
+        0x30..=0x39 | 0x23 | 0x2a => {
+            // A KeycapBase lead continues only with VS15/VS16/U+20E3.
+            matches!(c2 as u32, 0xfe0e | 0xfe0f | 0x20e3)
         }
         _ if p.is_regional_indicator() => p2.is_regional_indicator(),
         _ => {
@@ -314,7 +311,7 @@ fn run_width(dfa: EmojiDFA, lead: char, lead_ep: bool, keycap_end: bool) -> usiz
 /// The spec's `cont_t` predicate.
 ///
 /// The parley DFA's transition from the run's accumulated state (a keycap or
-/// RI lead has no `→ ZWJ`, so a ZWJ after it is a stray), plus the deliberate
+/// RI lead has no transition on `ZWJ`, so a ZWJ after it is a stray), plus the deliberate
 /// combining-mark exception: a `w₁ = 0` non-selector attaches to any emoji
 /// base. `next_is_vs15` is the one-char lookahead for UTS #51 §2.7.1, where a
 /// VS15 on the next char breaks the ZWJ sequence at `c`.
@@ -340,7 +337,7 @@ pub(crate) fn run_continues(
             cat == EmojiSegmentationCategory::RegionalIndicator && r.ri_count == 1
         }
         _ => {
-            // A VS15 on the next char breaks the sequence: `c` stays the last
+            // A VS15 on the next char breaks the sequence; `c` stays the last
             // family element and starts its own `c VS15` text presentation.
             if next_is_vs15 && r.prev_zwj && is_zwj_target(c) {
                 return false;

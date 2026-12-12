@@ -38,7 +38,7 @@ impl Terminal {
     /// Feeds a UTF-8 string, which may contain ANSI/VT escape sequences.
     pub fn feed(&mut self, text: &str) {
         let mut parser = std::mem::take(&mut self.parser);
-        // Mimic a PTY's ONLCR: translate LF to CRLF (normalizing any existing
+        // Mimic a PTY's ONLCR; translate LF to CRLF (normalizing any existing
         // CRLF first). The screen's LF keeps the column, so a bare `\n` would
         // otherwise indent every following line to the previous line's end.
         let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
@@ -133,7 +133,7 @@ impl Terminal {
         (0..self.screen.cols()).all(|col| is_blank(self.screen.cell(row, col)))
     }
 
-    /// Render one row as inline-styled `<span>`s, trimming trailing blanks.
+    /// Renders one row as inline-styled `<span>`s, trimming trailing blanks.
     fn render_row(&self, row: u32) -> String {
         let mut out = String::new();
         let mut prev: Option<(SgrFlags, ColorId, ColorId)> = None;

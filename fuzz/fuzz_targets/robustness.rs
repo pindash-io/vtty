@@ -1,5 +1,5 @@
-// Robustness fuzz target: arbitrary bytes must never panic any parser. The
-// only check available for `vt100`, which has no event stream.
+// Arbitrary bytes must never panic any parser. The only check available for
+// `vt100`, which has no event stream.
 
 #![no_main]
 #![allow(missing_docs, reason = "fuzz target is internal test infrastructure")]

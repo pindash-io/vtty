@@ -4,15 +4,11 @@
 //! Emits a `VERSION` const packed from the package version, so the FFI ABI
 //! version is a compile-time constant synced with `Cargo.toml`.
 
-use std::env;
-use std::fs;
 use std::path::Path;
+use std::{env, fs};
 
 fn part(name: &str) -> u32 {
-    env::var(name)
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0)
+    env::var(name).ok().and_then(|s| s.parse().ok()).unwrap_or(0)
 }
 
 fn main() {

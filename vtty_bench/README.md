@@ -35,7 +35,7 @@ The four groups above live in `vt_input`, so a filter selects one: `cargo bench 
 
 Corpora: `plain`, `scroll_storm`, `utf8_mixed`, `ansi_mixed`, `ansi_two_styles`, `ansi_bare_csi`, `sgr_churn`, `cursor_motion`, `sync_churn`, `truecolor_unique`, `sgr_nvim`, `bracketed_paste`, `osc_heavy`, `dcs_sixel`, `tui_redraw`, `cli_color`.
 
-`vt_recordings` feeds real terminal streams — alacritty's session recordings and escape sequences extracted from ~395 terminal/TUI/CLI projects — through the parsers and the cell grid. It reads from a corpus directory outside the repo via `BENCH_CORPUS` and is skipped when that variable is unset:
+`vt_recordings` feeds real terminal streams (alacritty's session recordings and escape sequences extracted from ~395 terminal/TUI/CLI projects) through the parsers and the cell grid. It reads from a corpus directory outside the repo via `BENCH_CORPUS` and is skipped when that variable is unset:
 
 ```bash
 BENCH_CORPUS=/path/to/vtty-corpus cargo bench -p vtty_bench --bench vt_input -- vt_recordings
@@ -43,8 +43,8 @@ BENCH_CORPUS=/path/to/vtty-corpus cargo bench -p vtty_bench --bench vt_input -- 
 
 ## Results: `vt_input` (parser floor)
 
-| case             | vtty           | vte        | vtparse   | rio-vt     | vt100     |
-| ---------------- | -------------- | ---------- | --------- | ---------- | --------- |
+| case             | vtty            | vte        | vtparse   | rio-vt     | vt100     |
+| ---------------- | --------------  | ---------- | --------- | ---------- | --------- |
 | plain            | **22.49 GiB/s** | 1.43 GiB/s | 635 MiB/s | 3.19 GiB/s | 178 MiB/s |
 | scroll_storm     | **2.83 GiB/s**  | 2.58 GiB/s | 957 MiB/s | 2.18 GiB/s | 127 MiB/s |
 | utf8_mixed       | **2.38 GiB/s**  | 1.41 GiB/s | 530 MiB/s | 1.97 GiB/s | 252 MiB/s |

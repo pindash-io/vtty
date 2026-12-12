@@ -8,7 +8,6 @@
 //! runs being coalesced differently at a chunk boundary.
 
 use smallvec::SmallVec;
-
 use vtty::{Event, Parser};
 
 /// The corpus.
@@ -94,17 +93,9 @@ fn chunking_check(make: impl Fn() -> Parser) {
     for input in corpus() {
         let whole = parse_once(make(), &input);
         for split in 0..=input.len() {
-            assert_eq!(
-                parse_split(make(), &input, split),
-                whole,
-                "split at {split} of {input:?}"
-            );
+            assert_eq!(parse_split(make(), &input, split), whole, "split at {split} of {input:?}");
         }
-        assert_eq!(
-            parse_bytewise(make(), &input),
-            whole,
-            "bytewise of {input:?}"
-        );
+        assert_eq!(parse_bytewise(make(), &input), whole, "bytewise of {input:?}");
     }
 }
 
@@ -118,7 +109,7 @@ fn chunking_invariance_scalar() {
 /// entered mid-sequence.
 #[test]
 fn trailing_partial_after_mid_chunk_csi_survives() {
-    // Split: chunk A ends mid-CSI, chunk B completes it and ends on the lead.
+    // Chunk A ends mid-CSI; chunk B completes it and ends on the lead.
     let mut split = Parser::new();
     let mut out = SmallVec::<u8, 64>::new();
     feed(&mut split, &mut out, b"abc\x1b[");
@@ -127,7 +118,7 @@ fn trailing_partial_after_mid_chunk_csi_survives() {
     feed(&mut split, &mut out, &chunk_b);
     feed(&mut split, &mut out, b"\x94\x80ghi"); // continuations
     assert!(
-        !out.contains(&0xEF) && !out.windows(3).any(|w| w == [0xEF, 0xBF, 0xBD]),
+        !out.contains(&0xef) && !out.windows(3).any(|w| w == [0xef, 0xbf, 0xbd]),
         "U+FFFD leaked: {out:?}"
     );
 }

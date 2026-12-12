@@ -12,7 +12,7 @@ use crate::cell::Cell;
 use crate::sgr::apply_sgr_to;
 
 impl Screen {
-    /// Clamp 1-based DEC coordinates to a 0-based inclusive
+    /// Clamps 1-based DEC coordinates to a 0-based inclusive
     /// `(top, left, bottom, right)`, or `None` when the rectangle is empty.
     fn rect(&self, top: i32, left: i32, bottom: i32, right: i32) -> Option<(u32, u32, u32, u32)> {
         let top = (top - 1).clamp(0, self.rows as i32 - 1) as u32;
@@ -22,7 +22,7 @@ impl Screen {
         (top <= bottom && left <= right).then_some((top, left, bottom, right))
     }
 
-    /// Extend a rectangle's column edges for row `r` to whole-glyph
+    /// Extends a rectangle's column edges for row `r` to whole-glyph
     /// boundaries, so a fill/erase never splits a double-width glyph.
     fn glyph_edges(&self, r: u32, c0: u32, c1: u32) -> (u32, u32) {
         let base = self.row_offset(r);
@@ -39,21 +39,14 @@ impl Screen {
 
     /// DECFRA (`CSI Pc;Pl;Pr;Pt;Pb $ x`).
     ///
-    /// Fill a rectangle with `ch`.
+    /// Fills a rectangle with `ch`.
     pub(crate) fn decfra(&mut self, params: &[i32]) {
-        let Some((r0, c0, r1, c1)) = self.rect(
-            coord(params, 3),
-            coord(params, 1),
-            coord(params, 4),
-            coord(params, 2),
-        ) else {
+        let Some((r0, c0, r1, c1)) =
+            self.rect(coord(params, 3), coord(params, 1), coord(params, 4), coord(params, 2))
+        else {
             return;
         };
-        let ch = params
-            .first()
-            .copied()
-            .and_then(|c| char::from_u32(c as u32))
-            .unwrap_or(' ');
+        let ch = params.first().copied().and_then(|c| char::from_u32(c as u32)).unwrap_or(' ');
         let cell = self.base_cell(ch);
         for r in r0..=r1 {
             let (c0, c1) = self.glyph_edges(r, c0, c1);
@@ -64,14 +57,11 @@ impl Screen {
 
     /// DECERA (`CSI Pl;Pr;Pt;Pb $ z`).
     ///
-    /// Blank a rectangle.
+    /// Blanks a rectangle.
     pub(crate) fn decera(&mut self, params: &[i32]) {
-        let Some((r0, c0, r1, c1)) = self.rect(
-            coord(params, 2),
-            coord(params, 0),
-            coord(params, 3),
-            coord(params, 1),
-        ) else {
+        let Some((r0, c0, r1, c1)) =
+            self.rect(coord(params, 2), coord(params, 0), coord(params, 3), coord(params, 1))
+        else {
             return;
         };
         for r in r0..=r1 {
@@ -83,14 +73,11 @@ impl Screen {
 
     /// DECSERA (`CSI Pl;Pr;Pt;Pb $ {`).
     ///
-    /// Blank non-protected cells.
+    /// Blanks non-protected cells.
     pub(crate) fn decsera(&mut self, params: &[i32]) {
-        let Some((r0, c0, r1, c1)) = self.rect(
-            coord(params, 2),
-            coord(params, 0),
-            coord(params, 3),
-            coord(params, 1),
-        ) else {
+        let Some((r0, c0, r1, c1)) =
+            self.rect(coord(params, 2), coord(params, 0), coord(params, 3), coord(params, 1))
+        else {
             return;
         };
         for r in r0..=r1 {
@@ -106,15 +93,12 @@ impl Screen {
 
     /// DECCRA (`CSI Pts;Pl;Pr;Pt;Pb;Pp $ v`).
     ///
-    /// Copy a source rectangle to a destination top-left corner, clipping to
+    /// Copies a source rectangle to a destination top-left corner, clipping to
     /// the screen.
     pub(crate) fn deccra(&mut self, params: &[i32]) {
-        let Some((r0, c0, r1, c1)) = self.rect(
-            coord(params, 3),
-            coord(params, 1),
-            coord(params, 4),
-            coord(params, 2),
-        ) else {
+        let Some((r0, c0, r1, c1)) =
+            self.rect(coord(params, 3), coord(params, 1), coord(params, 4), coord(params, 2))
+        else {
             return;
         };
         let dst_top = (coord(params, 0) - 1).clamp(0, self.rows as i32 - 1) as u32;
@@ -134,25 +118,22 @@ impl Screen {
         }
     }
 
-    /// DECCARA (`CSI Pt;Pl;Pb;Pr;Sps... $ r`): apply SGR attributes to a
+    /// DECCARA (`CSI Pt;Pl;Pb;Pr;Sps... $ r`): applies SGR attributes to a
     /// rectangle.
     pub(crate) fn deccara(&mut self, params: &[i32]) {
         self.rect_attrs(params, false);
     }
 
-    /// DECRARA (`CSI Pt;Pl;Pb;Pr;Sps... $ t`): reverse SGR attributes in a
+    /// DECRARA (`CSI Pt;Pl;Pb;Pr;Sps... $ t`): reverses SGR attributes in a
     /// rectangle.
     pub(crate) fn decrara(&mut self, params: &[i32]) {
         self.rect_attrs(params, true);
     }
 
     fn rect_attrs(&mut self, params: &[i32], reverse: bool) {
-        let Some((r0, c0, r1, c1)) = self.rect(
-            coord(params, 0),
-            coord(params, 1),
-            coord(params, 2),
-            coord(params, 3),
-        ) else {
+        let Some((r0, c0, r1, c1)) =
+            self.rect(coord(params, 0), coord(params, 1), coord(params, 2), coord(params, 3))
+        else {
             return;
         };
         let sgr_params = params.get(4..).unwrap_or(&[]);

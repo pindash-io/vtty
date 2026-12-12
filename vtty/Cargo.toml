@@ -22,7 +22,7 @@ termcap = ["vtty_core/termcap"]
 status = ["dep:vtty_status"]
 # SIMD-accelerated printable-run scanning + UTF-8 validation.
 simd = ["dep:simdutf8", "vtty_simd/simd"]
-# SIMD UTF-8→UTF-32 transcode (compile-time lookup tables). Implies `simd`.
+# SIMD UTF-8 to UTF-32 transcode (compile-time lookup tables). Implies `simd`.
 simd_transcode = ["simd", "vtty_simd/transcode"]
 
 [dependencies]

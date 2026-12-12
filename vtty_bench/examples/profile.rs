@@ -19,9 +19,7 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 fn main() {
-    let case = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "utf8_mixed".into());
+    let case = std::env::args().nth(1).unwrap_or_else(|| "utf8_mixed".into());
 
     let bytes = corpus(&case);
     let mut parser = vtty::Parser::new();
@@ -77,7 +75,7 @@ fn corpus(case: &str) -> Vec<u8> {
             let mut line = String::new();
             for i in 0..40 {
                 line += &format!("ascii{i} ");
-                line += "日本語テキスト ";
+                line += "詠泳咏怺栐咏水 ";
                 line += "🚀✨🎯 ";
                 line += "e\u{301} ";
             }
