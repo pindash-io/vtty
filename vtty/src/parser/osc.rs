@@ -5,11 +5,10 @@
 
 use vtty_core::Perform;
 
-use crate::limits::MAX_OSC_PARAMS;
-use crate::table::ParseState;
-
 use super::Parser;
 use super::state::OscBuffer;
+use crate::limits::MAX_OSC_PARAMS;
+use crate::table::ParseState;
 
 impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// OSC bulk run.

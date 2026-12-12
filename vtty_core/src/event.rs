@@ -96,12 +96,7 @@ impl Event {
             }
             Self::PrintBytes(s) => out.extend_from_slice_copy(s),
             Self::Execute(b) => out.push(*b),
-            Self::CsiDispatch {
-                params,
-                sep,
-                intermediates,
-                final_byte,
-            } => {
+            Self::CsiDispatch { params, sep, intermediates, final_byte } => {
                 out.extend_from_slice_copy(b"\x1b[");
                 let (markers, rest) = split_intermediates(intermediates);
                 out.extend_from_slice_copy(markers);
@@ -109,19 +104,12 @@ impl Event {
                 out.extend_from_slice_copy(rest);
                 out.push(*final_byte);
             }
-            Self::EscDispatch {
-                intermediates,
-                byte,
-            } => {
+            Self::EscDispatch { intermediates, byte } => {
                 out.extend_from_slice_copy(b"\x1b");
                 out.extend_from_slice_copy(intermediates);
                 out.push(*byte);
             }
-            Self::DcsHook {
-                params,
-                intermediates,
-                final_byte,
-            } => {
+            Self::DcsHook { params, intermediates, final_byte } => {
                 out.extend_from_slice_copy(b"\x1bP");
                 let (markers, rest) = split_intermediates(intermediates);
                 out.extend_from_slice_copy(markers);
@@ -131,10 +119,7 @@ impl Event {
             }
             Self::DcsPut(b) => out.push(*b),
             Self::DcsUnhook => out.extend_from_slice_copy(b"\x1b\\"),
-            Self::OscDispatch {
-                params,
-                bell_terminated,
-            } => {
+            Self::OscDispatch { params, bell_terminated } => {
                 out.extend_from_slice_copy(b"\x1b]");
                 for (i, p) in params.iter().enumerate() {
                     if i > 0 {
@@ -195,16 +180,18 @@ impl Recording {
     }
 
     /// Whether no events were recorded.
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.events.is_empty()
     }
 
     /// The number of recorded events.
+    #[must_use]
     pub const fn len(&self) -> usize {
         self.events.len()
     }
 
-    /// Iterate the recorded events (in recording order).
+    /// Iterates the recorded events (in recording order).
     pub fn iter(&self) -> core::slice::Iter<'_, Event> {
         self.events.iter()
     }
@@ -247,10 +234,7 @@ impl Recording {
 
     /// Records a raw ESC sequence.
     pub fn esc(&mut self, intermediates: &[u8], byte: u8) -> &mut Self {
-        self.push(Event::EscDispatch {
-            intermediates: SmallVec::from(intermediates),
-            byte,
-        })
+        self.push(Event::EscDispatch { intermediates: SmallVec::from(intermediates), byte })
     }
 
     /// Records a DCS header.
@@ -288,31 +272,18 @@ impl Recording {
                 Event::Print(c) => target.print(*c),
                 Event::PrintBytes(s) => target.print_bytes(s),
                 Event::Execute(b) => target.execute(*b),
-                Event::CsiDispatch {
-                    params,
-                    sep,
-                    intermediates,
-                    final_byte,
-                } => target.csi_dispatch(params, *sep, intermediates, *final_byte),
-                Event::EscDispatch {
-                    intermediates,
-                    byte,
-                } => {
+                Event::CsiDispatch { params, sep, intermediates, final_byte } => {
+                    target.csi_dispatch(params, *sep, intermediates, *final_byte);
+                }
+                Event::EscDispatch { intermediates, byte } => {
                     target.esc_dispatch(intermediates, *byte);
                 }
-                Event::DcsHook {
-                    params,
-                    intermediates,
-                    final_byte,
-                } => {
+                Event::DcsHook { params, intermediates, final_byte } => {
                     target.hook(params, intermediates, *final_byte);
                 }
                 Event::DcsPut(b) => target.put(*b),
                 Event::DcsUnhook => target.unhook(),
-                Event::OscDispatch {
-                    params,
-                    bell_terminated,
-                } => {
+                Event::OscDispatch { params, bell_terminated } => {
                     let refs: Vec<&[u8]> = params.iter().map(|v| v.as_slice()).collect();
                     target.osc_dispatch(&refs, *bell_terminated);
                 }
@@ -355,20 +326,19 @@ impl Perform for Recording {
 /// before the params) and the suffix bytes (`0x20..0x2f`, emitted after).
 fn split_intermediates(ints: &[u8]) -> (&[u8], &[u8]) {
     // Markers (`? > = <`) lead; the `0x20..=0x2f` bytes trail.
-    let split = ints
-        .iter()
-        .position(|b| !matches!(b, b'?' | b'>' | b'=' | b'<'))
-        .unwrap_or(ints.len());
+    let split =
+        ints.iter().position(|b| !matches!(b, b'?' | b'>' | b'=' | b'<')).unwrap_or(ints.len());
     ints.split_at(split)
 }
 
 /// Bit `i` is set when parameter `i` was colon-separated; 16 parameters only.
 #[inline]
+#[must_use]
 pub const fn param_colon_sep(sep: u16, i: usize) -> bool {
     i < 16 && (sep & (1 << i)) != 0
 }
 
-/// Mark parameter `i` (0-based) as colon-followed in a `sep` bitfield.
+/// Marks parameter `i` (0-based) as colon-followed in a `sep` bitfield.
 /// Parameters past the 16th are not tracked.
 #[inline]
 pub const fn set_param_colon_sep(sep: &mut u16, i: usize) {
@@ -390,7 +360,7 @@ fn push_params<const N: usize>(out: &mut SmallVec<u8, N>, params: &[i32], sep: u
     }
 }
 
-/// Append one parameter as decimal text; the `-1`/`-2` sentinels write nothing.
+/// Appends one parameter as decimal text; the `-1`/`-2` sentinels write nothing.
 #[inline]
 pub(crate) fn push_param<const N: usize>(out: &mut SmallVec<u8, N>, p: i32) {
     if p < 0 {
@@ -443,13 +413,8 @@ mod tests {
             (SmallVec::from([i32::MAX]), &b"\x1b[2147483647m"[..]),
         ] {
             let mut out = SmallVec::<u8, 16>::new();
-            Event::CsiDispatch {
-                params,
-                sep: 0,
-                intermediates: SmallVec::new(),
-                final_byte: b'm',
-            }
-            .write_bytes(&mut out);
+            Event::CsiDispatch { params, sep: 0, intermediates: SmallVec::new(), final_byte: b'm' }
+                .write_bytes(&mut out);
             assert_eq!(out.as_ref(), expected);
         }
     }

@@ -18,9 +18,7 @@
 //! cargo run --release -p vtty_width --example sequences_conformance
 //! ```
 fn main() {
-    let path = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "assets/emoji/emoji-sequences.txt".into());
+    let path = std::env::args().nth(1).unwrap_or_else(|| "assets/emoji/emoji-sequences.txt".into());
     let data = std::fs::read_to_string(&path).unwrap();
     let mut basic_ok = 0_usize;
     let mut basic_bad = 0_usize;
@@ -55,20 +53,15 @@ fn main() {
                 seq.push(char::from_u32(a).unwrap());
                 let _ = b;
             } else {
-                seq.push(
-                    u32::from_str_radix(tok, 16)
-                        .ok()
-                        .and_then(char::from_u32)
-                        .unwrap(),
-                );
+                seq.push(u32::from_str_radix(tok, 16).ok().and_then(char::from_u32).unwrap());
             }
         }
         let s: String = seq.iter().collect();
         let w = vtty_width::cell_widths(&s);
         let ok = match kind {
             "Basic_Emoji" => {
-                // Single char (already presentation) → `[2]`, or a text-default
-                // char + VS16 → `[2, 0]`; both collapse to one 2-cell grapheme.
+                // Single char (already presentation) gives `[2]`, or a text-default
+                // char + VS16 gives `[2, 0]`; both collapse to one 2-cell grapheme.
                 if w.first() == Some(&2) && w.iter().skip(1).all(|&x| x == 0) {
                     basic_ok += 1;
                     true

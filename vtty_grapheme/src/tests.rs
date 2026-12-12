@@ -74,8 +74,8 @@ fn cluster_widths_match_cells() {
 
 #[test]
 fn cluster_width_sum_equals_per_char_sum() {
-    // The invariant: cluster boundaries never split a `vtty_width` sequence, so
-    // the per-cluster sum equals the per-char sum.
+    // Cluster boundaries never split a `vtty_width` sequence, so the
+    // per-cluster sum equals the per-char sum.
     for text in [
         "hello",
         "中文字",

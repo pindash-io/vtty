@@ -53,11 +53,7 @@ pub(crate) fn push_rgb_sgr(out: &mut String, sgr: SgrFlags, fg: u32, bg: u32) {
 /// Emits one SGR color (`;{base}8;5;n` or `;{base}8;2;r;g;b`); the default
 /// emits nothing, since the leading reset selects it.
 pub(crate) fn push_ansi_color(out: &mut String, base: u8, id: ColorId, palette: &[u32]) {
-    let default = if base == 3 {
-        DEFAULT_FG_ID
-    } else {
-        DEFAULT_BG_ID
-    };
+    let default = if base == 3 { DEFAULT_FG_ID } else { DEFAULT_BG_ID };
     if id != default && id.0 <= 255 {
         let _ = write!(out, ";{base}8;5;{}", id.0);
     } else if let Some(&rgb) = id.0.checked_sub(258).and_then(|i| palette.get(i as usize)) {
@@ -75,7 +71,7 @@ pub(crate) const fn trailing_blanks(cells: &[Cell]) -> usize {
     n
 }
 
-/// Render a `Cell` slice to plain text (used by `render_line` and
+/// Renders a `Cell` slice to plain text (used by `render_line` and
 /// `scrollback_text`).
 pub(crate) fn render_cells(cells: &[Cell]) -> String {
     let mut s = String::new();

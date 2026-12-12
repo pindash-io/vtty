@@ -76,18 +76,16 @@ mod properties;
 mod width;
 mod write_order;
 
-/// Re-export the `parley_emoji` DFA + categories so callers don't depend
-/// on `parley_emoji` directly.
-pub use parley_emoji::{EmojiDFA, EmojiPresentationStyle, EmojiSegmentationCategory};
-
-#[cfg(feature = "icu")]
-#[cfg_attr(docsrs, doc(cfg(feature = "icu")))]
-pub use icu::width_icu;
-
 pub use cjk::{cjk_width, set_cjk_width};
 pub use emoji::{
     Selector, is_keycap_base, is_vs_base, is_vs_target, is_zwj_target, mark_attaches, mark_is_stray,
 };
+#[cfg(feature = "icu")]
+#[cfg_attr(docsrs, doc(cfg(feature = "icu")))]
+pub use icu::width_icu;
+/// Re-export the `parley_emoji` DFA + categories so callers don't depend
+/// on `parley_emoji` directly.
+pub use parley_emoji::{EmojiDFA, EmojiPresentationStyle, EmojiSegmentationCategory};
 pub use properties::{
     Gcb, Properties, cell_width, cjk_fast_width, composes_precomposed, emoji_fast_width,
     is_zero_width, pua_fast_width, vs_width,

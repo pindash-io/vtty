@@ -1,11 +1,9 @@
-// Differential fuzz target: vtty vs rio-vt, with the same known divergences
-// as `differential.rs`.
+// vtty vs rio-vt, with the same known divergences as `differential.rs`.
 
 #![no_main]
 #![allow(missing_docs, reason = "fuzz target is internal test infrastructure")]
 
 use libfuzzer_sys::fuzz_target;
-
 use vtty_fuzz::{
     Event, has_intermediate_overflow, has_known_divergence, has_osc_verbatim_divergence,
     has_rio_utf8_simd_divergence, run_vtty,
@@ -24,9 +22,7 @@ impl rio_vt::performer::parser::Perform for RioRec {
     }
     fn print_codepoints(&mut self, codepoints: &[u32]) {
         self.acts.extend(
-            codepoints
-                .iter()
-                .map(|&cp| Event::Print(char::from_u32(cp).unwrap_or('\u{FFFD}'))),
+            codepoints.iter().map(|&cp| Event::Print(char::from_u32(cp).unwrap_or('\u{FFFD}'))),
         );
     }
     fn execute(&mut self, b: u8) {
@@ -48,10 +44,8 @@ impl rio_vt::performer::parser::Perform for RioRec {
         });
     }
     fn esc_dispatch(&mut self, int: &[u8], _ignore: bool, b: u8) {
-        self.acts.push(Event::EscDispatch {
-            intermediates: int.iter().copied().collect(),
-            byte: b,
-        });
+        self.acts
+            .push(Event::EscDispatch { intermediates: int.iter().copied().collect(), byte: b });
     }
     fn hook(
         &mut self,
@@ -109,9 +103,6 @@ fuzz_target!(|data: &[u8]| {
     let l = run_vtty(data);
     let r = run_rio(data);
     if l != r {
-        panic!(
-            "divergence:\n  input: {:?}\n  vtty:  {:?}\n  rio:   {:?}",
-            data, l, r
-        );
+        panic!("divergence:\n  input: {:?}\n  vtty:  {:?}\n  rio:   {:?}", data, l, r);
     }
 });

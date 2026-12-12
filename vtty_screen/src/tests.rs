@@ -4,6 +4,7 @@
 //! Cell-grid behavior, every case driven through the real `vtty::Parser`.
 
 use alloc::vec;
+
 use vtty::Parser;
 
 use super::*;
@@ -85,10 +86,7 @@ fn render_ansi_truecolor() {
 fn render_ansi_style_change() {
     let mut s = Screen::new(8, 1);
     run(&mut s, b"\x1b[31mR\x1b[32mG");
-    assert_eq!(
-        s.render_ansi_line(0),
-        "\x1b[0;38;5;1mR\x1b[0;38;5;2mG\x1b[0m"
-    );
+    assert_eq!(s.render_ansi_line(0), "\x1b[0;38;5;1mR\x1b[0;38;5;2mG\x1b[0m");
 }
 
 #[test]
@@ -137,10 +135,7 @@ fn erase_display_and_line() {
 fn sgr_flags_and_colors() {
     let mut s = Screen::new(4, 1);
     run(&mut s, b"\x1b[1;31mX");
-    assert_eq!(
-        s.cell(0, 0).map(|c| c.sgr.contains(SgrFlags::BOLD)),
-        Some(true)
-    );
+    assert_eq!(s.cell(0, 0).map(|c| c.sgr.contains(SgrFlags::BOLD)), Some(true));
     assert_eq!(s.cell(0, 0).map(|c| c.fg), Some(ColorId(1)));
     run(&mut s, b"\x1b[0m");
     run(&mut s, b"Y");
@@ -161,7 +156,7 @@ fn color_rgb_resolves_palette() {
     let mut s = Screen::new(4, 1);
     assert_eq!(s.color_rgb(DEFAULT_FG_ID), Some(0xffff_ffff));
     assert_eq!(s.color_rgb(DEFAULT_BG_ID), Some(0x0000_00ff));
-    // Indexed colors: 0..=15 use the palette, 16..=255 the xterm table.
+    // Indexed colors 0..=15 use the palette, 16..=255 the xterm table.
     assert_eq!(s.color_rgb(ColorId(1)), Some(0xcd0000ff));
     assert_eq!(s.color_rgb(ColorId(196)), Some(0xff0000ff));
     run(&mut s, b"\x1b[38;2;0;128;255mX");
@@ -225,11 +220,7 @@ fn decrc_lands_on_the_saved_cell_after_a_margin_change() {
     run(&mut s, b"\x1b7");
     run(&mut s, b"\x1b[3;7r\x1b[?6l\x1b[1;1H"); // other margins, origin off
     run(&mut s, b"\x1b8");
-    assert_eq!(
-        s.cursor(),
-        (3, 3),
-        "the restore is a screen cell, not a row of the new region"
-    );
+    assert_eq!(s.cursor(), (3, 3), "the restore is a screen cell, not a row of the new region");
 }
 
 #[test]
@@ -239,11 +230,7 @@ fn decsc_saves_the_pen_and_protection() {
     run(&mut s, b"\x1b7"); // DECSC (cursor is at column 1)
     run(&mut s, b"\x1b[0m\x1b[0\"qB"); // reset the pen and protection, write B
     run(&mut s, b"\x1b8C"); // DECRC puts the cursor back on B's column
-    assert_eq!(
-        s.cell(0, 1).map(|c| c.ch),
-        Some('C'),
-        "DECRC restored the column C was written at"
-    );
+    assert_eq!(s.cell(0, 1).map(|c| c.ch), Some('C'), "DECRC restored the column C was written at");
     assert_eq!(
         s.cell(0, 1).map(|c| c.sgr),
         s.cell(0, 0).map(|c| c.sgr),
@@ -260,17 +247,13 @@ fn decsc_saves_the_pen_and_protection() {
         "DECRC restores the saved background"
     );
     assert_eq!(s.cell(0, 0).map(|c| c.protected), Some(false));
-    assert_eq!(
-        s.cell(0, 1).map(|c| c.protected),
-        Some(true),
-        "DECRC restores the saved DECSCA"
-    );
+    assert_eq!(s.cell(0, 1).map(|c| c.protected), Some(true), "DECRC restores the saved DECSCA");
 }
 
 #[test]
 fn decsc_saves_a_pending_wrap() {
     let mut s = Screen::new(4, 3);
-    run(&mut s, b"abcd"); // fills the row: the cursor now holds a pending wrap
+    run(&mut s, b"abcd"); // fills the row; the cursor now holds a pending wrap
     run(&mut s, b"\x1b7"); // DECSC
     run(&mut s, b"\x1b[1;1H"); // move away, which drops the pending wrap
     run(&mut s, b"\x1b8X"); // restore, then write
@@ -279,11 +262,7 @@ fn decsc_saves_a_pending_wrap() {
         Some("abcd"),
         "the wrap is still pending after the restore, so the last cell is untouched"
     );
-    assert_eq!(
-        s.render_line(1).as_deref(),
-        Some("X"),
-        "X wrapped onto the next line"
-    );
+    assert_eq!(s.render_line(1).as_deref(), Some("X"), "X wrapped onto the next line");
 }
 
 #[test]
@@ -326,7 +305,7 @@ fn decstr_clears_insert_mode() {
 fn selective_erase_in_line_skips_protected() {
     let mut s = Screen::new(5, 1);
     run(&mut s, b"abcde\x1b[1;3H\x1b[1\"qc"); // protect "c"
-    run(&mut s, b"\x1b[?2K"); // DECSEL 2: erase whole line, keep protected
+    run(&mut s, b"\x1b[?2K"); // DECSEL 2; erase whole line, keep protected
     assert_eq!(s.render_line(0).as_deref(), Some("  c"));
     assert_eq!(s.cell(0, 2).map(|c| c.protected), Some(true));
     assert_eq!(s.cell(0, 0).map(|c| c.ch), Some(' '));
@@ -337,7 +316,7 @@ fn selective_erase_in_display_skips_protected() {
     let mut s = Screen::new(4, 2);
     run(&mut s, b"abcd\r\nEFGH");
     run(&mut s, b"\x1b[1;2H\x1b[1\"qbc"); // protect "bc" on row 0
-    run(&mut s, b"\x1b[?2J"); // DECSED 2: erase display, keep protected
+    run(&mut s, b"\x1b[?2J"); // DECSED 2; erase display, keep protected
     assert_eq!(s.render_line(0).as_deref(), Some(" bc"));
     assert_eq!(s.render_line(1).as_deref(), Some(""));
 }
@@ -354,7 +333,7 @@ fn plain_erase_ignores_protection() {
 fn decsca_zero_clears_protection() {
     let mut s = Screen::new(5, 1);
     run(&mut s, b"abcde\x1b[1;3H\x1b[1\"qc"); // protect "c"
-    run(&mut s, b"\x1b[1;4H\x1b[0\"qd"); // DECSCA 0: "d" is erasable
+    run(&mut s, b"\x1b[1;4H\x1b[0\"qd"); // DECSCA 0; "d" is erasable
     run(&mut s, b"\x1b[?2K"); // selective erase line
     assert_eq!(s.render_line(0).as_deref(), Some("  c"));
 }
@@ -363,10 +342,7 @@ fn decsca_zero_clears_protection() {
 fn reverse_video_swaps_default_colors() {
     let mut s = Screen::new(4, 1);
     run(&mut s, b"X\x1b[?5h"); // DECSCNM on
-    assert_eq!(
-        s.render_ansi_line(0),
-        "\x1b[0;38;2;0;0;0;48;2;255;255;255mX\x1b[0m"
-    );
+    assert_eq!(s.render_ansi_line(0), "\x1b[0;38;2;0;0;0;48;2;255;255;255mX\x1b[0m");
 }
 
 #[test]
@@ -375,10 +351,7 @@ fn reverse_video_swaps_fg_bg() {
     run(&mut s, b"\x1b[31mX"); // red foreground
     run(&mut s, b"\x1b[?5h"); // DECSCNM on
     // Red fg becomes red bg; the default bg becomes the foreground.
-    assert_eq!(
-        s.render_ansi_line(0),
-        "\x1b[0;38;2;0;0;0;48;2;205;0;0mX\x1b[0m"
-    );
+    assert_eq!(s.render_ansi_line(0), "\x1b[0;38;2;0;0;0;48;2;205;0;0mX\x1b[0m");
 }
 
 #[test]
@@ -500,7 +473,7 @@ fn insert_mode_reset_restores_replace() {
     let mut s = Screen::new(4, 1);
     run(&mut s, b"12\x1b[1G\x1b[4hAB");
     assert_eq!(s.render_line(0).as_deref(), Some("AB12"));
-    // Reset IRM: writing replaces instead of shifting.
+    // Reset IRM; writing replaces instead of shifting.
     run(&mut s, b"\x1b[1G\x1b[4lXY");
     assert_eq!(s.render_line(0).as_deref(), Some("XY12"));
 }
@@ -529,10 +502,10 @@ fn line_edit_ignores_cursor_outside_margins() {
     let mut s = Screen::new(3, 4);
     run(&mut s, b"aaa\r\nbbb\r\nccc\r\nddd");
     run(&mut s, b"\x1b[2;3r"); // margins rows 2-3 (1-based)
-    // Cursor above the top margin: IL must not move anything.
+    // Cursor above the top margin; IL must not move anything.
     run(&mut s, b"\x1b[1;1H\x1b[L");
     assert_eq!(s.lines(), vec!["aaa", "bbb", "ccc", "ddd"]);
-    // Cursor below the bottom margin: DL must not move anything.
+    // Cursor below the bottom margin; DL must not move anything.
     run(&mut s, b"\x1b[4;1H\x1b[M");
     assert_eq!(s.lines(), vec!["aaa", "bbb", "ccc", "ddd"]);
 }
@@ -620,14 +593,14 @@ fn alternate_screen_1049() {
     assert_eq!(s.render_line(0).as_deref(), Some("main"));
     let main_cursor = s.cursor();
 
-    // Enter the alt screen: blank it and save the main cursor.
+    // Enter the alt screen; blank it and save the main cursor.
     run(&mut s, b"\x1b[?1049h");
     assert!(s.is_alt_screen());
     assert_eq!(s.render_line(0).as_deref(), Some(""));
     run(&mut s, b"alt");
     assert_eq!(s.render_line(0).as_deref(), Some("alt"));
 
-    // Leave: main content and cursor are restored.
+    // Leaving restores main content and cursor.
     run(&mut s, b"\x1b[?1049l");
     assert!(!s.is_alt_screen());
     assert_eq!(s.render_line(0).as_deref(), Some("main"));
@@ -645,7 +618,7 @@ fn alternate_screen_47_persists() {
     run(&mut s, b"alt");
     run(&mut s, b"\x1b[?47l");
     assert_eq!(s.render_line(0).as_deref(), Some("main"));
-    // Re-enter: the alt content persists (no clear).
+    // Re-entering keeps the alt content (no clear).
     run(&mut s, b"\x1b[?47h");
     assert_eq!(s.render_line(0).as_deref(), Some("alt"));
     run(&mut s, b"\x1b[?47l");
@@ -702,11 +675,11 @@ fn default_tabs_every_8() {
 #[test]
 fn hts_and_tbc() {
     let mut s = Screen::new(20, 1);
-    run(&mut s, b"abc\x1bH"); // HTS: set a stop at column 3.
+    run(&mut s, b"abc\x1bH"); // HTS sets a stop at column 3.
     assert!(s.tab_stop_at(3));
     run(&mut s, b"\r\t"); // tab from column 0 lands on 3.
     assert_eq!(s.cursor(), (0, 3));
-    run(&mut s, b"\x1b[g"); // TBC 0: clear the stop at the cursor.
+    run(&mut s, b"\x1b[g"); // TBC 0 clears the stop at the cursor.
     assert!(!s.tab_stop_at(3));
     run(&mut s, b"\r\t"); // now skips 3 and lands on the default 8.
     assert_eq!(s.cursor(), (0, 8));
@@ -715,10 +688,10 @@ fn hts_and_tbc() {
 #[test]
 fn tbc_clear_all() {
     let mut s = Screen::new(20, 1);
-    run(&mut s, b"\x1b[3g"); // TBC 3: clear every stop.
+    run(&mut s, b"\x1b[3g"); // TBC 3 clears every stop.
     assert!(!s.tab_stop_at(8));
     assert!(!s.tab_stop_at(16));
-    run(&mut s, b"\t"); // no stops left → clamp to the last column.
+    run(&mut s, b"\t"); // no stops left, so the tab clamps to the last column.
     assert_eq!(s.cursor(), (0, 19));
 }
 
@@ -774,7 +747,7 @@ fn resize_keeps_content_in_tall_screen() {
 
 #[test]
 fn resize_does_not_multiply_blank_lines() {
-    // A blank line stays one line when the width shrinks: a blank row stores
+    // A blank line stays one line when the width shrinks; a blank row stores
     // `cols` cells, which would otherwise re-wrap into more rows.
     let mut s = Screen::new(20, 4);
     run(&mut s, b"a\r\n\r\nb");
@@ -858,9 +831,9 @@ fn reverse_index_mid_screen_moves_up() {
 #[test]
 fn ind_and_nel_linefeed() {
     let mut s = Screen::new(3, 3);
-    run(&mut s, b"\x1b[1;2H\x1bD"); // IND: down one line, keep column
+    run(&mut s, b"\x1b[1;2H\x1bD"); // IND moves down one line, keeping the column
     assert_eq!(s.cursor(), (1, 1));
-    run(&mut s, b"\x1bE"); // NEL: home column, then down one line
+    run(&mut s, b"\x1bE"); // NEL homes the column, then moves down one line
     assert_eq!(s.cursor(), (2, 0));
 }
 
@@ -876,7 +849,7 @@ fn origin_mode_clamps_to_margins() {
     assert_eq!(s.cursor(), (1, 0));
     run(&mut s, b"\x1b[3;1H\x1b[B"); // CUD clamps to the bottom margin
     assert_eq!(s.cursor(), (3, 0));
-    run(&mut s, b"\x1b[?6l\x1b[1;1H"); // DECOM off: CUP 1;1 is row 0
+    run(&mut s, b"\x1b[?6l\x1b[1;1H"); // DECOM off; CUP 1;1 is row 0
     assert_eq!(s.cursor(), (0, 0));
 }
 
@@ -884,9 +857,9 @@ fn origin_mode_clamps_to_margins() {
 fn invalid_margins_are_ignored() {
     let mut s = Screen::new(3, 3);
     run(&mut s, b"\x1b[3;1H"); // move the cursor first
-    run(&mut s, b"\x1b[3;1r"); // top >= bottom: ignored
+    run(&mut s, b"\x1b[3;1r"); // top >= bottom; ignored
     assert_eq!(s.cursor(), (2, 0));
-    run(&mut s, b"\x1b[1;5r"); // bottom >= rows: ignored
+    run(&mut s, b"\x1b[1;5r"); // bottom >= rows; ignored
     assert_eq!(s.cursor(), (2, 0));
 }
 
@@ -921,7 +894,7 @@ fn cursor_movement_commands() {
 #[test]
 fn tbc_unknown_mode_is_noop() {
     let mut s = Screen::new(20, 1);
-    run(&mut s, b"\x1b[2g"); // unknown TBC mode: no-op
+    run(&mut s, b"\x1b[2g"); // unknown TBC mode; no-op
     assert!(s.tab_stop_at(8));
 }
 
@@ -964,23 +937,11 @@ fn sgr_empty_resets_and_underline_color_skipped() {
 fn sgr_reset_flags_clear_attributes() {
     let mut s = Screen::new(4, 1);
     run(&mut s, b"\x1b[1;3mX"); // bold + italic
-    assert_eq!(
-        s.cell(0, 0).map(|c| c.sgr.contains(SgrFlags::BOLD)),
-        Some(true)
-    );
-    assert_eq!(
-        s.cell(0, 0).map(|c| c.sgr.contains(SgrFlags::ITALIC)),
-        Some(true)
-    );
+    assert_eq!(s.cell(0, 0).map(|c| c.sgr.contains(SgrFlags::BOLD)), Some(true));
+    assert_eq!(s.cell(0, 0).map(|c| c.sgr.contains(SgrFlags::ITALIC)), Some(true));
     run(&mut s, b"\x1b[22mY"); // 22 clears bold (and faint), italic stays
-    assert_eq!(
-        s.cell(0, 1).map(|c| c.sgr.contains(SgrFlags::BOLD)),
-        Some(false)
-    );
-    assert_eq!(
-        s.cell(0, 1).map(|c| c.sgr.contains(SgrFlags::ITALIC)),
-        Some(true)
-    );
+    assert_eq!(s.cell(0, 1).map(|c| c.sgr.contains(SgrFlags::BOLD)), Some(false));
+    assert_eq!(s.cell(0, 1).map(|c| c.sgr.contains(SgrFlags::ITALIC)), Some(true));
 }
 
 #[test]
@@ -1000,11 +961,11 @@ fn alt_screen_reenter_and_leave_are_noops() {
     run(&mut s, b"main");
     run(&mut s, b"\x1b[?1049h"); // enter alt
     assert!(s.is_alt_screen());
-    run(&mut s, b"\x1b[?1049h"); // re-enter: no-op
+    run(&mut s, b"\x1b[?1049h"); // re-entering is a no-op
     assert!(s.is_alt_screen());
     run(&mut s, b"\x1b[?1049l"); // leave
     assert!(!s.is_alt_screen());
-    run(&mut s, b"\x1b[?1049l"); // leave again: no-op
+    run(&mut s, b"\x1b[?1049l"); // leaving again is a no-op
     assert!(!s.is_alt_screen());
 }
 
@@ -1059,9 +1020,9 @@ fn scrollback_line_returns_raw_cells() {
 #[test]
 fn cnl_and_cpl_move_and_home() {
     let mut s = Screen::new(3, 3);
-    run(&mut s, b"\x1b[1;2H\x1b[E"); // CNL: down one, home column
+    run(&mut s, b"\x1b[1;2H\x1b[E"); // CNL moves down one, home column
     assert_eq!(s.cursor(), (1, 0));
-    run(&mut s, b"\x1b[F"); // CPL: up one, home column
+    run(&mut s, b"\x1b[F"); // CPL moves up one, home column
     assert_eq!(s.cursor(), (0, 0));
 }
 
@@ -1069,11 +1030,11 @@ fn cnl_and_cpl_move_and_home() {
 fn su_and_sd_scroll() {
     let mut s = Screen::new(3, 3);
     run(&mut s, b"aaa\r\nbbb\r\nccc");
-    run(&mut s, b"\x1b[1;1H\x1b[T"); // SD: scroll down
+    run(&mut s, b"\x1b[1;1H\x1b[T"); // SD scrolls down
     assert_eq!(s.render_line(0).as_deref(), Some(""));
     assert_eq!(s.render_line(1).as_deref(), Some("aaa"));
     assert_eq!(s.render_line(2).as_deref(), Some("bbb"));
-    run(&mut s, b"\x1b[1;1H\x1b[S"); // SU: scroll up
+    run(&mut s, b"\x1b[1;1H\x1b[S"); // SU scrolls up
     assert_eq!(s.render_line(0).as_deref(), Some("aaa"));
     assert_eq!(s.render_line(1).as_deref(), Some("bbb"));
     assert_eq!(s.render_line(2).as_deref(), Some(""));
@@ -1104,16 +1065,16 @@ fn region_scroll_n_batches() {
 #[test]
 fn csi_question_r_is_decpcterm_and_ignored() {
     let mut s = Screen::new(3, 5);
-    run(&mut s, b"\x1b[2;4r"); // DECSTBM: margins rows 2-4, cursor homes to row 1
+    run(&mut s, b"\x1b[2;4r"); // DECSTBM sets margins rows 2-4; the cursor homes to row 1
     run(&mut s, b"\x1b[3;1H"); // move the cursor to row 2
-    run(&mut s, b"\x1b[?r"); // DECPCTERM (PCTerm/Scancode mode): out of scope, ignored
-    assert_eq!(s.cursor(), (2, 0)); // cursor unchanged: margins were not reset
+    run(&mut s, b"\x1b[?r"); // DECPCTERM (PCTerm/Scancode mode) is out of scope; ignored
+    assert_eq!(s.cursor(), (2, 0)); // cursor unchanged; margins were not reset
 }
 
 #[test]
 fn hvp_matches_cup() {
     let mut s = Screen::new(5, 3);
-    run(&mut s, b"\x1b[3;2f"); // HVP: same as CUP
+    run(&mut s, b"\x1b[3;2f"); // HVP is the same as CUP
     assert_eq!(s.cursor(), (2, 1));
 }
 
@@ -1137,12 +1098,7 @@ fn ignored_csi_finals_are_noop() {
         }
         let mut s = Screen::new(4, 3);
         run(&mut s, &[b'\x1b', b'[', f]);
-        assert_eq!(
-            s,
-            Screen::new(4, 3),
-            "CSI {} (0x{f:02x}) must be a no-op",
-            f as char
-        );
+        assert_eq!(s, Screen::new(4, 3), "CSI {} (0x{f:02x}) must be a no-op", f as char);
     }
 }
 
@@ -1158,12 +1114,7 @@ fn ignored_esc_finals_are_noop() {
         }
         let mut s = Screen::new(4, 3);
         run(&mut s, &[b'\x1b', f]);
-        assert_eq!(
-            s,
-            Screen::new(4, 3),
-            "ESC {} (0x{f:02x}) must be a no-op",
-            f as char
-        );
+        assert_eq!(s, Screen::new(4, 3), "ESC {} (0x{f:02x}) must be a no-op", f as char);
     }
 }
 
@@ -1229,7 +1180,7 @@ fn reverse_index_scrolls_region_down() {
 fn osc_progress_unknown_mode_is_noop() {
     let mut s = Screen::new(3, 2);
     run(&mut s, b"\x1b]9;4;1;40\x07");
-    run(&mut s, b"\x1b]9;4;99\x07"); // unknown mode: progress unchanged
+    run(&mut s, b"\x1b]9;4;99\x07"); // unknown mode; progress unchanged
     assert_eq!(s.progress(), Progress::Percent(40));
 }
 
@@ -1262,7 +1213,7 @@ fn chunked_multibyte_hits_print() {
 #[test]
 fn invalid_utf8_prints_replacement_char() {
     let mut s = Screen::new(4, 1);
-    run(&mut s, b"\xffx"); // invalid lead byte -> U+FFFD
+    run(&mut s, b"\xffx"); // invalid lead byte prints U+FFFD
     assert_eq!(s.render_line(0).as_deref(), Some("\u{FFFD}x"));
 }
 
@@ -1271,7 +1222,7 @@ fn dec_private_modes_set_and_reset() {
     let mut s = Screen::new(4, 4);
     run(&mut s, b"\x1b[?7l"); // DECAWM off
     run(&mut s, b"\x1b[?25l"); // DECTCEM off
-    run(&mut s, b"\x1b[?9999h"); // unhandled mode: no-op
+    run(&mut s, b"\x1b[?9999h"); // unhandled mode; no-op
     // DEC 1048 saves and restores only the cursor.
     run(&mut s, b"\x1b[3;3H\x1b[?1048h");
     run(&mut s, b"\x1b[1;1H\x1b[?1048l");
@@ -1284,7 +1235,7 @@ fn sgr_empty_colorspace_and_unknown_color_form() {
     run(&mut s, b"\x1b[38:2::255:0:0mX"); // empty colorspace is skipped
     assert_eq!(s.cell(0, 0).map(|c| c.fg), Some(ColorId(258)));
     assert_eq!(s.color_rgb(ColorId(258)), Some(0xff0000ff));
-    run(&mut s, b"\x1b[0m\x1b[38;3;255mY"); // unknown sub-param: ignored
+    run(&mut s, b"\x1b[0m\x1b[38;3;255mY"); // unknown sub-param; ignored
     assert_eq!(s.cell(0, 1).map(|c| c.fg), Some(DEFAULT_FG_ID));
 }
 
@@ -1292,7 +1243,7 @@ fn sgr_empty_colorspace_and_unknown_color_form() {
 fn put_char_combining_mark_attaches_to_base() {
     let mut s = Screen::new(4, 1);
     s.put_char('a');
-    s.put_char('\u{301}'); // width 0 -> attach to 'a'
+    s.put_char('\u{301}'); // width 0 attaches to 'a'
     assert_eq!(s.render_line(0).as_deref(), Some("a\u{301}"));
 }
 
@@ -1316,7 +1267,7 @@ fn render_ansi_resets_after_styled_run() {
 fn mark_after_space_is_dropped() {
     let mut s = Screen::new(4, 1);
     s.put_char(' ');
-    s.put_char('\u{301}'); // no visible base: dropped
+    s.put_char('\u{301}'); // no visible base; dropped
     assert_eq!(s.cell(0, 0).map(|c| c.combining_len), Some(0));
 }
 
@@ -1332,7 +1283,7 @@ fn wide_char_without_wrap_clamps_to_one_cell() {
     let mut s = Screen::new(3, 1);
     run(&mut s, b"\x1b[?7l"); // DECAWM off
     run(&mut s, b"ab");
-    run(&mut s, "中".as_bytes()); // width 2 at the last column -> width 1
+    run(&mut s, "中".as_bytes()); // width 2 at the last column clamps to width 1
     assert_eq!(s.render_line(0).as_deref(), Some("ab中"));
 }
 
@@ -1340,19 +1291,19 @@ fn wide_char_without_wrap_clamps_to_one_cell() {
 fn wide_char_at_last_column_wraps() {
     let mut s = Screen::new(3, 2);
     run(&mut s, b"ab"); // cursor at the last column
-    run(&mut s, "中".as_bytes()); // width 2 -> wraps to the next row
+    run(&mut s, "中".as_bytes()); // width 2 wraps to the next row
     assert_eq!(s.render_line(0).as_deref(), Some("ab"));
     assert_eq!(s.render_line(1).as_deref(), Some("中"));
 }
 
 #[test]
 fn resize_reflow_clamps_and_wraps_wide() {
-    // Width 1: a wide glyph clamps to one cell.
+    // Width 1; a wide glyph clamps to one cell.
     let mut s = Screen::new(3, 1);
     run(&mut s, "中".as_bytes());
     s.resize(1, 1);
     assert_eq!(s.render_line(0).as_deref(), Some("中"));
-    // Width 2: a wide glyph after a single cell wraps to the next row.
+    // Width 2; a wide glyph after a single cell wraps to the next row.
     let mut s = Screen::new(4, 1);
     run(&mut s, "a中".as_bytes());
     s.resize(2, 2);
@@ -1450,7 +1401,7 @@ fn cursor_horizontal_forward_does_not_overflow() {
 #[test]
 fn decrqcra_checksum_sums_codepoints_and_blanks() {
     let mut s = Screen::new(5, 2);
-    // Row 0: a(0) 中(1) continuation(2) b(3) blank(4).
+    // Row 0; a(0) 中(1) continuation(2) b(3) blank(4).
     run(&mut s, "a中b".as_bytes());
     assert_eq!(s.decrqcra_checksum(0, 0, 0, 0), 0x61); // 'a'
     assert_eq!(s.decrqcra_checksum(0, 1, 0, 1), 0x4e2d); // '中'
@@ -1458,10 +1409,7 @@ fn decrqcra_checksum_sums_codepoints_and_blanks() {
     assert_eq!(s.decrqcra_checksum(0, 3, 0, 3), 0x62); // 'b'
     assert_eq!(s.decrqcra_checksum(0, 4, 0, 4), 0x20); // blank
     // Whole row 0, masked.
-    assert_eq!(
-        s.decrqcra_checksum(0, 0, 0, 4),
-        (0x61 + 0x4e2d + 0x20 + 0x62 + 0x20) & 0xffff
-    );
+    assert_eq!(s.decrqcra_checksum(0, 0, 0, 4), (0x61 + 0x4e2d + 0x20 + 0x62 + 0x20) & 0xffff);
     // Blank row 1 and out-of-range cells count as spaces.
     assert_eq!(s.decrqcra_checksum(1, 0, 1, 4), 0x20 * 5);
     assert_eq!(s.decrqcra_checksum(9, 9, 9, 9), 0x20);
@@ -1484,20 +1432,16 @@ fn resize_joins_a_wide_glyph_that_wrapped_early() {
     // On three columns the second `中` cannot start at column 2, so it wraps.
     let mut s = Screen::new(3, 2);
     run(&mut s, "中中".as_bytes());
-    assert_eq!(
-        s.cell(0, 2).map(|c| c.is_blank()),
-        Some(true),
-        "padding cell"
-    );
+    assert_eq!(s.cell(0, 2).map(|c| c.is_blank()), Some(true), "padding cell");
     assert_eq!(s.render_line(1).as_deref(), Some("中"));
 
-    // Narrower: the run stays one glyph per row, with no blank between them.
+    // Narrower; the run stays one glyph per row, with no blank between them.
     s.resize(2, 2);
     assert_eq!(s.render_line(0).as_deref(), Some("中"));
     assert_eq!(s.render_line(1).as_deref(), Some("中"));
     assert_eq!(s.scrollback_len(), 0, "nothing was pushed off");
 
-    // Wider: the two rows are one logical line, so they rejoin.
+    // Wider; the two rows are one logical line, so they rejoin.
     s.resize(4, 2);
     assert_eq!(s.render_line(0).as_deref(), Some("中中"));
 }

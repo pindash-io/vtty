@@ -11,7 +11,6 @@
 use alloc::vec::Vec;
 
 use smallvec::SmallVec;
-
 use vtty_core::{Event, Perform, Recording};
 use vtty_simd::Scanner;
 
@@ -46,6 +45,19 @@ use state::{Intermediates, Osc, OscBuffer, Params};
 /// - `OSC_CAP`: maximum bytes kept for one OSC payload, before it overflows.
 /// - `BATCH`: number of codepoints in the SIMD decode buffer.
 ///
+/// # Streaming
+///
+/// Chunks may split a code point or a sequence at any boundary; both are
+/// reassembled. Call [`Parser::flush`] after the last chunk so a trailing
+/// partial code point becomes U+FFFD.
+///
+/// # Panics
+///
+/// Never on untrusted input.
+///
+/// Truncated sequences, invalid UTF-8 and overlong payloads are handled by
+/// maximal-subpart substitution and hard caps.
+///
 /// # Examples
 ///
 /// ```
@@ -67,19 +79,6 @@ use state::{Intermediates, Osc, OscBuffer, Params};
 /// let mut parser = Parser::new();
 /// parser.advance(&mut Screen, b"\x1b[1;31mhello\x1b[0m");
 /// ```
-///
-/// # Streaming
-///
-/// Chunks may split a code point or a sequence at any boundary; both are
-/// reassembled. Call [`Parser::flush`] after the last chunk so a trailing
-/// partial code point becomes `U+FFFD`.
-///
-/// # Panics
-///
-/// Never on untrusted input.
-///
-/// Truncated sequences, invalid UTF-8 and overlong payloads are handled by
-/// maximal-subpart substitution and hard caps.
 #[derive(Debug)]
 pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD, const BATCH: usize = DEFAULT_BATCH> {
     state: ParseState,
@@ -127,10 +126,7 @@ impl Parser {
     /// ```
     #[inline]
     pub fn new() -> Self {
-        Self {
-            scanner: Scanner::new(),
-            ..Self::DEFAULT
-        }
+        Self { scanner: Scanner::new(), ..Self::DEFAULT }
     }
 
     /// Creates an empty parser at the strongest statically supported SIMD
@@ -151,17 +147,8 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
         scanner: Scanner::DEFAULT,
         #[cfg(feature = "simd")]
         decode_buf: [0; BATCH],
-        params: Params {
-            param: 0,
-            empty: true,
-            values: [0; MAX_PARAM_COUNT],
-            len: 0,
-            sep: 0,
-        },
-        intermediates: Intermediates {
-            bytes: [0; MAX_INTERMEDIATES],
-            len: 0,
-        },
+        params: Params { param: 0, empty: true, values: [0; MAX_PARAM_COUNT], len: 0, sep: 0 },
+        intermediates: Intermediates { bytes: [0; MAX_INTERMEDIATES], len: 0 },
         osc: Osc {
             payload: SmallVec::new(),
             overflow: false,
@@ -182,10 +169,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// the strongest statically supported level.
     #[inline]
     pub fn with_capacities() -> Self {
-        Self {
-            scanner: Scanner::new(),
-            ..Self::DEFAULT
-        }
+        Self { scanner: Scanner::new(), ..Self::DEFAULT }
     }
 
     /// Whether the inline hot-path handlers are disabled (test-only cold
@@ -228,7 +212,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// Nothing is materialized as [`Event`]; [`Parser::parse_events`] is the
     /// owned alternative. Chunks may split a code point or a sequence at any
     /// boundary; call [`Parser::flush`] after the last chunk so a trailing
-    /// partial code point becomes `U+FFFD`.
+    /// partial code point becomes U+FFFD.
     ///
     /// # Examples
     ///
@@ -312,7 +296,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// Completes a carried-over partial code point, advancing `i` past its
     /// continuation bytes.
     ///
-    /// A non-continuation byte drops the partial and prints `U+FFFD`; that
+    /// A non-continuation byte drops the partial and prints U+FFFD; that
     /// byte is then re-processed by the main loop.
     #[inline]
     fn complete_partial<P: Perform>(&mut self, p: &mut P, bytes: &[u8], mut i: usize) -> usize {
@@ -359,13 +343,10 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// ```
     #[inline]
     pub fn reset(&mut self) {
-        *self = Self {
-            scanner: self.scanner,
-            ..Self::DEFAULT
-        };
+        *self = Self { scanner: self.scanner, ..Self::DEFAULT };
     }
 
-    /// Emits a pending partial code point as `U+FFFD` (W3C substitution).
+    /// Emits a pending partial code point as U+FFFD (W3C substitution).
     ///
     /// Call once after the final [`Parser::advance`].
     ///
@@ -378,8 +359,8 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     ///
     /// let mut parser = Parser::new();
     /// let mut events = Recording::default();
-    /// parser.advance(&mut events, &[0xE2, 0x82, 0xAC]); // U+20AC, complete
-    /// parser.advance(&mut events, &[0xF0, 0x9F]);       // U+1F600, incomplete
+    /// parser.advance(&mut events, &[0xe2, 0x82, 0xac]); // U+20AC, complete
+    /// parser.advance(&mut events, &[0xf0, 0x9f]);       // U+1F600, incomplete
     /// parser.flush(&mut events);
     ///
     /// assert_eq!(

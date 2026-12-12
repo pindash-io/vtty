@@ -1,5 +1,5 @@
-// Screen invariant fuzz target: arbitrary bytes through the parser into a
-// `Screen`, asserting its structural invariants after every chunk.
+// Arbitrary bytes through the parser into a `Screen`, asserting its structural
+// invariants after every chunk.
 
 #![no_main]
 #![allow(missing_docs, reason = "fuzz target is internal test infrastructure")]

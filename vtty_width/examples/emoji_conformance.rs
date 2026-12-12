@@ -21,9 +21,7 @@
 //! cargo run --release -p vtty_width --example emoji_conformance
 //! ```
 fn main() {
-    let path = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "assets/emoji/emoji-test.txt".into());
+    let path = std::env::args().nth(1).unwrap_or_else(|| "assets/emoji/emoji-test.txt".into());
     let data = std::fs::read_to_string(&path).unwrap();
     let mut fq = 0_usize;
     let mut fq_ok = 0_usize;

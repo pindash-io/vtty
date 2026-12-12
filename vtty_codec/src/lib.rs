@@ -23,7 +23,7 @@
 //! ## Wire format
 //!
 //! - Integers: fixed-width little-endian.
-//! - Floats: IEEE-754 bit patterns, little-endian (`f32`↔`u32`, `f64`↔`u64`).
+//! - Floats: IEEE-754 bit patterns, little-endian (`f32`/`u32`, `f64`/`u64`).
 //! - `bool`: one byte, `0` or `1`.
 //! - `char`: its `u32` code point, little-endian.
 //! - `()`: zero bytes.

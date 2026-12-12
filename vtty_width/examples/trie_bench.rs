@@ -23,19 +23,14 @@ fn main() {
     // The raw lookup: every BMP char (misses ASCII/CJK/PUA/emoji fast paths
     // for the combining/format/misc blocks).
     time("cell_width BMP x20", || {
-        (0..=0xFFFF_u32)
-            .filter_map(char::from_u32)
-            .map(|c| cell_width(c).unwrap_or(0))
-            .sum()
+        (0..=0xffff_u32).filter_map(char::from_u32).map(|c| cell_width(c).unwrap_or(0)).sum()
     });
 
     // Combining-heavy: a run of combining marks (the `combining` case).
     let combining = "\u{0301}\u{0320}\u{0308}\u{0316}\u{0331}".repeat(2000);
-    time("cell_widths combining", || {
-        cell_widths(&combining).iter().sum()
-    });
+    time("cell_widths combining", || cell_widths(&combining).iter().sum());
 
-    // Mixed: ASCII + CJK + emoji + combining.
+    // Mixed; ASCII + CJK + emoji + combining.
     let mixed = "中ab👍🏽e\u{301}\u{1F680} ".repeat(1000);
     time("cell_widths mixed", || cell_widths(&mixed).iter().sum());
 }

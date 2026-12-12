@@ -59,7 +59,7 @@ fn composes_precomposed_scopes_to_diacritics() {
     assert!(composes_precomposed('a', '\u{300}'));
     assert!(composes_precomposed('n', '\u{303}'));
     // Non-composing bases (◌ dotted circle, symbols) keep their GPOS
-    // anchor: no grapheme break needed.
+    // anchor; no grapheme break needed.
     assert!(!composes_precomposed('◌', '\u{301}'));
     assert!(!composes_precomposed('◌', '\u{341}'));
     assert!(!composes_precomposed(' ', '\u{301}'));

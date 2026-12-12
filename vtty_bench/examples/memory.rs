@@ -48,7 +48,7 @@ fn corpus() -> Vec<u8> {
     let mut line = String::new();
     for i in 0..40 {
         line += &format!("ascii{i} ");
-        line += "日本語テキスト ";
+        line += "詠泳咏怺栐咏水 ";
         line += "🚀✨🎯 ";
         line += "e\u{301} ";
     }
@@ -57,14 +57,8 @@ fn corpus() -> Vec<u8> {
 }
 
 fn main() {
-    println!(
-        "size_of vtty::Parser      = {} B",
-        size_of::<vtty::Parser>()
-    );
-    println!(
-        "size_of rio_vt::Parser    = {} B",
-        size_of::<rio_vt::performer::parser::Parser>()
-    );
+    println!("size_of vtty::Parser      = {} B", size_of::<vtty::Parser>());
+    println!("size_of rio_vt::Parser    = {} B", size_of::<rio_vt::performer::parser::Parser>());
     println!("size_of vte::Parser       = {} B", size_of::<vte::Parser>());
     let bytes = corpus();
 
@@ -76,12 +70,7 @@ fn main() {
     reset_peak();
     p.advance(&mut sink, &bytes);
     let (c1, b1, peak1) = snapshot();
-    println!(
-        "vtty   advance: {} allocs, {} bytes net, {} peak",
-        c1 - c0,
-        b1 - b0,
-        peak1 - b1
-    );
+    println!("vtty   advance: {} allocs, {} bytes net, {} peak", c1 - c0, b1 - b0, peak1 - b1);
 
     // rio-vt
     let mut p = rio_vt::performer::parser::Parser::new();
@@ -91,12 +80,7 @@ fn main() {
     reset_peak();
     p.advance(&mut sink, &bytes);
     let (c1, b1, peak1) = snapshot();
-    println!(
-        "rio-vt advance: {} allocs, {} bytes net, {} peak",
-        c1 - c0,
-        b1 - b0,
-        peak1 - b1
-    );
+    println!("rio-vt advance: {} allocs, {} bytes net, {} peak", c1 - c0, b1 - b0, peak1 - b1);
 
     // vte
     let mut p = vte::Parser::new();
@@ -106,12 +90,7 @@ fn main() {
     reset_peak();
     p.advance(&mut sink, &bytes);
     let (c1, b1, peak1) = snapshot();
-    println!(
-        "vte    advance: {} allocs, {} bytes net, {} peak",
-        c1 - c0,
-        b1 - b0,
-        peak1 - b1
-    );
+    println!("vte    advance: {} allocs, {} bytes net, {} peak", c1 - c0, b1 - b0, peak1 - b1);
 }
 
 #[derive(Default)]

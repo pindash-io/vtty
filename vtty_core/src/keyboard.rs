@@ -10,8 +10,7 @@
 
 use alloc::string::ToString;
 
-use compact_str::format_compact;
-use compact_str::{CompactString, ToCompactString};
+use compact_str::{CompactString, ToCompactString, format_compact};
 
 bitflags::bitflags! {
     /// Kitty keyboard protocol flags, reported by `CSI > flags u` and pushed
@@ -322,7 +321,7 @@ fn encode_kitty(
     let encoded_mods = u32::from(mods.encoded());
     let has_mods = encoded_mods != 1;
 
-    // report_events (flag 2): repeat/release append `:event` (2/3).
+    // report_events (flag 2); repeat/release append `:event` (2/3).
     let event = match (flags & 2 != 0, kind) {
         (true, KeyEventKind::Repeat) => Some(2_u32),
         (true, KeyEventKind::Release) => Some(3_u32),
@@ -367,7 +366,7 @@ fn kitty_csi(code: u32, trailer: char, encoded_mods: u32, event: Option<u32>) ->
     }
 }
 
-/// Encode a kitty text key (`report_alternates` / `report_text` /
+/// Encodes a kitty text key (`report_alternates` / `report_text` /
 /// `report_events`).
 fn encode_kitty_text(
     ch: char,
@@ -389,17 +388,13 @@ fn encode_kitty_text(
         && !mods.ctrl()
         && !mods.super_key()
     {
-        return Some(if mods.shift() {
-            shifted_text(ch, text)
-        } else {
-            ch.to_string().into()
-        });
+        return Some(if mods.shift() { shifted_text(ch, text) } else { ch.to_string().into() });
     }
 
     let mut b = CompactString::default();
     let _ = write!(b, "\x1b[{}", ch as u32);
 
-    // report_alternates (flag 4): `:shifted:base`.
+    // report_alternates (flag 4); `:shifted:base`.
     if flags & 4 != 0 && has_mods {
         if mods.shift() {
             let shifted = shifted_char(ch, text)?;
@@ -422,7 +417,7 @@ fn encode_kitty_text(
         }
     }
 
-    // report_text (flag 16): `;<codepoints>`.
+    // report_text (flag 16); `;<codepoints>`.
     if embed_text && let Some(text) = text {
         for (i, c) in text.chars().enumerate() {
             b.push(if i == 0 { ';' } else { ':' });
@@ -438,8 +433,7 @@ fn encode_kitty_text(
 ///
 /// The event `text`'s first char, else the uppercase base.
 fn shifted_char(ch: char, text: Option<&str>) -> Option<char> {
-    text.and_then(|t| t.chars().next())
-        .or_else(|| ch.to_uppercase().next())
+    text.and_then(|t| t.chars().next()).or_else(|| ch.to_uppercase().next())
 }
 
 /// The shifted text of a Shift+key.
@@ -462,7 +456,7 @@ const fn kitty_form(spec: KeySpec) -> Option<(u32, char)> {
     })
 }
 
-/// Encode a numeric-keypad key.
+/// Encodes a numeric-keypad key.
 ///
 /// SS3 `ESC O [<mod>]<sym>` in application mode, the plain char in numerical
 /// mode.
@@ -518,16 +512,13 @@ fn legacy_base(
         }
         Key::Tab => "\t".into(),
         Key::Named(_) | Key::Keypad { .. } => legacy_spec_bytes(key.legacy_spec()?, app_cursor)?,
-        Key::Modifier {
-            legacy: Some(bytes),
-            ..
-        } => (*bytes).into(),
+        Key::Modifier { legacy: Some(bytes), .. } => (*bytes).into(),
         Key::Modifier { .. } => return None,
     })
 }
 
 /// The xterm modifyOtherKeys cursor letter for a Ctrl+cursor key
-/// (`Ctrl+Left` → `CSI 1;5D`): the kitty code-1 trailer.
+/// (`Ctrl+Left` maps to `CSI 1;5D`); the kitty code-1 trailer.
 const fn cursor_key_letter(key: &Key) -> Option<char> {
     match key.legacy_spec() {
         Some(KeySpec::Cursor(l) | KeySpec::CsiLetter(l)) => Some(*l),
@@ -535,7 +526,7 @@ const fn cursor_key_letter(key: &Key) -> Option<char> {
     }
 }
 
-/// Maps an ASCII byte to its Ctrl control character (0x00-0x1F), if any.
+/// Maps an ASCII byte to its Ctrl control character (0x00-0x1f), if any.
 /// Follows vt100.net Table 3-5.
 #[must_use]
 pub const fn legacy_ctrl(byte: u8) -> Option<char> {
@@ -556,11 +547,7 @@ pub const fn legacy_ctrl(byte: u8) -> Option<char> {
 
 /// DECCKM normal- vs application-mode arrow sequence (`CSI A` / `SS3 A`).
 fn legacy_arrow(letter: char, app_cursor: bool) -> CompactString {
-    if app_cursor {
-        format_compact!("\x1bO{letter}")
-    } else {
-        format_compact!("\x1b[{letter}")
-    }
+    if app_cursor { format_compact!("\x1bO{letter}") } else { format_compact!("\x1b[{letter}") }
 }
 
 /// Applies legacy modifiers (Shift/Alt/Ctrl) to an unmodified base sequence.
@@ -619,7 +606,7 @@ fn legacy_modified(base: CompactString, key: &Key, mods: Modifiers) -> Option<Co
 
 /// Legacy encoding (DECCKM-aware).
 ///
-/// Arrows, named keys, Ctrl → control chars, Alt → ESC prefix.
+/// Arrows, named keys, Ctrl maps to control chars, Alt maps to ESC prefix.
 fn encode_legacy(
     key: &Key,
     app_cursor: bool,
@@ -627,11 +614,7 @@ fn encode_legacy(
     modes: KeyModes,
     text: Option<&str>,
 ) -> Option<CompactString> {
-    if let Key::Keypad {
-        legacy: Some((sym, plain)),
-        ..
-    } = key
-    {
+    if let Key::Keypad { legacy: Some((sym, plain)), .. } = key {
         return encode_keypad(*sym, *plain, mods, modes);
     }
     let base = legacy_base(key, app_cursor, modes, text)?;
@@ -647,20 +630,17 @@ fn encode_modify_other_keys(
     modes: KeyModes,
     text: Option<&str>,
 ) -> Option<CompactString> {
-    if let Key::Keypad {
-        legacy: Some((sym, plain)),
-        ..
-    } = key
-    {
+    if let Key::Keypad { legacy: Some((sym, plain)), .. } = key {
         return encode_keypad(*sym, *plain, mods, modes);
     }
-    // xterm modifier param: 1 none, 2 shift, 3 alt, 4 shift+alt, 5 ctrl; no super bit.
+    // xterm modifier param; 1 none, 2 shift, 3 alt, 4 shift+alt, 5 ctrl, no
+    // super bit.
     let xmod = mods.encoded() & 0b111;
     if xmod == 1 {
         return encode_legacy(key, false, mods, modes, text);
     }
     if mode == 2 {
-        // Format 2 (`CSI 27;mod;code~`): the key's Unicode/control code, with
+        // Format 2 (`CSI 27;mod;code~`); the key's Unicode/control code, with
         // BS/HT/CR/ESC/DEL special-cased.
         let code = match key {
             Key::Backspace => 8_u32,
@@ -748,10 +728,7 @@ mod tests {
             Some("\x1b[97::97;5;97u")
         );
         // No modifier reports an empty field rather than dropping it.
-        assert_eq!(
-            encode(all, Modifiers::empty(), Some("a")).as_deref(),
-            Some("\x1b[97;;97u")
-        );
+        assert_eq!(encode(all, Modifiers::empty(), Some("a")).as_deref(), Some("\x1b[97;;97u"));
         // Without `report_all_keys` or embedded text the key stays plain text.
         assert_eq!(
             encode(

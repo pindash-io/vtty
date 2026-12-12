@@ -7,10 +7,7 @@
 //! SGR/truecolor/cursor + OSC + plain ASCII), which reaches the scans and the
 //! UTF-8 fast path that dominate a release build.
 
-#![allow(
-    missing_docs,
-    reason = "profiling workload, not part of the public API"
-)]
+#![allow(missing_docs, reason = "profiling workload, not part of the public API")]
 
 use vtty::{Parser, Perform};
 

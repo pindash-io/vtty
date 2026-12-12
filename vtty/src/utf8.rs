@@ -4,16 +4,13 @@
 //! Incremental UTF-8 decoding for the byte parser.
 
 use vtty_core::Perform;
-
-use crate::limits::MAX_UTF8_CONTINUATIONS;
-
 use vtty_simd::Scanner;
-
+#[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
+use vtty_simd::decode_utf8_n;
 #[cfg(feature = "simd")]
 use vtty_simd::fearless_simd::Simd;
 
-#[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
-use vtty_simd::decode_utf8_n;
+use crate::limits::MAX_UTF8_CONTINUATIONS;
 
 /// A partially-decoded UTF-8 code point carried across `advance` calls.
 ///
@@ -51,7 +48,7 @@ impl PartialUtf8 {
     /// was consumed as a continuation (the sequence is then complete iff
     /// [`Self::pending`] is now `false`). Returns `false` when the byte was
     /// not a continuation: the partial is cleared and the caller must emit
-    /// `U+FFFD` and reprocess the byte.
+    /// U+FFFD and reprocess the byte.
     #[inline(always)]
     pub(crate) const fn feed(&mut self, b: u8) -> bool {
         if matches!(b, 0x80..0xc0) {
@@ -85,8 +82,8 @@ const fn utf8_lead(lead: u8) -> (usize, u32) {
     }
 }
 
-/// Whether `second` fits `lead`; the four constrained leads (`0xE0`, `0xED`,
-/// `0xF0`, `0xF4`) reject the non-shortest and surrogate ranges.
+/// Whether `second` fits `lead`; the four constrained leads (`0xe0`, `0xed`,
+/// `0xf0`, `0xf4`) reject the non-shortest and surrogate ranges.
 #[inline]
 const fn utf8_second_byte_valid(lead: u8, second: u8) -> bool {
     match lead {
@@ -137,13 +134,7 @@ pub(crate) const fn trailing_partial(s: &[u8]) -> Option<(usize, PartialUtf8)> {
     if matches!(last, 0xc2..=0xf4) {
         // A lead byte at the very end.
         let (expected, cp) = utf8_lead(last);
-        return Some((
-            len - 1,
-            PartialUtf8 {
-                cp,
-                need: (expected - 1) as u8,
-            },
-        ));
+        return Some((len - 1, PartialUtf8 { cp, need: (expected - 1) as u8 }));
     }
     // Not a valid lead nor a continuation; the main loop decodes it as U+FFFD.
     if !matches!(last, 0x80..0xc0) {
@@ -159,8 +150,8 @@ pub(crate) const fn trailing_partial(s: &[u8]) -> Option<(usize, PartialUtf8)> {
             break;
         }
     }
-    // All continuation bytes and no lead byte → not a partial, but invalid
-    // UTF-8; let the main loop decode it as U+FFFD.
+    // All continuation bytes and no lead byte is not a partial but invalid
+    // UTF-8; the main loop decodes it as U+FFFD.
     if back >= len {
         return None;
     }
@@ -171,7 +162,7 @@ pub(crate) const fn trailing_partial(s: &[u8]) -> Option<(usize, PartialUtf8)> {
     if expected == 0 || have >= expected {
         return None;
     }
-    // An out-of-range second byte (`0xF4 0xAD`, `0xE0 0x80`, …) is invalid
+    // An out-of-range second byte (`0xf4 0xad`, `0xe0 0x80`, …) is invalid
     // UTF-8, not a truncated partial; the main loop decodes it as U+FFFD.
     if have >= 2 && !utf8_second_byte_valid(lead, s[lead_idx + 1]) {
         return None;
@@ -182,13 +173,7 @@ pub(crate) const fn trailing_partial(s: &[u8]) -> Option<(usize, PartialUtf8)> {
         cp = (cp << 6) | (s[idx] & 0x3f) as u32;
         idx += 1;
     }
-    Some((
-        lead_idx,
-        PartialUtf8 {
-            cp,
-            need: (expected - have) as u8,
-        },
-    ))
+    Some((lead_idx, PartialUtf8 { cp, need: (expected - have) as u8 }))
 }
 
 /// Flushes `buf[..n]` via `print_codepoints` if non-empty, resetting `n`.
@@ -309,7 +294,7 @@ fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mu
     i
 }
 
-/// Decode validated UTF-8 in blocks, dispatching a control-free run with one call.
+/// Decodes validated UTF-8 in blocks, dispatching a control-free run with one call.
 #[cfg(feature = "simd_transcode")]
 #[inline(always)]
 fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mut [u32]) -> usize {
@@ -362,7 +347,7 @@ fn decode_utf8_simd<S: Simd, P: Perform>(
     if end < valid {
         // Back off to a UTF-8 char boundary so a sequence is never split.
         let start = end;
-        while end > pos && (bytes[end] & 0xC0) == 0x80 {
+        while end > pos && (bytes[end] & 0xc0) == 0x80 {
             end -= 1;
         }
         if end == pos {
@@ -379,7 +364,7 @@ fn decode_utf8_simd<S: Simd, P: Perform>(
     )
 }
 
-/// Decode multi-byte UTF-8 starting at `bytes[pos]` (a lead byte `>= 0xA0`),
+/// Decodes multi-byte UTF-8 starting at `bytes[pos]` (a lead byte `>= 0xa0`),
 /// returning bytes consumed (at least 1).
 ///
 /// With `simd`, a window is validated by `simdutf8` and dispatched in bulk;
@@ -419,17 +404,13 @@ pub(crate) fn decode_utf8<P: Perform>(
     let mut buf = [0_u32; SCALAR_BATCH];
     let mut n = 0;
     let mut consumed = 0;
-    // Valid chars, then one `U+FFFD` per invalid maximal subpart, as
+    // Valid chars, then one U+FFFD per invalid maximal subpart, as
     // `(code point, byte length)` pairs.
     let cps = window.utf8_chunks().flat_map(|chunk| {
-        chunk
-            .valid()
-            .chars()
-            .map(|c| (u32::from(c), c.len_utf8()))
-            .chain(
-                (!chunk.invalid().is_empty())
-                    .then_some((char::REPLACEMENT_CHARACTER as u32, chunk.invalid().len())),
-            )
+        chunk.valid().chars().map(|c| (u32::from(c), c.len_utf8())).chain(
+            (!chunk.invalid().is_empty())
+                .then_some((char::REPLACEMENT_CHARACTER as u32, chunk.invalid().len())),
+        )
     });
     for (cp, len) in cps {
         if cp < 0xa0 {
@@ -473,21 +454,21 @@ mod utf8_tests {
 
     #[test]
     fn utf8_second_byte_constraints() {
-        // 0xE0: only 0xA0..=0xBF (no overlong).
+        // 0xe0: only 0xa0..=0xbf (no overlong).
         assert!(!utf8_second_byte_valid(0xe0, 0x9f));
         assert!(utf8_second_byte_valid(0xe0, 0xa0));
         assert!(utf8_second_byte_valid(0xe0, 0xbf));
         assert!(!utf8_second_byte_valid(0xe0, 0xc0));
-        // 0xED: only 0x80..=0x9F (no surrogates).
+        // 0xed: only 0x80..=0x9f (no surrogates).
         assert!(!utf8_second_byte_valid(0xed, 0x7f));
         assert!(utf8_second_byte_valid(0xed, 0x80));
         assert!(utf8_second_byte_valid(0xed, 0x9f));
         assert!(!utf8_second_byte_valid(0xed, 0xa0));
-        // 0xF0: only 0x90..=0xBF (no overlong).
+        // 0xf0: only 0x90..=0xbf (no overlong).
         assert!(!utf8_second_byte_valid(0xf0, 0x8f));
         assert!(utf8_second_byte_valid(0xf0, 0x90));
         assert!(utf8_second_byte_valid(0xf0, 0xbf));
-        // 0xF4: only 0x80..=0x8F (no > U+10FFFF).
+        // 0xf4: only 0x80..=0x8f (no > U+10FFFF).
         assert!(utf8_second_byte_valid(0xf4, 0x80));
         assert!(utf8_second_byte_valid(0xf4, 0x8f));
         assert!(!utf8_second_byte_valid(0xf4, 0x90));
@@ -502,10 +483,7 @@ mod utf8_tests {
         assert_eq!(trailing_partial(b""), None);
         assert_eq!(trailing_partial(b"abc"), None);
         // A lead byte at the very end is a partial.
-        assert_eq!(
-            trailing_partial(b"ab\xe4"),
-            Some((2, PartialUtf8 { cp: 0x04, need: 2 }))
-        );
+        assert_eq!(trailing_partial(b"ab\xe4"), Some((2, PartialUtf8 { cp: 0x04, need: 2 })));
         // Invalid and overlong bytes are not partials.
         assert_eq!(trailing_partial(b"a\xff"), None);
         assert_eq!(trailing_partial(b"a\xc0"), None);
@@ -514,10 +492,7 @@ mod utf8_tests {
         assert_eq!(trailing_partial(b"\x80\x80"), None);
         assert_eq!(trailing_partial(b"\x80\x80\x80\x80"), None);
         // A truncated 3-byte sequence carries its code point forward.
-        assert_eq!(
-            trailing_partial(b"\xe4\xb8"),
-            Some((0, PartialUtf8 { cp: 0x138, need: 1 }))
-        );
+        assert_eq!(trailing_partial(b"\xe4\xb8"), Some((0, PartialUtf8 { cp: 0x138, need: 1 })));
         // A truncated 4-byte sequence (the first three bytes of U+1F600).
         assert_eq!(
             trailing_partial(b"\xf0\x9f\x98"),
@@ -562,47 +537,25 @@ mod decode_utf8_tests {
 
         // A short mixed window decodes into one print_codepoints run
         // (ASCII + CJK + emoji together), not per-boundary callbacks.
-        let input = "日本語 🚀 ".as_bytes();
-        let mut sink = Sink {
-            cps: vec![],
-            calls: 0,
-            bytes: vec![],
-            execs: vec![],
-        };
-        let consumed = decode_utf8(
-            Scanner::new(),
-            &mut sink,
-            input,
-            input.len(),
-            0,
-            &mut [0_u32; 256],
-        );
+        let input = "詠泳咏 🚀 ".as_bytes();
+        let mut sink = Sink { cps: vec![], calls: 0, bytes: vec![], execs: vec![] };
+        let consumed =
+            decode_utf8(Scanner::new(), &mut sink, input, input.len(), 0, &mut [0_u32; 256]);
         assert_eq!(consumed, input.len());
         assert_eq!(sink.calls, 1, "one batched print_codepoints");
-        let expected: Vec<u32> = "日本語 🚀 ".chars().map(|c| c as u32).collect();
+        let expected: Vec<u32> = "詠泳咏 🚀 ".chars().map(|c| c as u32).collect();
         assert_eq!(sink.cps, expected);
         assert!(sink.execs.is_empty());
         assert!(sink.bytes.is_empty());
 
         // An ESC inside the probe window bounds the decode, leaving the ESC for the
         // state machine.
-        let mut input = "日本語 🚀 ".as_bytes().to_vec();
+        let mut input = "詠泳咏 🚀 ".as_bytes().to_vec();
         input.extend_from_slice(b"\x1b[31m");
-        let mut sink = Sink {
-            cps: vec![],
-            calls: 0,
-            bytes: vec![],
-            execs: vec![],
-        };
-        let consumed = decode_utf8(
-            Scanner::new(),
-            &mut sink,
-            &input,
-            input.len(),
-            0,
-            &mut [0_u32; 128],
-        );
-        assert_eq!(consumed, "日本語 🚀 ".len());
+        let mut sink = Sink { cps: vec![], calls: 0, bytes: vec![], execs: vec![] };
+        let consumed =
+            decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0, &mut [0_u32; 128]);
+        assert_eq!(consumed, "詠泳咏 🚀 ".len());
         assert_eq!(sink.cps, expected);
     }
 
@@ -635,12 +588,7 @@ mod decode_utf8_tests {
             let mut parser = crate::Parser::new();
             parser.advance(&mut sink, &full[..split]);
             parser.advance(&mut sink, &full[split..]);
-            assert_eq!(
-                sink.cps.len(),
-                expected_len,
-                "split {split}: got {} cps",
-                sink.cps.len()
-            );
+            assert_eq!(sink.cps.len(), expected_len, "split {split}: got {} cps", sink.cps.len());
         }
     }
 
@@ -666,19 +614,11 @@ mod decode_utf8_tests {
         for _ in 0..20 {
             input.extend_from_slice(unit.as_bytes());
         }
-        let expected: Vec<u32> = input
-            .chunks_exact(unit.len())
-            .flat_map(|_| unit.chars().map(|c| c as u32))
-            .collect();
+        let expected: Vec<u32> =
+            input.chunks_exact(unit.len()).flat_map(|_| unit.chars().map(|c| c as u32)).collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(
-            Scanner::new(),
-            &mut sink,
-            &input,
-            input.len(),
-            0,
-            &mut [0_u32; 76],
-        );
+        let consumed =
+            decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0, &mut [0_u32; 76]);
         assert_eq!(consumed, input.len());
         assert_eq!(sink.cps, expected,);
     }
@@ -708,16 +648,10 @@ mod decode_utf8_tests {
             let expected: Vec<u32> = input.iter().map(|_| 0_u32).collect();
             let _ = expected;
             let mut sink = Sink { cps: Vec::new() };
-            let consumed = decode_utf8(
-                Scanner::new(),
-                &mut sink,
-                &input,
-                input.len(),
-                0,
-                &mut [0_u32; 1024],
-            );
+            let consumed =
+                decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0, &mut [0_u32; 1024]);
             assert_eq!(consumed, input.len(), "consumed at offset {off}");
-            let rocket = sink.cps.iter().position(|&c| c == 0x1F680);
+            let rocket = sink.cps.iter().position(|&c| c == 0x1f680);
             assert_eq!(rocket, Some(off), "rocket position at offset {off}");
         }
     }
@@ -744,24 +678,13 @@ mod decode_utf8_tests {
         for _ in 0..8 {
             input.extend_from_slice(unit.as_bytes());
         }
-        let expected: Vec<u32> = input
-            .chunks_exact(unit.len())
-            .flat_map(|_| unit.chars().map(|c| c as u32))
-            .collect();
+        let expected: Vec<u32> =
+            input.chunks_exact(unit.len()).flat_map(|_| unit.chars().map(|c| c as u32)).collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(
-            Scanner::new(),
-            &mut sink,
-            &input,
-            input.len(),
-            0,
-            &mut [0_u32; 512],
-        );
+        let consumed =
+            decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0, &mut [0_u32; 512]);
         assert_eq!(consumed, input.len());
-        assert_eq!(
-            sink.cps, expected,
-            "long mixed CJK + emoji decodes to the right codepoints"
-        );
+        assert_eq!(sink.cps, expected, "long mixed CJK + emoji decodes to the right codepoints");
     }
 
     #[test]
@@ -780,24 +703,13 @@ mod decode_utf8_tests {
             fn execute(&mut self, _b: u8) {}
         }
         let input = "\u{65e5}\u{672c}\u{8a9e} \u{1F680} ".as_bytes();
-        let expected: Vec<u32> = "\u{65e5}\u{672c}\u{8a9e} \u{1F680} "
-            .chars()
-            .map(|c| c as u32)
-            .collect();
+        let expected: Vec<u32> =
+            "\u{65e5}\u{672c}\u{8a9e} \u{1F680} ".chars().map(|c| c as u32).collect();
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(
-            Scanner::new(),
-            &mut sink,
-            input,
-            input.len(),
-            0,
-            &mut [0_u32; 128],
-        );
+        let consumed =
+            decode_utf8(Scanner::new(), &mut sink, input, input.len(), 0, &mut [0_u32; 128]);
         assert_eq!(consumed, input.len());
-        assert_eq!(
-            sink.cps, expected,
-            "mixed CJK + emoji decodes to the right codepoints"
-        );
+        assert_eq!(sink.cps, expected, "mixed CJK + emoji decodes to the right codepoints");
     }
 
     #[test]
@@ -815,20 +727,14 @@ mod decode_utf8_tests {
             fn print_bytes(&mut self, _s: &[u8]) {}
             fn execute(&mut self, _b: u8) {}
         }
-        // A long run of U+2500 (─, 3 bytes each) — the Pi separator line.
+        // A long run of U+2500 (─, 3 bytes each); the Pi separator line.
         let mut input = Vec::new();
         for _ in 0..200 {
             input.extend_from_slice("\u{2500}".as_bytes());
         }
         let mut sink = Sink { cps: Vec::new() };
-        let consumed = decode_utf8(
-            Scanner::new(),
-            &mut sink,
-            &input,
-            input.len(),
-            0,
-            &mut [0_u32; 76],
-        );
+        let consumed =
+            decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0, &mut [0_u32; 76]);
         assert_eq!(consumed, input.len());
         assert_eq!(sink.cps.len(), 200, "all 200 box-drawing chars decoded");
         assert!(sink.cps.iter().all(|&c| c == 0x2500), "no U+FFFD");

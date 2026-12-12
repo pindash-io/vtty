@@ -5,13 +5,13 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+
 use smallvec::SmallVec;
 
 use super::Parser;
-use crate::Event;
-use crate::Recording;
 use crate::limits::MAX_OSC_PAYLOAD;
 use crate::table::{Action, ParseState};
+use crate::{Event, Recording};
 
 /// Canonical wire bytes of an event stream (concatenated `write_bytes`).
 fn events_bytes(events: &[Event]) -> Vec<u8> {
@@ -133,9 +133,8 @@ fn hot_and_cold_paths_agree_random() {
     };
     for _ in 0..200_000 {
         let len = (next() % 14) as usize;
-        let input: Vec<u8> = (0..len)
-            .map(|_| alphabet[(next() as usize) % alphabet.len()])
-            .collect();
+        let input: Vec<u8> =
+            (0..len).map(|_| alphabet[(next() as usize) % alphabet.len()]).collect();
         assert_agrees(&input);
 
         let mut sink = Recording::default();
@@ -177,10 +176,7 @@ fn hot_and_cold_paths_agree_exhaustive() {
             cold.state = state;
             let cold = events_bytes(&cold.parse_events(&[byte]));
 
-            assert_eq!(
-                hot, cold,
-                "hot/cold divergence for {state:?} + 0x{byte:02x}"
-            );
+            assert_eq!(hot, cold, "hot/cold divergence for {state:?} + 0x{byte:02x}");
         }
     }
 }
@@ -226,36 +222,21 @@ fn c1_interrupt_fires_string_exit_action() {
     // Each C1 interrupting OSC dispatches it exactly once, then executes.
     for b in 0x80..=0x9f {
         let events = Parser::new().parse_events(&[0x1b, b']', b'0', b';', b'x', b]);
-        let oscs = events
-            .iter()
-            .filter(|e| matches!(e, Event::OscDispatch { .. }))
-            .count();
-        assert_eq!(
-            oscs, 1,
-            "C1 0x{b:02x} interrupting OSC must dispatch exactly once: {events:?}"
-        );
-        let execs = events
-            .iter()
-            .filter(|e| matches!(e, Event::Execute(_)))
-            .count();
+        let oscs = events.iter().filter(|e| matches!(e, Event::OscDispatch { .. })).count();
+        assert_eq!(oscs, 1, "C1 0x{b:02x} interrupting OSC must dispatch exactly once: {events:?}");
+        let execs = events.iter().filter(|e| matches!(e, Event::Execute(_))).count();
         assert_eq!(execs, executes(b), "C1 0x{b:02x} execute count: {events:?}");
     }
 
     // Each C1 interrupting DCS unhooks it exactly once, then executes.
     for b in 0x80..=0x9f {
         let events = Parser::new().parse_events(&[0x1b, b'P', b'q', b'x', b'y', b]);
-        let unhooks = events
-            .iter()
-            .filter(|e| matches!(e, Event::DcsUnhook))
-            .count();
+        let unhooks = events.iter().filter(|e| matches!(e, Event::DcsUnhook)).count();
         assert_eq!(
             unhooks, 1,
             "C1 0x{b:02x} interrupting DCS must unhook exactly once: {events:?}"
         );
-        let execs = events
-            .iter()
-            .filter(|e| matches!(e, Event::Execute(_)))
-            .count();
+        let execs = events.iter().filter(|e| matches!(e, Event::Execute(_))).count();
         assert_eq!(execs, executes(b), "C1 0x{b:02x} execute count: {events:?}");
     }
 }
@@ -275,23 +256,14 @@ fn osc_param_overflow_drops_excess() {
 #[test]
 fn c1_utf8_flushes_as_execute() {
     // U+0080 (C2 80) is a C1 control, dispatched as `execute`, not print.
-    assert_eq!(
-        Parser::new().parse_events(b"\xc2\x80"),
-        vec![Event::Execute(0x80)]
-    );
+    assert_eq!(Parser::new().parse_events(b"\xc2\x80"), vec![Event::Execute(0x80)]);
 }
 
 #[test]
 fn c0_controls_in_escape_state_execute() {
     // NUL stays in escape; CAN/SUB also return to ground.
-    assert_eq!(
-        Parser::new().parse_events(b"\x1b\x00"),
-        vec![Event::Execute(0x00)]
-    );
-    assert_eq!(
-        Parser::new().parse_events(b"\x1b\x18"),
-        vec![Event::Execute(0x18)]
-    );
+    assert_eq!(Parser::new().parse_events(b"\x1b\x00"), vec![Event::Execute(0x00)]);
+    assert_eq!(Parser::new().parse_events(b"\x1b\x18"), vec![Event::Execute(0x18)]);
 }
 
 #[test]
@@ -330,13 +302,7 @@ fn ignored_csi_clears_state_before_next_sequence() {
     // A dropped CSI must not leak its intermediates into the next dispatch.
     let events = Parser::new().parse_events(b"\x1b[?)5h\x1b[1;1H");
     assert_eq!(events.len(), 1, "{events:?}");
-    let Event::CsiDispatch {
-        params,
-        sep,
-        intermediates,
-        final_byte,
-    } = &events[0]
-    else {
+    let Event::CsiDispatch { params, sep, intermediates, final_byte } = &events[0] else {
         unreachable!("length asserted as 1 above");
     };
     assert_eq!(params.len(), 2);
@@ -371,8 +337,7 @@ struct CupSink {
 
 impl crate::Perform for CupSink {
     fn print_cup(&mut self, params: &[i32], final_byte: u8, bytes: &[u8]) {
-        self.cups
-            .push((params.to_vec(), final_byte, bytes.to_vec()));
+        self.cups.push((params.to_vec(), final_byte, bytes.to_vec()));
     }
 
     fn print_sgr(&mut self, params: &[i32], bytes: &[u8]) {

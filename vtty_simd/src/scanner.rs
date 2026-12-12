@@ -195,11 +195,7 @@ mod tests {
                     assert_eq!(scan(scanner, &bytes), stop, "{label} at len {len}");
                 }
                 let clean = probe(len, None, byte);
-                assert_eq!(
-                    scan(scanner, &clean),
-                    len,
-                    "{label} with no stop, len {len}"
-                );
+                assert_eq!(scan(scanner, &clean), len, "{label} with no stop, len {len}");
             }
         }
     }

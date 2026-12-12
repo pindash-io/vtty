@@ -95,12 +95,14 @@ impl<'a> SliceWriter<'a> {
 
     /// The number of bytes written so far.
     #[inline]
+    #[must_use]
     pub const fn position(&self) -> usize {
         self.pos
     }
 
     /// The number of bytes that can still be written.
     #[inline]
+    #[must_use]
     pub const fn remaining(&self) -> usize {
         self.buf.len() - self.pos
     }
@@ -114,14 +116,8 @@ impl<'a> SliceWriter<'a> {
 
 impl Write for SliceWriter<'_> {
     fn write(&mut self, buf: &[u8]) -> Result<(), EncodeError> {
-        let end = self
-            .pos
-            .checked_add(buf.len())
-            .ok_or(EncodeError::BufferTooSmall)?;
-        let dst = self
-            .buf
-            .get_mut(self.pos..end)
-            .ok_or(EncodeError::BufferTooSmall)?;
+        let end = self.pos.checked_add(buf.len()).ok_or(EncodeError::BufferTooSmall)?;
+        let dst = self.buf.get_mut(self.pos..end).ok_or(EncodeError::BufferTooSmall)?;
         dst.copy_from_slice(buf);
         self.pos = end;
         Ok(())
@@ -142,17 +138,20 @@ impl<'a> SliceReader<'a> {
     }
 
     /// The number of bytes consumed so far.
+    #[must_use]
     pub const fn position(&self) -> usize {
         self.pos
     }
 
     /// The number of bytes left to read.
+    #[must_use]
     pub const fn remaining(&self) -> usize {
         self.buf.len() - self.pos
     }
 
     /// Whether all bytes have been consumed.
     #[inline]
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.pos == self.buf.len()
     }
@@ -185,11 +184,13 @@ impl<'a> VecWriter<'a> {
 
     /// The number of bytes written so far.
     #[inline]
+    #[must_use]
     pub const fn len(&self) -> usize {
         self.buf.len()
     }
 
     /// Whether nothing has been written.
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.buf.is_empty()
     }

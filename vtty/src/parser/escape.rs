@@ -5,13 +5,12 @@
 
 use vtty_core::Perform;
 
-use crate::table::{Action, ParseState, transition};
-
 use super::Parser;
 use super::state::OscBuffer;
+use crate::table::{Action, ParseState, transition};
 
 impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
-    /// Raw 8-bit C1 → (action, next state).
+    /// Raw 8-bit C1 maps to (action, next state).
     ///
     /// An introducer starts its sequence, `ST` (`0x9c`) is a no-op, and any
     /// other control executes and returns to ground.

@@ -66,8 +66,7 @@ impl Screen {
         let width = self.cols as usize;
         let start = (self.active.scroll_top as usize) * width;
         let cont = self.active.continuation[self.active.scroll_top as usize];
-        self.scrollback
-            .push(&self.active.cells[start..start + width], cont);
+        self.scrollback.push(&self.active.cells[start..start + width], cont);
     }
 
     pub(crate) fn scroll_down(&mut self) {
@@ -83,7 +82,7 @@ impl Screen {
         let top = self.active.margins.top as usize;
         let bottom = self.active.margins.bottom as usize;
 
-        // Full-screen scrolls rotate the ring in place: O(cols) per line
+        // Full-screen scrolls rotate the ring in place; O(cols) per line
         // instead of memmoving the whole grid.
         if top == 0 && bottom == self.rows as usize - 1 {
             if down {
@@ -110,7 +109,7 @@ impl Screen {
             return;
         }
 
-        // Region scroll (DECSTBM): `scroll_n` shifts the region in one pass.
+        // Region scroll (DECSTBM) shifts the region in one pass.
         self.scroll_n(down, 1);
     }
 
@@ -129,7 +128,7 @@ impl Screen {
             return;
         }
 
-        // Region scroll (DECSTBM): restore the logical layout once, then
+        // Region scroll (DECSTBM) restores the logical layout once, then
         // shift `n` rows in one pass.
         self.materialize();
         let width = self.cols as usize;

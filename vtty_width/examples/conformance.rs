@@ -35,12 +35,7 @@ fn parse_cps(field: &str) -> Vec<char> {
             out.push(char::from_u32(a).unwrap());
             let _ = b;
         } else {
-            out.push(
-                u32::from_str_radix(tok, 16)
-                    .ok()
-                    .and_then(char::from_u32)
-                    .unwrap(),
-            );
+            out.push(u32::from_str_radix(tok, 16).ok().and_then(char::from_u32).unwrap());
         }
     }
     out
@@ -95,11 +90,7 @@ fn emoji_test(data: &str) -> (Tally, Tally, Tally, Tally, Vec<String>) {
         let s: String = chars.iter().collect();
         let ok = match qual {
             "fully-qualified" | "minimally-qualified" => {
-                let t = if qual == "fully-qualified" {
-                    &mut fq
-                } else {
-                    &mut mq
-                };
+                let t = if qual == "fully-qualified" { &mut fq } else { &mut mq };
                 let ok = collapse(&w);
                 t.bump(ok);
                 ok
@@ -111,7 +102,7 @@ fn emoji_test(data: &str) -> (Tally, Tally, Tally, Tally, Vec<String>) {
                 } else if chars.contains(&'\u{200D}') {
                     collapse(&w)
                 } else {
-                    // Keycap without VS16 → text.
+                    // Keycap without VS16 is text.
                     w == [1, 0]
                 };
                 unq.bump(ok);

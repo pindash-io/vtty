@@ -52,6 +52,7 @@ pub enum ConformanceLevel {
 impl ConformanceLevel {
     /// The DECSCL `Ps1` parameter value (`61..=65`).
     #[inline]
+    #[must_use]
     pub const fn param(self) -> i32 {
         self as i32
     }
@@ -129,13 +130,8 @@ impl crate::reply::Reply {
             if i > 0 {
                 buf.push('/');
             }
-            let _ = write!(
-                buf,
-                "{idx};2;{};{};{}",
-                dec_percent(r),
-                dec_percent(g),
-                dec_percent(b),
-            );
+            let _ =
+                write!(buf, "{idx};2;{};{};{}", dec_percent(r), dec_percent(g), dec_percent(b),);
         }
         buf.push_str(crate::reply::ST);
         buf
@@ -180,7 +176,7 @@ fn join_wrapped<T: Display>(prefix: &str, items: &[T], sep: char, suffix: &str) 
     buf
 }
 
-/// Append `items` to `buf`, separated by `sep`.
+/// Appends `items` to `buf`, separated by `sep`.
 #[cfg(feature = "reply")]
 fn join_display<T: Display>(buf: &mut CompactString, items: &[T], sep: char) {
     for (i, item) in items.iter().enumerate() {
@@ -205,26 +201,11 @@ mod tests {
 
     #[test]
     fn param_roundtrip() {
-        assert_eq!(
-            ConformanceLevel::from_param(61),
-            Some(ConformanceLevel::Vt100)
-        );
-        assert_eq!(
-            ConformanceLevel::from_param(62),
-            Some(ConformanceLevel::Vt200)
-        );
-        assert_eq!(
-            ConformanceLevel::from_param(63),
-            Some(ConformanceLevel::Vt300)
-        );
-        assert_eq!(
-            ConformanceLevel::from_param(64),
-            Some(ConformanceLevel::Vt400)
-        );
-        assert_eq!(
-            ConformanceLevel::from_param(65),
-            Some(ConformanceLevel::Vt500)
-        );
+        assert_eq!(ConformanceLevel::from_param(61), Some(ConformanceLevel::Vt100));
+        assert_eq!(ConformanceLevel::from_param(62), Some(ConformanceLevel::Vt200));
+        assert_eq!(ConformanceLevel::from_param(63), Some(ConformanceLevel::Vt300));
+        assert_eq!(ConformanceLevel::from_param(64), Some(ConformanceLevel::Vt400));
+        assert_eq!(ConformanceLevel::from_param(65), Some(ConformanceLevel::Vt500));
         assert_eq!(ConformanceLevel::from_param(0), None);
         assert_eq!(ConformanceLevel::from_param(60), None);
         assert_eq!(ConformanceLevel::from_param(66), None);
@@ -242,18 +223,15 @@ mod tests {
     fn da_reply_formats() {
         use crate::reply::Reply;
 
-        // DA1: service class + extensions (EK-VT520-RM §5-9 example shape).
+        // DA1 reports the service class and extensions.
         assert_eq!(
             Reply::da1(&[65, 1, 2, 7, 9, 12, 18, 19, 21, 23]),
             "\x1b[?65;1;2;7;9;12;18;19;21;23c"
         );
-        // DA2: id;firmware;keyboard (EK-VT520-RM §5-11 example).
+        // DA2 reports id;firmware;keyboard.
         assert_eq!(Reply::da2(64, 20, 1), "\x1b[>64;20;1c");
-        // DA3: unit ID as hex byte pairs (EK-VT520-RM §5-12 example).
-        assert_eq!(
-            Reply::da3(&[0x00, 0x01, 0x02, 0x05]),
-            "\x1bP!|00010205\x1b\\"
-        );
+        // DA3 reports the unit ID as hex byte pairs.
+        assert_eq!(Reply::da3(&[0x00, 0x01, 0x02, 0x05]), "\x1bP!|00010205\x1b\\");
     }
 
     #[cfg(feature = "reply")]
@@ -261,10 +239,7 @@ mod tests {
     fn xtversion_reply_format() {
         use crate::reply::Reply;
 
-        assert_eq!(
-            Reply::xtversion("jetfish", "0.1"),
-            "\x1bP>|jetfish 0.1\x1b\\"
-        );
+        assert_eq!(Reply::xtversion("jetfish", "0.1"), "\x1bP>|jetfish 0.1\x1b\\");
     }
 
     #[cfg(feature = "reply")]
@@ -285,7 +260,7 @@ mod tests {
     fn decctr_reply_format() {
         use crate::reply::Reply;
 
-        // 8-bit RGB scales to 0-100: 255→100, 0→0, 128→50.
+        // 8-bit RGB scales to 0-100; 255 to 100, 0 to 0, 128 to 50.
         assert_eq!(
             Reply::decctr(&[(0, 255, 0, 0), (7, 0, 128, 255)]),
             "\x1bP2$s0;2;100;0;0/7;2;0;50;100\x1b\\"
@@ -298,10 +273,7 @@ mod tests {
     fn deccir_reply_format() {
         use crate::reply::Reply;
 
-        assert_eq!(
-            Reply::deccir("1;3;7;0;0;0;0"),
-            "\x1bP1$u1;3;7;0;0;0;0\x1b\\"
-        );
+        assert_eq!(Reply::deccir("1;3;7;0;0;0;0"), "\x1bP1$u1;3;7;0;0;0;0\x1b\\");
     }
 
     #[cfg(feature = "reply")]
@@ -309,7 +281,7 @@ mod tests {
     fn dectabsr_reply_format() {
         use crate::reply::Reply;
 
-        // The EK-VT520-RM §5-157 example: stops at columns 9, 17, 25, …
+        // The EK-VT520-RM §5-157 example stops at columns 9, 17, 25, …
         assert_eq!(
             Reply::dectabsr(&[9, 17, 25, 33, 41, 49, 57, 65, 73]),
             "\x1bP2$u9/17/25/33/41/49/57/65/73\x1b\\"

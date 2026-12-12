@@ -20,7 +20,7 @@ use crate::properties::{Gcb, Properties, category_from, cell_width_from, cjk_fas
 trait Source {
     /// Total length in source units (bytes or code points).
     fn len(&self) -> usize;
-    /// Decode the char at `pos`, returning `(char, unit_count)`.
+    /// Decodes the char at `pos`, returning `(char, unit_count)`.
     ///
     /// `1` for a code point, `1..=4` for a UTF-8 byte sequence.
     fn char_at(&self, pos: usize) -> Option<(char, usize)>;
@@ -54,10 +54,7 @@ impl Source for Codepoints<'_> {
     }
     #[inline]
     fn char_at(&self, pos: usize) -> Option<(char, usize)> {
-        self.0
-            .get(pos)
-            .and_then(|&cp| char::from_u32(cp))
-            .map(|c| (c, 1))
+        self.0.get(pos).and_then(|&cp| char::from_u32(cp)).map(|c| (c, 1))
     }
     #[inline]
     fn ascii_run(&self, pos: usize) -> usize {
@@ -128,7 +125,7 @@ impl<S: Source> Widths<S> {
         Some(c)
     }
 
-    /// The char at `pos` without advancing it — the standalone-emoji lookahead.
+    /// The char at `pos` without advancing it; the standalone-emoji lookahead.
     #[inline]
     fn peek_char(&self) -> Option<char> {
         self.src.char_at(self.pos).map(|(c, _)| c)
@@ -149,7 +146,7 @@ impl<S: Source> Widths<S> {
                 out.resize(out.len() + n, 1);
                 continue;
             }
-            // In the clean state a run of standalone bases needs no DFA: bulk-fill it.
+            // In the clean state a run of standalone bases needs no DFA; bulk-fill it.
             if self.run.is_none()
                 && self.flush_lead.is_none()
                 && self.flush_zeros == 0
@@ -180,10 +177,10 @@ impl<S: Source> Widths<S> {
             let w1 = cell_width_from(p, c);
             let starter = is_emoji_starter_from(p, c);
             let w = match (w1, starter, p.gcb()) {
-                // Plain non-ASCII: a standalone width-1/2 base.
+                // A standalone width-1/2 base is plain non-ASCII.
                 (Some(w @ (1 | 2)), false, Gcb::Other) => w,
-                // Standalone emoji: an emoji starter not followed by a
-                // continuation (VS15/VS16/ZWJ/modifier/RI/tag).
+                // An emoji starter not followed by a continuation
+                // (VS15/VS16/ZWJ/modifier/RI/tag).
                 (Some(w @ (1 | 2)), true, _) => {
                     let standalone = match self.src.char_at(self.pos + len) {
                         None => true,
@@ -249,13 +246,13 @@ impl<S: Source> Iterator for Widths<S> {
 
     fn next(&mut self) -> Option<usize> {
         loop {
-            // Printable-ASCII fast path: every char is one cell.
+            // The printable-ASCII fast path gives every char one cell.
             if self.ascii > 0 {
                 self.ascii -= 1;
                 self.pos += 1;
                 return Some(1);
             }
-            // Flush a just-closed run: its lead width, then its zero-width
+            // Flush a just-closed run (its lead width, then its zero-width continuations)
             // continuations.
             if let Some(w) = self.flush_lead.take() {
                 return Some(w);
@@ -268,7 +265,7 @@ impl<S: Source> Iterator for Widths<S> {
                 return Some(w);
             }
 
-            // End of input: close the final open run and flush it.
+            // At end of input, close the final open run and flush it.
             if self.pos >= self.src.len() {
                 if let Some(r) = self.run.take() {
                     self.flush_lead = Some(finalize_lead(
@@ -284,7 +281,7 @@ impl<S: Source> Iterator for Widths<S> {
                 return None;
             }
 
-            // A printable-ASCII run: each char is width 1 and never merges, so
+            // A printable-ASCII run has each char width 1 and never merges, so
             // skip the DFA; the last char is the base a following mark sees.
             let ascii_run = self.src.ascii_run(self.pos);
             if ascii_run > 0 {
@@ -314,7 +311,7 @@ impl<S: Source> Iterator for Widths<S> {
             let c = self.next_char()?;
             let p = Properties::get(c);
 
-            // A pending emoji run: check continuation (the rare DFA path).
+            // For a pending emoji run, check the continuation (the rare DFA path).
             if self.run.is_some() {
                 let cat = category_from(p, c);
                 let next_is_vs15 = self.peek_char() == Some('\u{FE0E}');
@@ -351,7 +348,7 @@ impl<S: Source> Iterator for Widths<S> {
                 }
             }
 
-            // `c` starts a new run: close the previous one, then open the new. A mark
+            // `c` starts a new run; close the previous one, then open the new. A mark
             // followed by another must stand alone so the second has a base.
             let cat = category_from(p, c);
             let followed_by_mark = Selector::from_char(c).is_none() && w1 == Some(0);
@@ -365,13 +362,8 @@ impl<S: Source> Iterator for Widths<S> {
                 ));
                 self.flush_zeros = r.len() - 1;
             }
-            self.run = Some(Run::start(
-                c,
-                cat,
-                w1.unwrap_or(0),
-                p.is_emoji_presentation(),
-                p.gcb(),
-            ));
+            self.run =
+                Some(Run::start(c, cat, w1.unwrap_or(0), p.is_emoji_presentation(), p.gcb()));
         }
     }
 }
@@ -381,7 +373,7 @@ impl<S: Source> Iterator for Widths<S> {
 /// DFA.
 #[inline]
 const fn is_plain_ascii(cp: u32) -> bool {
-    matches!(cp, 0x20..=0x7e) && !matches!(cp, 0x30..=0x39 | 0x23 | 0x2A)
+    matches!(cp, 0x20..=0x7e) && !matches!(cp, 0x30..=0x39 | 0x23 | 0x2a)
 }
 
 /// Number of leading printable-ASCII bytes that are not keycap bases.
@@ -394,7 +386,7 @@ fn plain_ascii_run(bytes: &[u8]) -> usize {
     n
 }
 
-/// Decode one UTF-8 char at `pos` into `(char, byte_len)`. The input is a
+/// Decodes one UTF-8 char at `pos` into `(char, byte_len)`. The input is a
 /// valid `&str`, so the manual decode needs no validation.
 #[inline]
 fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
@@ -414,7 +406,7 @@ fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
 ///
 /// - A lone char keeps its own width (`©` = 1, `👍` = 2); a lone width-0 mark
 ///   (skin tone / combining) occupies one cell.
-/// - A lone ZWJ (`U+200D`) is ignored: always zero cells.
+/// - A lone ZWJ (U+200D) is ignored: always zero cells.
 /// - A multi-char sequence is one glyph: 2 cells, except text presentation
 ///   (VS15), a bare keycap without VS16, and a ZWJ sequence with a
 ///   text-presentation leading char stay 1.
@@ -450,12 +442,9 @@ pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
 #[inline]
 pub fn width_and_standalone(c: char, next: Option<u32>) -> (Option<usize>, bool) {
     if c.is_ascii() {
-        return (
-            if c.is_ascii_control() { None } else { Some(1) },
-            !c.is_ascii_control(),
-        );
+        return (if c.is_ascii_control() { None } else { Some(1) }, !c.is_ascii_control());
     }
-    // CJK/kana/fullwidth blocks are always width-2 standalone bases: skip the
+    // CJK/kana/fullwidth blocks are always width-2 standalone bases; skip the
     // composite lookup and the emoji lookahead (the dominant hot path).
     if let Some(w) = cjk_fast_width(c) {
         return (Some(w), true);
@@ -484,7 +473,7 @@ pub fn width_and_standalone_with(
     let w = cell_width_from(p, c);
     let standalone = matches!(w, Some(1) | Some(2))
         && (if is_emoji_starter_from(p, c) {
-            // Emoji starter: standalone iff the next char does not continue
+            // An emoji starter is standalone iff the next char does not continue
             // it (VS16/VS15/ZWJ/modifier/RI/tag).
             match next {
                 None => true,
@@ -495,7 +484,7 @@ pub fn width_and_standalone_with(
                 }
             }
         } else {
-            // Plain base: never merges only when its GCB is Other (not a
+            // A plain base never merges only when its GCB is Other (not a
             // Jamo, mark, or other sequence category).
             p.gcb() == Gcb::Other
         });
@@ -505,7 +494,7 @@ pub fn width_and_standalone_with(
 /// Total cell width of `text` in one allocation-free pass (`Σ w₂`).
 #[must_use]
 pub fn cell_width_sum(text: &str) -> usize {
-    // Printable-ASCII fast path: every byte is one cell.
+    // The printable-ASCII fast path gives every byte one cell.
     if Scanner::new().is_printable_ascii(text.as_bytes()) {
         return text.len();
     }
@@ -516,6 +505,7 @@ pub fn cell_width_sum(text: &str) -> usize {
 ///
 /// `>1.5` cells = 2, `>0` = 1, else 0.
 #[inline]
+#[must_use]
 pub const fn cell_advance(advance: f32, cell_w: f32) -> f32 {
     if advance > cell_w * 1.5 {
         2.0 * cell_w
@@ -593,15 +583,13 @@ fn find_byte(
 /// char's second cell maps to its lead). Clamped to `text.len()`.
 #[must_use]
 pub fn cell_col_byte_widths(text: &str, cell_col: usize) -> usize {
-    // Printable-ASCII fast path: one cell per byte, no width table needed.
+    // The printable-ASCII fast path gives one cell per byte with no width table.
     if Scanner::new().is_printable_ascii(text.as_bytes()) {
         return cell_col.min(text.len());
     }
-    find_byte(
-        text,
-        Widths::new(Bytes(text.as_bytes())),
-        |i, _, cell, w| (w > 0 && cell_col < cell + w).then_some(i),
-    )
+    find_byte(text, Widths::new(Bytes(text.as_bytes())), |i, _, cell, w| {
+        (w > 0 && cell_col < cell + w).then_some(i)
+    })
 }
 
 /// Byte offset of the glyph starting at (or containing) `cell_col`, walking

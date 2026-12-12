@@ -16,11 +16,7 @@ where
     let bytes = encode_to_vec(value).expect("encode");
 
     // Whole-slice reference decode.
-    assert_eq!(
-        &decode_from_slice::<T>(&bytes).expect("decode"),
-        value,
-        "whole-slice decode",
-    );
+    assert_eq!(&decode_from_slice::<T>(&bytes).expect("decode"), value, "whole-slice decode",);
 
     // Byte-at-a-time feeding.
     {

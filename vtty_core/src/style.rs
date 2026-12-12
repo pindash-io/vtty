@@ -46,6 +46,7 @@ impl SgrFlags {
 
     /// The decoration subset carried on a span/cell ([`StyleFlags`]).
     #[inline]
+    #[must_use]
     pub const fn decorations(self) -> StyleFlags {
         let mut d = StyleFlags::empty();
         if self.contains(Self::BOLD) {
@@ -90,7 +91,7 @@ impl SgrFlags {
             8 => Self::INVISIBLE,
             9 => Self::STRIKETHROUGH,
             53 => Self::OVERLINE,
-            // Reset codes: the flags to clear, marked with RESET.
+            // Reset codes are the flags to clear, marked with RESET.
             22 => Self::BOLD.union(Self::FAINT).union(Self::RESET),
             23 => Self::ITALIC.union(Self::RESET),
             24 => Self::UNDERLINE.union(Self::RESET),
@@ -188,19 +189,28 @@ pub enum CursorStyle {
 }
 
 impl CursorStyle {
-    /// Parses a cursor-style name ("block"/"bar"/"underline"/"none"). Unknown → `Bar`.
+    /// Parses a cursor-style name ("block"/"bar"/"underline"/"none"). Unknown
+    /// maps to `Bar`.
     pub fn parse(name: &str) -> Self {
-        match name.trim().to_ascii_lowercase().as_str() {
-            "block" => Self::Block,
-            "bar" | "beam" | "vertical" => Self::Bar,
-            "underline" | "underscore" => Self::Underline,
-            "none" | "off" | "hidden" => Self::None,
-            _ => Self::Bar,
+        let s = name.trim();
+        if s.eq_ignore_ascii_case("block") {
+            return Self::Block;
         }
+        if s.eq_ignore_ascii_case("underline") || s.eq_ignore_ascii_case("underscore") {
+            return Self::Underline;
+        }
+        if s.eq_ignore_ascii_case("none")
+            || s.eq_ignore_ascii_case("off")
+            || s.eq_ignore_ascii_case("hidden")
+        {
+            return Self::None;
+        }
+        // "bar"/"beam"/"vertical"
+        Self::Bar
     }
 
-    /// Maps a DECSCUSR parameter to a shape; unsupported codes → [`Self::None`]
-    /// (the caller leaves the cursor style unchanged).
+    /// Maps a DECSCUSR parameter to a shape; unsupported codes map to
+    /// [`Self::None`] (the caller leaves the cursor style unchanged).
     #[inline]
     pub const fn from_decscusr(param: i32) -> Self {
         match param {
@@ -212,7 +222,7 @@ impl CursorStyle {
     }
 
     /// Maps an `OSC 50` `CursorShape=N` parameter (0 = block, 1 = beam,
-    /// 2 = underline); unsupported codes → `None`.
+    /// 2 = underline); unsupported codes map to `None`.
     #[inline]
     pub const fn from_osc(param: i32) -> Self {
         match param {
@@ -226,6 +236,7 @@ impl CursorStyle {
     /// The DECSCUSR code for a shape and blink flag; odd codes blink, 0 is the
     /// default block.
     #[inline]
+    #[must_use]
     pub const fn to_decscusr(self, blink: bool) -> u8 {
         match (self, blink) {
             (Self::Block, true) => 1,
@@ -417,7 +428,7 @@ impl Iterator for Effects<'_> {
                     }
                     None => continue,
                 },
-                // Everything else: the single-code mapping.
+                // Everything else uses the single-code mapping.
                 _ => {
                     if let Some(effect) = single_code(code) {
                         return Some(effect);
@@ -530,11 +541,7 @@ pub const fn parse_extended(params: &[i32], sep: u16, i: usize) -> Option<(Color
             if len <= need {
                 return None;
             }
-            let (r, g, b) = (
-                params[i + 2 + off],
-                params[i + 3 + off],
-                params[i + 4 + off],
-            );
+            let (r, g, b) = (params[i + 2 + off], params[i + 3 + off], params[i + 4 + off]);
             Some((ColorSpec::rgb(r, g, b), 4 + off))
         }
         _ => None,
@@ -685,22 +692,13 @@ mod tests {
     #[test]
     fn sgr_reset_code_maps_to_flags() {
         // Reset codes carry the RESET mark so the caller can tell clear from set.
-        assert_eq!(
-            SgrFlags::from(22),
-            SgrFlags::BOLD | SgrFlags::FAINT | SgrFlags::RESET
-        );
+        assert_eq!(SgrFlags::from(22), SgrFlags::BOLD | SgrFlags::FAINT | SgrFlags::RESET);
         assert_eq!(SgrFlags::from(23), SgrFlags::ITALIC | SgrFlags::RESET);
         assert_eq!(SgrFlags::from(24), SgrFlags::UNDERLINE | SgrFlags::RESET);
-        assert_eq!(
-            SgrFlags::from(25),
-            SgrFlags::BLINK | SgrFlags::BLINK_RAPID | SgrFlags::RESET
-        );
+        assert_eq!(SgrFlags::from(25), SgrFlags::BLINK | SgrFlags::BLINK_RAPID | SgrFlags::RESET);
         assert_eq!(SgrFlags::from(27), SgrFlags::INVERSE | SgrFlags::RESET);
         assert_eq!(SgrFlags::from(28), SgrFlags::INVISIBLE | SgrFlags::RESET);
-        assert_eq!(
-            SgrFlags::from(29),
-            SgrFlags::STRIKETHROUGH | SgrFlags::RESET
-        );
+        assert_eq!(SgrFlags::from(29), SgrFlags::STRIKETHROUGH | SgrFlags::RESET);
         assert_eq!(SgrFlags::from(55), SgrFlags::OVERLINE | SgrFlags::RESET);
         assert_eq!(SgrFlags::from(99), SgrFlags::DEFAULT);
     }
@@ -719,15 +717,12 @@ mod tests {
 
     #[test]
     fn decorations_and_code_map_are_const() {
-        // Both are usable in `const` items: no `From`/`BitOr` trait calls.
+        // Both are usable in `const` items; no `From`/`BitOr` trait calls.
         const DECORATED: StyleFlags = SgrFlags::BOLD.union(SgrFlags::OVERLINE).decorations();
         assert_eq!(DECORATED, StyleFlags::BOLD.union(StyleFlags::OVERLINE));
 
         const RESET_BOLD: SgrFlags = SgrFlags::from_code(22);
-        assert_eq!(
-            RESET_BOLD,
-            SgrFlags::BOLD.union(SgrFlags::FAINT).union(SgrFlags::RESET)
-        );
+        assert_eq!(RESET_BOLD, SgrFlags::BOLD.union(SgrFlags::FAINT).union(SgrFlags::RESET));
         assert_eq!(SgrFlags::from_code(4), SgrFlags::UNDERLINE);
         assert_eq!(SgrFlags::from_code(99), SgrFlags::DEFAULT);
     }
@@ -739,10 +734,7 @@ mod tests {
         assert_eq!(SgrFlags::BOLD.decorations(), StyleFlags::BOLD);
         assert_eq!(SgrFlags::ITALIC.decorations(), StyleFlags::ITALIC);
         assert_eq!(SgrFlags::UNDERLINE.decorations(), StyleFlags::UNDERLINE);
-        assert_eq!(
-            SgrFlags::STRIKETHROUGH.decorations(),
-            StyleFlags::STRIKETHROUGH
-        );
+        assert_eq!(SgrFlags::STRIKETHROUGH.decorations(), StyleFlags::STRIKETHROUGH);
         assert_eq!(SgrFlags::OVERLINE.decorations(), StyleFlags::OVERLINE);
         // Non-decoration flags map to empty.
         for f in [
@@ -779,7 +771,7 @@ mod tests {
                 Some(code as u8),
             );
         }
-        // Odd codes blink, even codes are steady, unsupported → None.
+        // Odd codes blink, even codes are steady, unsupported maps to None.
         assert_eq!(CursorStyle::decscusr_blink(1), Some(true));
         assert_eq!(CursorStyle::decscusr_blink(4), Some(false));
         assert_eq!(CursorStyle::decscusr_blink(7), None);
@@ -816,11 +808,7 @@ mod tests {
         assert_eq!(UnderlineStyle::from_stored(9), UnderlineStyle::None);
         // The valid codes agree.
         for v in 0..=5 {
-            assert_eq!(
-                UnderlineStyle::from_stored(v),
-                UnderlineStyle::from(v),
-                "code {v}"
-            );
+            assert_eq!(UnderlineStyle::from_stored(v), UnderlineStyle::from(v), "code {v}");
         }
     }
 
@@ -834,10 +822,7 @@ mod tests {
         parse_effects(&[1, 4], 0, &mut out);
         assert_eq!(
             out.as_ref(),
-            &[
-                SgrEffect::Set(SgrFlags::BOLD),
-                SgrEffect::Underline(UnderlineStyle::Single),
-            ]
+            &[SgrEffect::Set(SgrFlags::BOLD), SgrEffect::Underline(UnderlineStyle::Single),]
         );
     }
 
@@ -853,10 +838,7 @@ mod tests {
         // `4:2`: double underline via the colon form.
         let mut out = SmallVec::new();
         parse_effects(&[4, 2], 0b01, &mut out);
-        assert_eq!(
-            out.as_ref(),
-            &[SgrEffect::Underline(UnderlineStyle::Double)]
-        );
+        assert_eq!(out.as_ref(), &[SgrEffect::Underline(UnderlineStyle::Double)]);
 
         // `38:2::r:g:b`: the colorspace slot is skipped (`::`), and the colon
         // after the `g` slot (bit 4) marks the colorspace form.
@@ -867,7 +849,7 @@ mod tests {
 
     #[test]
     fn indexed_color_is_const_and_clamped() {
-        // Usable in a `const` item: no `From` trait call in the path.
+        // Usable in a `const` item; no `From` trait call in the path.
         const RED: ColorSpec = ColorSpec::indexed(196);
         assert_eq!(RED, ColorSpec::Indexed(196));
         assert_eq!(ColorSpec::indexed(-5), ColorSpec::Indexed(0));
@@ -876,14 +858,11 @@ mod tests {
 
     #[test]
     fn single_code_is_const() {
-        // Usable in a `const` item: no `From`/mutator trait calls.
+        // Usable in a `const` item; no `From`/mutator trait calls.
         const BOLD: Option<SgrEffect> = single_code(1);
         assert_eq!(BOLD, Some(SgrEffect::Set(SgrFlags::BOLD)));
         const CLEAR_FAINT: Option<SgrEffect> = single_code(22);
-        assert_eq!(
-            CLEAR_FAINT,
-            Some(SgrEffect::Clear(SgrFlags::BOLD.union(SgrFlags::FAINT)))
-        );
+        assert_eq!(CLEAR_FAINT, Some(SgrEffect::Clear(SgrFlags::BOLD.union(SgrFlags::FAINT))));
         const RED: Option<SgrEffect> = single_code(31);
         assert_eq!(RED, Some(SgrEffect::Fg(ColorSpec::Ansi(1))));
     }
@@ -891,14 +870,8 @@ mod tests {
     #[test]
     fn single_code_maps_all_sgr_codes() {
         assert_eq!(single_code(0), Some(SgrEffect::Reset));
-        assert_eq!(
-            single_code(4),
-            Some(SgrEffect::Underline(UnderlineStyle::Single))
-        );
-        assert_eq!(
-            single_code(21),
-            Some(SgrEffect::Underline(UnderlineStyle::Double))
-        );
+        assert_eq!(single_code(4), Some(SgrEffect::Underline(UnderlineStyle::Single)));
+        assert_eq!(single_code(21), Some(SgrEffect::Underline(UnderlineStyle::Double)));
         assert_eq!(single_code(31), Some(SgrEffect::Fg(ColorSpec::Ansi(1))));
         assert_eq!(single_code(39), Some(SgrEffect::Fg(ColorSpec::Default)));
         assert_eq!(single_code(44), Some(SgrEffect::Bg(ColorSpec::Ansi(4))));
@@ -907,10 +880,7 @@ mod tests {
         assert_eq!(single_code(92), Some(SgrEffect::Fg(ColorSpec::Ansi(10))));
         assert_eq!(single_code(103), Some(SgrEffect::Bg(ColorSpec::Ansi(11))));
         assert_eq!(single_code(1), Some(SgrEffect::Set(SgrFlags::BOLD)));
-        assert_eq!(
-            single_code(22),
-            Some(SgrEffect::Clear(SgrFlags::BOLD | SgrFlags::FAINT))
-        );
+        assert_eq!(single_code(22), Some(SgrEffect::Clear(SgrFlags::BOLD | SgrFlags::FAINT)));
         assert_eq!(single_code(99), None);
     }
 
@@ -929,7 +899,7 @@ mod tests {
         assert_eq!(INDEXED, Some((ColorSpec::Indexed(196), 2)));
         const TRUECOLOR: Option<(ColorSpec, usize)> = parse_extended(&[48, 2, 1, 2, 3], 0, 0);
         assert_eq!(TRUECOLOR, Some((ColorSpec::rgb(1, 2, 3), 4)));
-        // Colorspace form: `38:2:<cs>:r:g:b`, one extra parameter.
+        // The colorspace form `38:2:<cs>:r:g:b` has one extra parameter.
         const CS: Option<(ColorSpec, usize)> = parse_extended(&[38, 2, 7, 1, 2, 3], 0b11111, 0);
         assert_eq!(CS, Some((ColorSpec::rgb(1, 2, 3), 5)));
         // Truncated at every length the guard covers.
@@ -941,10 +911,7 @@ mod tests {
 
     #[test]
     fn parse_extended_and_effects_edges() {
-        assert_eq!(
-            parse_extended(&[38, 5, 196], 0, 0),
-            Some((ColorSpec::Indexed(196), 2))
-        );
+        assert_eq!(parse_extended(&[38, 5, 196], 0, 0), Some((ColorSpec::Indexed(196), 2)));
         // RGB with too-few params is rejected.
         assert_eq!(parse_extended(&[38, 2, 255, 0], 0, 0), None);
         // An unknown sub-param is rejected.
@@ -954,17 +921,11 @@ mod tests {
         // params), then continues with the remaining codes.
         let mut out = SmallVec::<SgrEffect, 8>::new();
         parse_effects(&[38, 2, 255, 0], 0, &mut out);
-        assert_eq!(
-            out.as_ref(),
-            &[SgrEffect::Set(SgrFlags::FAINT), SgrEffect::Reset]
-        );
+        assert_eq!(out.as_ref(), &[SgrEffect::Set(SgrFlags::FAINT), SgrEffect::Reset]);
 
         // Underline color (58) maps to UnderlineColor.
         let mut out = SmallVec::<SgrEffect, 8>::new();
         parse_effects(&[58, 5, 196], 0, &mut out);
-        assert_eq!(
-            out.as_ref(),
-            &[SgrEffect::UnderlineColor(ColorSpec::Indexed(196))]
-        );
+        assert_eq!(out.as_ref(), &[SgrEffect::UnderlineColor(ColorSpec::Indexed(196))]);
     }
 }

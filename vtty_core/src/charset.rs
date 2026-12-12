@@ -28,6 +28,7 @@ impl Charset {
     ///
     /// `B` ASCII, `0` DEC, `A` British.
     #[inline]
+    #[must_use]
     pub const fn to_u8(self) -> u8 {
         match self {
             Self::Ascii => b'B',
@@ -38,6 +39,7 @@ impl Charset {
 
     /// Translate a char through the designated charset.
     #[inline]
+    #[must_use]
     pub const fn map(self, c: char) -> char {
         match self {
             Self::Ascii => c,
@@ -103,26 +105,31 @@ impl Charsets {
     /// Reads slot `g`; an out-of-range slot clamps to G3 (the last slot),
     /// mirroring [`Self::designate`].
     #[inline]
+    #[must_use]
     pub const fn get(self, g: usize) -> Charset {
         self.0[Self::slot(g)]
     }
 
-    /// The G0 set (the default, and `SI` `0x0F` target).
+    /// The G0 set (the default, and `SI` `0x0f` target).
+    #[must_use]
     pub const fn g0(self) -> Charset {
         self.0[0]
     }
 
-    /// The G1 set (`SO` `0x0E` shift target).
+    /// The G1 set (`SO` `0x0e` shift target).
+    #[must_use]
     pub const fn g1(self) -> Charset {
         self.0[1]
     }
 
-    /// The G2 set (`SS2` `0x8E` single-shift target).
+    /// The G2 set (`SS2` `0x8e` single-shift target).
+    #[must_use]
     pub const fn g2(self) -> Charset {
         self.0[2]
     }
 
-    /// The G3 set (`SS3` `0x8F` single-shift target).
+    /// The G3 set (`SS3` `0x8f` single-shift target).
+    #[must_use]
     pub const fn g3(self) -> Charset {
         self.0[3]
     }
@@ -185,12 +192,7 @@ impl Scs {
     ///
     /// All G-sets ASCII, GL on G0, no single shift.
     pub const fn ascii() -> Self {
-        Self {
-            charsets: Charsets::ascii(),
-            gl: 0,
-            single_shift: None,
-            ascii_fast: true,
-        }
+        Self { charsets: Charsets::ascii(), gl: 0, single_shift: None, ascii_fast: true }
     }
 
     /// Designate slot `g` to `charset` (delegates to [`Charsets::designate`]).
@@ -232,6 +234,7 @@ impl Scs {
     ///
     /// An `SS2`/`SS3` single shift wins for one char, then the GL locking
     /// shift, otherwise G0.
+    #[must_use]
     pub const fn active(&self) -> Charset {
         let gl = match self.single_shift {
             Some(value) => value,
@@ -243,12 +246,14 @@ impl Scs {
     /// The locked charset (the GL slot), the bulk path where `single_shift` is
     /// already known to be `None`.
     #[inline]
+    #[must_use]
     pub const fn locked(&self) -> Charset {
         self.charsets.get(self.gl as usize)
     }
 
     /// Translate a char through the active charset. An `SS2`/`SS3` single
     /// shift is consumed here, so it affects only this one char.
+    #[must_use]
     pub const fn map(&mut self, c: char) -> char {
         let charset = self.active();
         self.single_shift = None;
@@ -261,6 +266,7 @@ impl Scs {
     /// The bulk path, where the caller already checked `single_shift` is
     /// `None`.
     #[inline]
+    #[must_use]
     pub const fn map_locked(&self, c: char) -> char {
         let charset = self.charsets.get(self.gl as usize);
         charset.map(c)
@@ -431,13 +437,13 @@ mod scs_tests {
     fn scs_apply_shift_controls() {
         let mut s = Scs::ascii();
         s.designate(1, Charset::British);
-        s.apply_shift(0x0E); // SO -> LS1
+        s.apply_shift(0x0e); // SO shifts to LS1
         assert_eq!(s.map('#'), '£');
-        s.apply_shift(0x0F); // SI -> LS0
+        s.apply_shift(0x0f); // SI shifts to LS0
         assert_eq!(s.map('#'), '#');
-        s.apply_shift(0x8E); // SS2 -> single-shift G2
+        s.apply_shift(0x8e); // SS2 single-shifts G2
         assert_eq!(s.active(), s.charsets.g2());
-        s.apply_shift(0x8F); // SS3 -> single-shift G3
+        s.apply_shift(0x8f); // SS3 single-shifts G3
         assert_eq!(s.active(), s.charsets.g3());
         s.apply_shift(0x00); // defensive no-op keeps the single shift
         assert_eq!(s.active(), s.charsets.g3());
@@ -456,7 +462,7 @@ mod scs_tests {
 
     #[test]
     fn scs_designate_and_shift_are_const() {
-        // Both run in a const block: a host can pre-bake a charset state
+        // Both run in a const block; a host can pre-bake a charset state
         // instead of building it at startup.
         const SCS: Scs = {
             let mut s = Scs::ascii();

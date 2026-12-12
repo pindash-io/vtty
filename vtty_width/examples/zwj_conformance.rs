@@ -15,9 +15,8 @@
 //! cargo run --release -p vtty_width --example zwj_conformance
 //! ```
 fn main() {
-    let path = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "assets/emoji/emoji-zwj-sequences.txt".into());
+    let path =
+        std::env::args().nth(1).unwrap_or_else(|| "assets/emoji/emoji-zwj-sequences.txt".into());
     let data = std::fs::read_to_string(&path).unwrap();
     let mut total = 0_usize;
     let mut ok = 0_usize;
@@ -40,9 +39,8 @@ fn main() {
         total += 1;
         let s: String = cps.iter().collect();
         let w = vtty_width::cell_widths(&s);
-        let expect: Vec<usize> = std::iter::once(2)
-            .chain(std::iter::repeat_n(0, cps.len() - 1))
-            .collect();
+        let expect: Vec<usize> =
+            std::iter::once(2).chain(std::iter::repeat_n(0, cps.len() - 1)).collect();
         if w == expect {
             ok += 1;
         } else if bad.len() < 15 {

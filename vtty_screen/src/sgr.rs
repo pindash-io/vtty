@@ -37,9 +37,7 @@ impl Screen {
     pub(crate) fn restore_cursor(&mut self) {
         self.active.cursor.row = self.active.saved.row;
         self.active.cursor.col = self.active.saved.col;
-        self.active
-            .flags
-            .set(BufferFlags::ORIGIN, self.active.saved_origin);
+        self.active.flags.set(BufferFlags::ORIGIN, self.active.saved_origin);
         self.active.sgr = self.active.saved_sgr;
         self.active.fg = self.active.saved_fg;
         self.active.bg = self.active.saved_bg;
@@ -47,10 +45,7 @@ impl Screen {
     }
 
     pub(crate) fn decaln(&mut self) {
-        self.active.cells.fill(Cell {
-            ch: 'E',
-            ..Cell::default()
-        });
+        self.active.cells.fill(Cell { ch: 'E', ..Cell::default() });
         self.reset_cursor_style_margins();
         self.active.continuation.fill(false);
     }
@@ -65,7 +60,7 @@ impl Screen {
 
     /// Applies DEC private modes.
     ///
-    /// Set (`set = true`) or reset (`false`).
+    /// Sets (`set = true`) or resets (`false`).
     pub(crate) fn apply_modes(&mut self, params: &[i32], set: bool) {
         for &p in params {
             match p {
@@ -156,7 +151,7 @@ pub(crate) fn apply_sgr_to(
                         }
                     }
                     Some(2) => {
-                        // Skip an empty colorspace (`38:2::r:g:b` → -1).
+                        // skip an empty colorspace (`38:2::r:g:b` maps to -1).
                         let mut j = i + 2;
                         if params.get(j) == Some(&-1) {
                             j += 1;
@@ -178,7 +173,7 @@ pub(crate) fn apply_sgr_to(
                 }
             }
             58 => {
-                // Underline color: skipped in the MVP.
+                // Underline color is skipped in the MVP.
             }
             _ => {
                 let flags = SgrFlags::from(code);

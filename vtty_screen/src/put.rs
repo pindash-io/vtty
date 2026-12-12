@@ -67,10 +67,7 @@ impl Screen {
             }
             while i < s.len() && col < self.cols {
                 let idx = base + col as usize;
-                self.active.cells[idx] = Cell {
-                    ch: s[i] as char,
-                    ..template
-                };
+                self.active.cells[idx] = Cell { ch: s[i] as char, ..template };
                 i += 1;
                 col += 1;
                 // Overwriting a wide glyph's lead orphans its continuation.
@@ -123,21 +120,15 @@ impl Screen {
         self.active.cells[idx] = cell;
         self.active.cursor.col += width;
         if width == 2 {
-            self.active.cells[idx + 1] = Cell {
-                ch: CONTINUATION,
-                ..cell
-            };
+            self.active.cells[idx + 1] = Cell { ch: CONTINUATION, ..cell };
         } else if idx + 1 < row_end && self.active.cells[idx + 1].is_continuation() {
-            // Overwrote a double-width glyph's lead: clear the now-orphaned
+            // Overwriting a double-width glyph's lead clears the now-orphaned
             // continuation cell.
             self.active.cells[idx + 1] = Cell::default();
         }
         if self.active.cursor.col >= self.cols {
-            self.active.cursor.col = if self.modes.contains(ScreenFlags::WRAP) {
-                self.cols
-            } else {
-                self.cols - 1
-            };
+            self.active.cursor.col =
+                if self.modes.contains(ScreenFlags::WRAP) { self.cols } else { self.cols - 1 };
         }
     }
 

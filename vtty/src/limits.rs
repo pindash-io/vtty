@@ -73,21 +73,9 @@ mod tests {
 
         assert_limit(doc, "OSC payload", &format_mib(MAX_OSC_PAYLOAD));
         assert_limit(doc, "OSC params", &alloc::format!("{}", MAX_OSC_PARAMS));
-        assert_limit(
-            doc,
-            "CSI/DCS params",
-            &alloc::format!("{}", MAX_PARAM_COUNT),
-        );
-        assert_limit(
-            doc,
-            "intermediates",
-            &alloc::format!("{}", MAX_INTERMEDIATES),
-        );
-        assert_limit(
-            doc,
-            "UTF-8 partial",
-            &alloc::format!("{} bytes", MAX_UTF8_CONTINUATIONS + 1),
-        );
+        assert_limit(doc, "CSI/DCS params", &alloc::format!("{}", MAX_PARAM_COUNT));
+        assert_limit(doc, "intermediates", &alloc::format!("{}", MAX_INTERMEDIATES));
+        assert_limit(doc, "UTF-8 partial", &alloc::format!("{} bytes", MAX_UTF8_CONTINUATIONS + 1));
         assert_limit(
             doc,
             "SIMD UTF-8 window",

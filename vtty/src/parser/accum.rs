@@ -5,10 +5,9 @@
 
 use vtty_core::{Perform, set_param_colon_sep};
 
+use super::Parser;
 use crate::limits::{MAX_PARAM_COUNT, MAX_PARAM_VALUE};
 use crate::table::Action;
-
-use super::Parser;
 
 impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     #[inline]
@@ -87,16 +86,9 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// cannot overflow and the saturating arithmetic is unnecessary.
     #[inline(always)]
     pub(super) const fn param_digit(&mut self, b: u8) {
-        let param = self
-            .params
-            .param
-            .saturating_mul(10)
-            .saturating_add(b.saturating_sub(b'0') as i32);
-        self.params.param = if param < MAX_PARAM_VALUE {
-            param
-        } else {
-            MAX_PARAM_VALUE
-        };
+        let param =
+            self.params.param.saturating_mul(10).saturating_add(b.saturating_sub(b'0') as i32);
+        self.params.param = if param < MAX_PARAM_VALUE { param } else { MAX_PARAM_VALUE };
         self.params.empty = false;
     }
 
@@ -104,11 +96,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// marking the `sep` bit so `4:2` stays distinct from `4;2`.
     #[inline(always)]
     pub(super) const fn param_colon(&mut self) {
-        self.push_param(if self.params.empty {
-            -1
-        } else {
-            self.params.param
-        });
+        self.push_param(if self.params.empty { -1 } else { self.params.param });
         set_param_colon_sep(&mut self.params.sep, self.params.len - 1);
         self.params.param = 0;
         self.params.empty = true;
@@ -121,11 +109,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// `48;2;r;g;b;m` (ignore).
     #[inline(always)]
     pub(super) const fn param_semicolon(&mut self) {
-        self.push_param(if self.params.empty {
-            -2
-        } else {
-            self.params.param
-        });
+        self.push_param(if self.params.empty { -2 } else { self.params.param });
         self.params.param = 0;
         self.params.empty = true;
     }
@@ -161,11 +145,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
         if self.params.empty && self.params.len == 0 {
             return;
         }
-        self.push_param(if sentinel && self.params.empty {
-            -1
-        } else {
-            self.params.param
-        });
+        self.push_param(if sentinel && self.params.empty { -1 } else { self.params.param });
     }
 
     /// Returns the collected CSI/DCS parameters.

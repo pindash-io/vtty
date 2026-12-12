@@ -32,7 +32,7 @@ pub(crate) fn decode_varint<R: Read + ?Sized>(reader: &mut R) -> Result<usize, D
             return Err(DecodeError::InvalidValue);
         }
         let payload = usize::from(byte & 0x7f);
-        // Reject a payload whose `<< shift` would overflow: if it exceeds the
+        // Reject a payload whose `<< shift` would overflow; if it exceeds the
         // bits left above `shift`, the shifted value cannot fit `usize`.
         if payload > (usize::MAX >> shift) {
             return Err(DecodeError::InvalidValue);

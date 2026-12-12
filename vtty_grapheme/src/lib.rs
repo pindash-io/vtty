@@ -49,24 +49,28 @@ impl Grapheme {
 
     /// Byte offset of the first byte of the cluster.
     #[inline]
+    #[must_use]
     pub const fn start(self) -> usize {
         self.start
     }
 
     /// Byte offset one past the last byte of the cluster.
     #[inline]
+    #[must_use]
     pub const fn end(self) -> usize {
         self.end
     }
 
     /// The cluster's length in bytes.
     #[inline]
+    #[must_use]
     pub const fn len(self) -> usize {
         self.end.saturating_sub(self.start)
     }
 
     /// Whether the cluster is empty (never produced by [`graphemes`]).
     #[inline]
+    #[must_use]
     pub const fn is_empty(self) -> bool {
         self.start == self.end
     }
@@ -137,7 +141,7 @@ impl Graphemes<'_> {
         Some(Grapheme::new(start, start + 1))
     }
 
-    /// Hold the last byte of the detected run as the open cluster and queue the
+    /// Holds the last byte of the detected run as the open cluster and queue the
     /// rest; returns the number of queued bytes (`run - 1`).
     const fn start_ascii_run(&mut self, run: usize) -> usize {
         let first = self.pos;
@@ -168,21 +172,19 @@ impl Iterator for Graphemes<'_> {
             return self.next_ascii();
         }
 
-        // Detect a printable-ASCII run: each byte is its own cluster unless
+        // Detect a printable-ASCII run; each byte is its own cluster unless
         // preceded by `Prepend` (GB9b); the last byte stays held for GB9/GB9a.
         if self.left != Some(Gcb::Prepend) {
-            let run = self
-                .scanner
-                .first_non_printable_ascii(&self.text.as_bytes()[self.pos..]);
+            let run = self.scanner.first_non_printable_ascii(&self.text.as_bytes()[self.pos..]);
             if run > 0 {
-                // A complete open cluster precedes the run: emit it before the
+                // A complete open cluster precedes the run; emit it before the
                 // ASCII bytes are drained.
                 if self.left.is_some() {
                     let cluster = Grapheme::new(self.cluster_start, self.pos);
                     self.start_ascii_run(run);
                     return Some(cluster);
                 }
-                // No open cluster (start of input): set up the run and drain
+                // With no open cluster (start of input), set up the run and drain
                 // its first byte, or fall through when it is a single byte.
                 if self.start_ascii_run(run) > 0 {
                     return self.next_ascii();
@@ -207,12 +209,12 @@ impl Iterator for Graphemes<'_> {
                 }
                 Some(left) => {
                     if breaks_between(left, gcb, self.gb11, self.ri) {
-                        // Break before `ch`: emit the cluster ending at `idx`.
+                        // Break before `ch`; emit the cluster ending at `idx`.
                         let cluster = Grapheme::new(self.cluster_start, idx);
                         self.start_cluster(idx, gcb);
                         return Some(cluster);
                     }
-                    // No break: extend the current cluster.
+                    // When there is no break, extend the current cluster.
                     self.left = Some(gcb);
                     self.gb11 = step_gb11(self.gb11, gcb);
                     if gcb == Gcb::RegionalIndicator {
@@ -338,10 +340,7 @@ pub const fn graphemes(text: &str) -> Graphemes<'_> {
 ///
 /// [`vtty_width::cell_width_sum`] of each grapheme cluster in `text`.
 pub const fn cluster_widths(text: &str) -> ClusterWidths<'_> {
-    ClusterWidths {
-        graphemes: graphemes(text),
-        text,
-    }
+    ClusterWidths { graphemes: graphemes(text), text }
 }
 
 /// The number of grapheme clusters in `text`.
@@ -354,7 +353,7 @@ pub fn cluster_count(text: &str) -> usize {
 /// [`vtty_width::cell_width_sum`].
 #[must_use]
 pub fn cluster_width_sum(text: &str) -> usize {
-    // Printable-ASCII fast path: every byte is one cell.
+    // The printable-ASCII fast path gives every byte one cell.
     if Scanner::new().is_printable_ascii(text.as_bytes()) {
         return text.len();
     }

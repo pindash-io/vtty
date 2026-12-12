@@ -1,5 +1,5 @@
-// Structured random fuzzing: VT-shaped sequences from the fuzzer seed through
-// the vtty-vs-vte check, biasing toward escapes and multi-byte UTF-8.
+// VT-shaped sequences from the fuzzer seed through the vtty-vs-vte check,
+// biasing toward escapes and multi-byte UTF-8.
 
 #![no_main]
 #![allow(
@@ -9,7 +9,6 @@
 )]
 
 use libfuzzer_sys::fuzz_target;
-
 use vtty_fuzz::{has_known_divergence, run_vte, run_vtty};
 
 /// xorshift64 PRNG, deterministic per fuzzer input.
@@ -30,9 +29,7 @@ fuzz_target!(|data: &[u8]| {
     // Seed from the input bytes so libFuzzer's mutations explore the generator.
     let seed = data
         .iter()
-        .fold(0x9e37_79b9_7f4a_7c15_u64, |h, &b| {
-            h.wrapping_mul(31).wrapping_add(u64::from(b))
-        })
+        .fold(0x9e37_79b9_7f4a_7c15_u64, |h, &b| h.wrapping_mul(31).wrapping_add(u64::from(b)))
         .max(1);
     let mut rng = Rng(seed);
     let len = 64 + (rng.next() % 4096) as usize;
@@ -60,9 +57,6 @@ fuzz_target!(|data: &[u8]| {
     let l = run_vtty(&buf);
     let r = run_vte(&buf);
     if l != r {
-        panic!(
-            "divergence:\n  input: {:?}\n  vtty:  {:?}\n  vte:   {:?}",
-            buf, l, r
-        );
+        panic!("divergence:\n  input: {:?}\n  vtty:  {:?}\n  vte:   {:?}", buf, l, r);
     }
 });

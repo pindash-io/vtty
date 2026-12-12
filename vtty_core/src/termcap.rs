@@ -100,6 +100,7 @@ macro_rules! caps {
 
             /// Parses a query name into a capability, accepting the aliases;
             /// unknown names are [`CapValue::None`].
+            #[must_use]
             pub const fn parse(query: &[u8]) -> (&'static [u8], CapValue) {
                 match query {
                     $(Self::$name $( $(| Self::$alias)+ )* => (Self::$name, CapValue::$value),)+
@@ -238,18 +239,9 @@ mod tests {
             Reply::termcap(b"RGB", 80, 24, b"jetfish", b"macos"),
             "\x1bP1+r524742=382f382f38\x1b\\"
         );
-        assert_eq!(
-            Reply::termcap(b"am", 80, 24, b"jetfish", b"macos"),
-            "\x1bP1+r616d\x1b\\"
-        );
-        assert_eq!(
-            Reply::termcap(b"co", 80, 24, b"jetfish", b"macos"),
-            "\x1bP1+r636f=3830\x1b\\"
-        );
-        assert_eq!(
-            Reply::termcap(b"li", 80, 24, b"jetfish", b"macos"),
-            "\x1bP1+r6c69=3234\x1b\\"
-        );
+        assert_eq!(Reply::termcap(b"am", 80, 24, b"jetfish", b"macos"), "\x1bP1+r616d\x1b\\");
+        assert_eq!(Reply::termcap(b"co", 80, 24, b"jetfish", b"macos"), "\x1bP1+r636f=3830\x1b\\");
+        assert_eq!(Reply::termcap(b"li", 80, 24, b"jetfish", b"macos"), "\x1bP1+r6c69=3234\x1b\\");
         assert_eq!(
             Reply::termcap(b"nope", 80, 24, b"jetfish", b"macos"),
             "\x1bP0+r756e737570706f72746564\x1b\\"
@@ -262,7 +254,7 @@ mod tests {
             Reply::termcap(b"query-os-name", 80, 24, b"jetfish", b"macos"),
             "\x1bP1+r71756572792d6f732d6e616d65=6d61636f73\x1b\\"
         );
-        // No OS name to advertise: answer the capability as unsupported.
+        // No OS name to advertise; answer the capability as unsupported.
         assert_eq!(
             Reply::termcap(b"query-os-name", 80, 24, b"jetfish", b""),
             "\x1bP0+r756e737570706f72746564\x1b\\"

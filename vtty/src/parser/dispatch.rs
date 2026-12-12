@@ -5,9 +5,8 @@
 
 use vtty_core::Perform;
 
-use crate::limits::{MAX_PARAM_COUNT, MAX_PARAM_VALUE};
-
 use super::Parser;
+use crate::limits::{MAX_PARAM_COUNT, MAX_PARAM_VALUE};
 
 impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// Dispatches `CSI a;b;c… m`, three or more parameters. `k` points at the `;`
@@ -157,12 +156,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     }
     pub(super) fn dispatch_csi<P: Perform>(&mut self, p: &mut P, final_byte: u8) {
         self.push_trailing_param(true);
-        p.csi_dispatch(
-            self.params(),
-            self.params.sep,
-            self.intermediates(),
-            final_byte,
-        );
+        p.csi_dispatch(self.params(), self.params.sep, self.intermediates(), final_byte);
         self.clear_seq_state();
     }
 

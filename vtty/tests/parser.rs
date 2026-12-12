@@ -6,10 +6,7 @@
 use vtty::{Event, Parser, Perform};
 
 #[derive(Default)]
-#[allow(
-    clippy::type_complexity,
-    reason = "event vectors mirror the parser's callback signatures"
-)]
+#[allow(clippy::type_complexity, reason = "event vectors mirror the parser's callback signatures")]
 struct Collecting {
     printed: String,
     executed: Vec<u8>,
@@ -30,20 +27,14 @@ impl Perform for Collecting {
     fn execute(&mut self, b: u8) {
         self.executed.push(b);
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the -1 sentinel surfaces as u16::MAX"
-    )]
+    #[allow(clippy::cast_possible_truncation, reason = "the -1 sentinel surfaces as u16::MAX")]
     fn csi_dispatch(&mut self, params: &[i32], sep: u16, inters: &[u8], final_byte: u8) {
         // The `-1` empty-param sentinel surfaces as `u16::MAX` after the
-        // `i32 → u16` cast (asserted by `csi_trailing_empty_param_is_sentinel`).
+        // `i32` to `u16` cast (asserted by `csi_trailing_empty_param_is_sentinel`).
         let values: Vec<u16> = params.iter().map(|&p| p as u16).collect();
         // Bit `i` of `sep` marks param `i` as followed by a colon.
-        let seps: Vec<bool> = (0..values.len())
-            .map(|i| i < 16 && sep & (1 << i) != 0)
-            .collect();
-        self.csi
-            .push((values, inters.to_vec(), final_byte as char, seps));
+        let seps: Vec<bool> = (0..values.len()).map(|i| i < 16 && sep & (1 << i) != 0).collect();
+        self.csi.push((values, inters.to_vec(), final_byte as char, seps));
     }
     fn esc_dispatch(&mut self, inters: &[u8], b: u8) {
         self.esc.push((inters.to_vec(), b));
@@ -92,7 +83,7 @@ impl Perform for CodepointBatches {
 #[cfg(feature = "simd")]
 #[test]
 fn print_codepoints_batches_utf8_runs() {
-    // 11 x 3 bytes of CJK, no ESC: long enough for the SIMD batch (32-byte
+    // 11 x 3 bytes of CJK, no ESC; long enough for the SIMD batch (32-byte
     // probe window).
     let text = "中中中中中中中中中中中";
 
@@ -202,7 +193,7 @@ fn osc_st_terminated() {
 
 #[test]
 fn osc_sixteen_params_across_multiple_parsers() {
-    // A 16-param OSC: all 16 dispatch, and no slice leaks between parsers.
+    // A 16-param OSC; all 16 dispatch, and no slice leaks between parsers.
     let mut bytes = vec![0x1b, b']'];
     for i in 0..16 {
         if i > 0 {
@@ -256,10 +247,7 @@ fn osc_single_call_payload_over_limit_is_discarded() {
     buf.extend_from_slice(&vec![b'a'; 1_048_577]); // MAX_OSC_PAYLOAD + 1
     buf.push(0x07);
     p.advance(&mut c, &buf);
-    assert!(
-        c.osc.is_empty(),
-        "single-call oversized OSC must be discarded"
-    );
+    assert!(c.osc.is_empty(), "single-call oversized OSC must be discarded");
 
     // The parser still works afterward.
     p.advance(&mut c, b"\x1b]0;ok\x07");
@@ -269,17 +257,14 @@ fn osc_single_call_payload_over_limit_is_discarded() {
 
 #[test]
 fn osc_payload_keeps_a_split_utf8_sequence() {
-    // A raw-C1 OSC followed by a 4-byte lead and two of its continuations: the
+    // A raw-C1 OSC followed by a 4-byte lead and two of its continuations; the
     // bytes are payload, not a ground-state code point, so nothing is printed
     // or executed and the payload keeps them.
     let mut p = Parser::new();
     let mut c = Collecting::default();
     p.advance(&mut c, &[0x04, 0x9d, 0xff, 0xf1, 0x8a, 0x87, 0x07]);
     assert_eq!(c.executed, vec![0x04]);
-    assert!(
-        c.printed.is_empty(),
-        "a payload byte must not reach the screen"
-    );
+    assert!(c.printed.is_empty(), "a payload byte must not reach the screen");
     assert_eq!(c.osc.len(), 1);
     assert_eq!(c.osc[0][0], vec![0xff, 0xf1, 0x8a, 0x87]);
 }
@@ -304,11 +289,7 @@ fn utf8_partial_abort_emits_single_replacement() {
     assert!(c.printed.is_empty());
     p.advance(&mut c, b"X");
     assert_eq!(c.printed, "\u{FFFD}X");
-    assert!(
-        c.executed.is_empty(),
-        "aborted partial must not emit a control: {:?}",
-        c.executed
-    );
+    assert!(c.executed.is_empty(), "aborted partial must not emit a control: {:?}", c.executed);
 }
 
 #[test]
@@ -363,7 +344,7 @@ fn paramless_csi_after_aborted_csi_dispatches_empty() {
 
 #[test]
 fn standalone_c1_control_executes() {
-    // 0x9b (CSI) standalone byte → enters CSI entry (8-bit form); no final
+    // 0x9b (CSI) standalone byte enters CSI entry (8-bit form); no final
     // byte arrives, so nothing is dispatched or executed.
     let c = parse(&[0x9b]);
     assert!(c.executed.is_empty());
@@ -413,10 +394,7 @@ fn dcs_hook_put_unhook() {
     // matching vte (the differential baseline).
     assert_eq!(
         events[9],
-        Event::EscDispatch {
-            intermediates: Vec::new().into_iter().collect(),
-            byte: b'\\'
-        }
+        Event::EscDispatch { intermediates: Vec::new().into_iter().collect(), byte: b'\\' }
     );
 }
 
@@ -559,14 +537,8 @@ fn event_to_bytes_round_trips_the_parser() {
                 final_byte: b'm',
             },
         ),
-        (
-            b"\x1b7",
-            Event::EscDispatch {
-                intermediates: SmallVec::new(),
-                byte: b'7',
-            },
-        ),
-        // BEL-terminated OSC: avoids the extra `EscDispatch` an ST emits.
+        (b"\x1b7", Event::EscDispatch { intermediates: SmallVec::new(), byte: b'7' }),
+        // BEL-terminated OSC; avoids the extra `EscDispatch` an ST emits.
         (
             b"\x1b]0;title\x07",
             Event::OscDispatch {
@@ -622,8 +594,8 @@ fn osc_payload_with_more_continuations_than_the_lead_needs_does_not_underflow() 
 
 #[test]
 fn osc_payload_keeps_a_0x9c_continuation_byte() {
-    // U+2733 is E2 9C B3. 0x9C is ST in an 8-bit stream, but inside a UTF-8
-    // sequence it is payload: ending the string there truncates every title,
+    // U+2733 is e2 9c b3. 0x9c is ST in an 8-bit stream, but inside a UTF-8
+    // sequence it is payload; ending the string there truncates every title,
     // URI and clipboard entry carrying a code point from U+2700..=U+27BF.
     let c = parse(b"\x1b]2;a\xe2\x9c\xb3b\x1b\\");
     assert_eq!(c.osc.len(), 1);
@@ -648,7 +620,7 @@ fn osc_payload_keeps_a_0x9c_continuation_across_chunks() {
 
 #[test]
 fn osc_standalone_0x9c_still_terminates() {
-    // Outside a sequence 0x9C is an 8-bit ST and still ends the string.
+    // Outside a sequence 0x9c is an 8-bit ST and still ends the string.
     let c = parse(b"\x1b]2;x\x9cy");
     assert_eq!(c.osc.len(), 1);
     assert_eq!(c.osc[0], vec![b"2".to_vec(), b"x".to_vec()]);
@@ -656,14 +628,12 @@ fn osc_standalone_0x9c_still_terminates() {
 
 #[test]
 fn text_after_an_osc_terminator_prints() {
-    // The byte after the terminator is text, not part of the string: a sink
+    // The byte after the terminator is text, not part of the string; a sink
     // that loses it truncates the next prompt line. All three terminators end
     // the string and hand the parser back to ground.
-    for (terminator, bytes) in [
-        ("BEL", &b"\x1b]2;x\x07y"[..]),
-        ("ST", b"\x1b]2;x\x1b\\y"),
-        ("8-bit ST", b"\x1b]2;x\x9cy"),
-    ] {
+    for (terminator, bytes) in
+        [("BEL", &b"\x1b]2;x\x07y"[..]), ("ST", b"\x1b]2;x\x1b\\y"), ("8-bit ST", b"\x1b]2;x\x9cy")]
+    {
         let c = parse(bytes);
         assert_eq!(c.osc.len(), 1, "{terminator}: one dispatch");
         assert_eq!(c.osc[0], vec![b"2".to_vec(), b"x".to_vec()], "{terminator}");
@@ -684,12 +654,7 @@ fn osc8_uri_with_multibyte_survives_any_split() {
         let mut c = Collecting::default();
         parser.advance(&mut c, &input[..split]);
         parser.advance(&mut c, &input[split..]);
-        assert_eq!(
-            c.osc.len(),
-            1,
-            "split {split}: one dispatch, got {:?}",
-            c.osc
-        );
+        assert_eq!(c.osc.len(), 1, "split {split}: one dispatch, got {:?}", c.osc);
         assert_eq!(
             c.osc[0],
             vec![b"8".to_vec(), b"".to_vec(), uri.as_bytes().to_vec()],

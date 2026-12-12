@@ -5,8 +5,7 @@
 
 use core::fmt;
 
-use compact_str::CompactString;
-use compact_str::format_compact;
+use compact_str::{CompactString, format_compact};
 
 /// Reserved palette index for the default foreground (SGR 39).
 pub const DEFAULT_FG_ID: ColorId = ColorId(256);
@@ -40,6 +39,7 @@ pub struct ColorId(pub u16);
 impl ColorId {
     /// The underlying `u16` index.
     #[inline]
+    #[must_use]
     pub const fn index(self) -> u16 {
         self.0
     }
@@ -87,7 +87,7 @@ impl fmt::Display for ColorId {
     }
 }
 
-// Forward only: a reverse impl would collide with `u16 == u16`.
+// Forward only; a reverse impl would collide with `u16 == u16`.
 macro_rules! impl_partial_eq {
     ($t:ty) => {
         impl PartialEq<$t> for ColorId {
@@ -121,6 +121,7 @@ impl core::ops::Deref for ColorId {
 
 /// Pack three 0..255 channels into opaque RGBA8 (`0xRRGGBBFF`).
 #[inline]
+#[must_use]
 pub const fn rgb_to_u32(r: i32, g: i32, b: i32) -> u32 {
     // Channel order plus a big-endian read packs `0xRRGGBBAA`, no shifts.
     u32::from_be_bytes([clamp_channel(r), clamp_channel(g), clamp_channel(b), 0xff])
@@ -129,6 +130,7 @@ pub const fn rgb_to_u32(r: i32, g: i32, b: i32) -> u32 {
 /// Unpack `0xRRGGBBAA` into `[R, G, B]`, dropping alpha (the integer
 /// counterpart of [`u32_to_rgba`], for luma and table math).
 #[inline]
+#[must_use]
 pub const fn u32_to_array(c: u32) -> [u8; 3] {
     let [r, g, b, _] = c.to_be_bytes();
     [r, g, b]
@@ -136,6 +138,7 @@ pub const fn u32_to_array(c: u32) -> [u8; 3] {
 
 /// Pack `[R, G, B, A]` (0..1 floats) into `0xRRGGBBAA`.
 #[inline]
+#[must_use]
 pub const fn rgba_to_u32(c: [f32; 4]) -> u32 {
     let r = round_channel(c[0].clamp(0.0, 1.0) * 255.0);
     let g = round_channel(c[1].clamp(0.0, 1.0) * 255.0);
@@ -146,18 +149,15 @@ pub const fn rgba_to_u32(c: [f32; 4]) -> u32 {
 
 /// Unpack `0xRRGGBBAA` into `[R, G, B, A]`.
 #[inline]
+#[must_use]
 pub const fn u32_to_rgba(c: u32) -> [f32; 4] {
     let [r, g, b, a] = c.to_be_bytes();
-    [
-        r as f32 / 255.0,
-        g as f32 / 255.0,
-        b as f32 / 255.0,
-        a as f32 / 255.0,
-    ]
+    [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0]
 }
 
 /// Blend RGB `a` 50% toward RGB `b` per channel (the SGR 2 faint/dim effect).
 #[inline]
+#[must_use]
 pub const fn blend_faint(a: u32, b: u32) -> u32 {
     let [ar, ag, ab] = u32_to_array(a);
     let [br, bg, bb] = u32_to_array(b);
@@ -172,6 +172,7 @@ pub const fn blend_faint(a: u32, b: u32) -> u32 {
 ///
 /// ANSI, cube, ramp.
 #[inline]
+#[must_use]
 pub const fn indexed_rgb(n: u8) -> u32 {
     match n {
         0 => 0x000000ff,
@@ -195,11 +196,7 @@ pub const fn indexed_rgb(n: u8) -> u32 {
             let r = v / 36;
             let g = (v % 36) / 6;
             let b = v % 6;
-            rgb_to_u32(
-                cube_level(r) as i32,
-                cube_level(g) as i32,
-                cube_level(b) as i32,
-            )
+            rgb_to_u32(cube_level(r) as i32, cube_level(g) as i32, cube_level(b) as i32)
         }
         232..=255 => {
             let v = 8 + (n - 232) * 10;
@@ -355,7 +352,7 @@ pub const fn format_osc_background(c: [f32; 4]) -> [u8; 25] {
     ]
 }
 
-/// Clamp one 0..255 channel.
+/// Clamps one 0..255 channel.
 #[inline]
 const fn clamp_channel(v: i32) -> u8 {
     if v < 0 {
@@ -434,11 +431,11 @@ mod tests {
         assert_eq!(indexed_rgb(0), 0x000000ff);
         assert_eq!(indexed_rgb(1), 0xcd0000ff);
         assert_eq!(indexed_rgb(15), 0xffffffff);
-        // The 6×6×6 cube: 16 is black, 21 is blue, 196 is red.
+        // The 6×6×6 cube; 16 is black, 21 is blue, 196 is red.
         assert_eq!(indexed_rgb(16), 0x000000ff);
         assert_eq!(indexed_rgb(21), 0x0000ffff);
         assert_eq!(indexed_rgb(196), 0xff0000ff);
-        // The grayscale ramp: 232 → 0x08, 255 → 0xee.
+        // The grayscale ramp maps 232 to 0x08 and 255 to 0xee.
         assert_eq!(indexed_rgb(232), 0x080808ff);
         assert_eq!(indexed_rgb(255), 0xeeeeeeff);
     }
@@ -476,9 +473,9 @@ mod tests {
 
     #[test]
     fn osc_to_rgba_u32_scales_16bit_channels() {
-        // 0x8080 = 128·257 → scales to 128, not the high byte (also 128).
+        // 0x8080 = 128·257 scales to 128, not the high byte (also 128).
         assert_eq!(osc_to_rgba_u32(b"rgb:8080/0000/0000"), Some(0x800000ff));
-        // 0x0100 ≈ 0.0039 → scales to 0 (high-byte would give 1).
+        // 0x0100 ≈ 0.0039 scales to 0 (high-byte would give 1).
         assert_eq!(osc_to_rgba_u32(b"rgb:0100/0000/0000"), Some(0x000000ff));
         // 3-digit and 1-digit channels scale too.
         assert_eq!(osc_to_rgba_u32(b"rgb:fff/000/000"), Some(0xff0000ff));
@@ -543,10 +540,7 @@ mod tests {
         // Shorthand repeats its nibble; `#fff0` is white with alpha `00`.
         assert_eq!(hex_to_rgba_array("#fff0"), Some([0xff, 0xff, 0xff, 0x00]));
         assert_eq!(hex_to_rgba_array("#f008"), Some([0xff, 0, 0, 0x88]));
-        assert_eq!(
-            hex_to_rgba_array("#11223344"),
-            Some([0x11, 0x22, 0x33, 0x44])
-        );
+        assert_eq!(hex_to_rgba_array("#11223344"), Some([0x11, 0x22, 0x33, 0x44]));
         assert_eq!(hex_to_rgba_array("#"), None);
         assert_eq!(hex_to_rgba_array("#ff"), None);
         assert_eq!(hex_to_rgba_array("nonsense"), None);
@@ -580,7 +574,7 @@ mod tests {
         assert_eq!(SHORTHAND_ALPHA, Some([1.0, 1.0, 1.0, 0.0]));
         const FULL: Option<[f32; 4]> = hex_to_rgba("00ff0080");
         assert_eq!(FULL, Some([0.0, 1.0, 0.0, 128.0 / 255.0]));
-        // The six- and three-digit forms are opaque: alpha stays `ff`.
+        // The six- and three-digit forms are opaque; alpha stays `ff`.
         assert_eq!(hex_to_rgba("#ff0").map(|c| c[3]), Some(1.0));
         assert_eq!(hex_to_rgba("#ff0000").map(|c| c[3]), Some(1.0));
     }
@@ -610,7 +604,7 @@ mod tests {
         assert_eq!(hex_to_rgba("ff0000"), Some([1.0, 0.0, 0.0, 1.0]));
         assert_eq!(hex_to_rgba("nonsense"), None);
 
-        // Shorthand: each nibble repeats, so `#ff0` is `#ffff00`.
+        // Shorthand; each nibble repeats, so `#ff0` is `#ffff00`.
         assert_eq!(hex_to_rgba("#ff0"), Some([1.0, 1.0, 0.0, 1.0]));
         assert_eq!(hex_to_rgba("#f00"), Some([1.0, 0.0, 0.0, 1.0]));
         assert_eq!(hex_to_rgba("#fff"), Some([1.0, 1.0, 1.0, 1.0]));
@@ -618,10 +612,7 @@ mod tests {
         assert_eq!(hex_to_rgba("#fff0"), Some([1.0, 1.0, 1.0, 0.0]));
         assert_eq!(hex_to_rgba("#f008"), Some([1.0, 0.0, 0.0, 8.0 / 15.0]));
         // Full alpha form.
-        assert_eq!(
-            hex_to_rgba("#ff000080"),
-            Some([1.0, 0.0, 0.0, 128.0 / 255.0])
-        );
+        assert_eq!(hex_to_rgba("#ff000080"), Some([1.0, 0.0, 0.0, 128.0 / 255.0]));
         // Lengths outside 3/4/6/8 and non-hex digits are rejected.
         assert_eq!(hex_to_rgba("#ff"), None);
         assert_eq!(hex_to_rgba("#ff00f"), None);

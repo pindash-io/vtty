@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `parse_effects` now collects from `Effects`, so a sink that applies effects no longer builds an intermediate list.
 - Moved the DEC Special Graphics glyph table into `Charset`, as a 32-entry array indexed by code point. `Charset::Dec.map` no longer range-checks before the lookup: the table's length is the range.
-- Moved the SIMD UTF-8→UTF-32 transcode (tables + block kernel) from `vtty` to `vtty_simd`, behind the new `vtty_simd/transcode` feature; `vtty`'s `simd_transcode` now forwards to it.
+- Moved the SIMD UTF-8 to UTF-32 transcode (tables + block kernel) from `vtty` to `vtty_simd`, behind the new `vtty_simd/transcode` feature; `vtty`'s `simd_transcode` now forwards to it.
 
 ### Removed
 
@@ -54,7 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Added DECSCNM reverse video (`CSI ?5 h/l`) to `vtty_screen`: `render_ansi` swaps foreground and background (default colors resolved to explicit RGB).
 - Added VT400 rectangle operations to `vtty_screen`: `DECFRA`, `DECCRA`, `DECERA`, `DECSERA`, `DECCARA`, and `DECRARA` (all `CSI … $ …`).
 - Added the Layer-3 write-order width model to `vtty_width` (`write_order::SplitBoundaries`, `EmojiTrace`, `split_widths`, `classify_cell`, `wrap_width`, `splice_offset`), the pure `(text, B, F)` width derivation the terminal screens share.
-- Added byte↔cell walkers to `vtty_width`: `cell_col_byte_from_widths`, `cell_col_byte_ceil_from_widths`, `grapheme_end_from_widths`, `grapheme_tail_end_from_widths`.
+- Added byte/cell walkers to `vtty_width`: `cell_col_byte_from_widths`, `cell_col_byte_ceil_from_widths`, `grapheme_end_from_widths`, `grapheme_tail_end_from_widths`.
 - Added the winit-free keyboard model and encoders to `vtty_core::keyboard` (`Key`, `Modifiers`, `KeySpec`, `KeyEncoding`, `KeyEventKind`, `KeyLocation`, `KeyModes`, `encode_key`, `legacy_ctrl`).
 - Added `CursorStyle::to_decscusr` + `CursorStyle::decscusr_blink` (the DECSCUSR encode side) and `UnderlineStyle::from_stored`.
 

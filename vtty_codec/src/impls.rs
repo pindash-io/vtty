@@ -114,11 +114,7 @@ impl<T: Encode> Encode for Option<T> {
 
 impl<T: Decode> Decode for Option<T> {
     fn decode<R: Read + ?Sized>(reader: &mut R) -> Result<Self, DecodeError> {
-        if bool::decode(reader)? {
-            T::decode(reader).map(Self::Some)
-        } else {
-            Ok(Self::None)
-        }
+        if bool::decode(reader)? { T::decode(reader).map(Self::Some) } else { Ok(Self::None) }
     }
 }
 
@@ -156,18 +152,18 @@ impl<T: Decode, const N: usize> Decode for SmallVec<T, N> {
     }
 }
 
-/// Decode a length-prefixed sequence of `T`s into any `FromIterator`
+/// Decodes a length-prefixed sequence of `T`s into any `FromIterator`
 /// collection.
 fn decode_seq<R: Read + ?Sized, T: Decode, C: FromIterator<T>>(
     reader: &mut R,
 ) -> Result<C, DecodeError> {
     let len = decode_varint(reader)?;
     // A non-ZST element costs at least one byte, so a prefix past the end can
-    // never be satisfied: reject before `collect` allocates. ZSTs skip it.
+    // never be satisfied; reject before `collect` allocates. ZSTs skip it.
     if size_of::<T>() > 0 && reader.len_hint().is_some_and(|remaining| len > remaining) {
         return Err(DecodeError::UnexpectedEof);
     }
-    // The element count is untrusted, so report no lower bound: `collect` then
+    // The element count is untrusted, so report no lower bound; `collect` then
     // grows with the decoded elements instead of reserving the whole prefix.
     UnknownSize((0..len).map(|_| T::decode(reader))).collect()
 }
@@ -239,7 +235,7 @@ macro_rules! impl_bitflags_codec {
     };
 }
 
-/// Encode a fieldless enum as one discriminant byte; unknown tags fail to decode.
+/// Encodes a fieldless enum as one discriminant byte; unknown tags fail to decode.
 #[macro_export]
 macro_rules! impl_tagged_codec {
     ($ty:ty, $($tag:literal => $variant:path),+ $(,)?) => {

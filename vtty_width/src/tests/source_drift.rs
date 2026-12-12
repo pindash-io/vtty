@@ -26,8 +26,8 @@ fn every_bmp_char_matches_between_sources() {
     // The width of Ambiguous chars depends on the global CJK flag, so hold the
     // guard that serialises with the CJK-mutating tests.
     let _guard = cjk_guard();
-    for cp in 0..=0xFFFF_u32 {
-        // Surrogates (0xD800..=0xDFFF) are not chars.
+    for cp in 0..=0xffff_u32 {
+        // Surrogates (0xd800..=0xdfff) are not chars.
         let Some(c) = char::from_u32(cp) else {
             continue;
         };

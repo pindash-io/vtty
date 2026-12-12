@@ -4,7 +4,7 @@
 //! representative chars.
 
 fn main() {
-    for c in ['🚀', '✨', '🎯', '日', 'テ', 'e', '\u{301}', ' '] {
+    for c in ['🚀', '✨', '🎯', '泳', 'テ', 'e', '\u{301}', ' '] {
         let w = vtty_width::cell_width(c);
         println!(
             "U+{:04X} {:?} width={:?} cjk={:?} ep={:?}",

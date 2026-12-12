@@ -28,10 +28,7 @@ pub(crate) fn rows_from(
 /// padding) so content stays anchored to the top when the grid shrinks.
 pub(crate) fn reflow_rows(rows: &[(Vec<Cell>, bool)], width: usize) -> Vec<(Vec<Cell>, bool)> {
     let mut reflowed = rewrap_rows(rows, width);
-    while reflowed
-        .last()
-        .is_some_and(|(row, _)| row.iter().all(Cell::is_blank))
-    {
+    while reflowed.last().is_some_and(|(row, _)| row.iter().all(Cell::is_blank)) {
         reflowed.pop();
     }
     reflowed
@@ -68,26 +65,20 @@ fn logical_lines_rows(rows: &[(Vec<Cell>, bool)]) -> Vec<Vec<Cell>> {
             lines.push(core::mem::take(&mut current));
         }
         // Trim trailing padding blanks only on the last row of a logical line.
-        // A soft-wrapped row keeps them: the space that filled the row before
+        // A soft-wrapped row keeps them; the space that filled the row before
         // the wrap is content. The exception is a row whose wrap was caused by a
         // double-width glyph not fitting in the last column; its tail was never
         // written, and keeping it would open a blank row inside the glyph's run.
         let soft_wrapped = rows.get(i + 1).is_some_and(|(_, next)| *next);
         let next_starts_wide = rows.get(i + 1).is_some_and(|(next, _)| {
-            next.first()
-                .is_some_and(|cell| cell_width(cell.ch) == Some(2))
+            next.first().is_some_and(|cell| cell_width(cell.ch) == Some(2))
         });
         let end = if soft_wrapped && !next_starts_wide {
             cells.len()
         } else {
             cells.len() - trailing_blanks(cells)
         };
-        current.extend(
-            cells[..end]
-                .iter()
-                .copied()
-                .filter(|c| !c.is_continuation()),
-        );
+        current.extend(cells[..end].iter().copied().filter(|c| !c.is_continuation()));
     }
     lines.push(current);
     lines
@@ -130,10 +121,7 @@ fn rewrap(line: &[Cell], width: usize) -> Vec<Vec<Cell>> {
         }
         row.push(cell);
         if w == 2 {
-            row.push(Cell {
-                ch: CONTINUATION,
-                ..cell
-            });
+            row.push(Cell { ch: CONTINUATION, ..cell });
         }
     }
     if !row.is_empty() || rows.is_empty() {

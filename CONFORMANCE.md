@@ -19,7 +19,7 @@ The DEC VT500 transition diagram is transcribed twice, once in the production ta
 | Non-ground states × `0x00..=0x7f`                | ✅ tested | 13 states × 128 bytes = 1,664 assertions (`table_matches_dec_ansi_parser_diagram`)                                                                                  |
 | C0 controls (execute/ignore, `CAN`/`SUB` cancel) | ✅ tested | `CAN`/`SUB` cancel + return to ground in every state                                                                                                                |
 | `NUL` executes (DECNULM, VT500)                  | ✅        | not treated as a time-fill                                                                                                                                          |
-| C1 "anywhere" rule                               | ✅ tested | introducers re-enter, `ST` is a no-op, others execute → ground (`c1_transition_matches_dec_anywhere`)                                                               |
+| C1 "anywhere" rule                               | ✅ tested | introducers re-enter, `ST` is a no-op, others execute into ground (`c1_transition_matches_dec_anywhere`)                                                            |
 | C1 interrupts a string                           | ✅ tested | `osc_end`/`unhook` fires for *any* C1 control, then the control is processed (`c1_interrupt_fires_string_exit_action`)                                              |
 | UTF-8 maximal-subpart substitution               | ✅        | W3C rule, one U+FFFD per invalid maximal subpart                                                                                                                    |
 | GR (`0xa0..=0xff`) ≡ GL                          | ⚠️ N/A   | `vtty` is UTF-8: `0xa0..=0xff` are UTF-8 lead bytes. DEC's GR≡GL rule applies only to 8-bit charset mode (ISO 8859 / DEC MCS), which a UTF-8 terminal does not use. |
@@ -33,7 +33,7 @@ Modern protocol extensions that intentionally differ from the DEC diagram:
 | `:` in CSI/DCS params    | `* ignore` (drop sequence)                       | sub-parameter separator        | kitty `4:3m`, `38:2::r:g:b`                                    |
 | `SOS`/`PM`/`APC` content | ignore                                           | `hook` + reuse DCS passthrough | kitty `APC` `_G` graphics                                      |
 | params stored            | 16                                               | 32 (matches vte/rio-vt)        | `sep: u16` still tracks only the first 16 colon flags          |
-| param clamp              | `>9999 → 9999` (DECSR: 0–16383)                  | `0..=65535` (16-bit)           | matches vte                                                    |
+| param clamp              | `>9999 to 9999` (DECSR: 0–16383)                 | `0..=65535` (16-bit)           | matches vte                                                    |
 | `DEL` (`0x7f`) in ground | `print` event (`20-7F`), ignored by 94-char sets | `execute` (C0 control)         | no glyph in a UTF-8 terminal; the screen ignores it either way |
 
 The two *table* deviations (the `:` separator and the SOS/PM/APC content byte) are pinned by `vtty_deviation()` in the table test, so a new divergence in the state machine cannot slip in unnoticed. The other three are buffer and behaviour choices outside the table: the parameter array is sized by `MAX_PARAM_COUNT`, the clamp by `MAX_PARAM_VALUE`, and `DEL` is executed rather than printed.
@@ -85,7 +85,7 @@ The two *table* deviations (the `:` separator and the SOS/PM/APC content byte) a
 
 ## Device control strings (DCS)
 
-The parser recognizes every DCS header and dispatches `hook` → `put`/`put_slice` → `unhook`. Reference handlers are the consumer's job; none ship in the library yet:
+The parser recognizes every DCS header and dispatches `hook`, then `put`/`put_slice`, then `unhook`. Reference handlers are the consumer's job; none ship in the library yet:
 
 | DCS            | Meaning            | Dispatch | Handler                             |
 | ---            | ---                | ---      | ---                                 |
@@ -121,7 +121,7 @@ The parser recognizes every DCS header and dispatches `hook` → `put`/`put_slic
 | ---                                 | ---                                 | ---                    |
 | `ESC ( B`                           | US-ASCII                            | ✅                      |
 | `ESC ( 0`                           | DEC Special Graphics (line drawing) | ✅                      |
-| `ESC ( A`                           | British (`#`→`£`)                   | ✅                      |
+| `ESC ( A`                           | British (`#` to `£`)                | ✅                      |
 | National replacement sets (DECNRCM) | DEC MCS / ISO Latin-1 / …           | ❌ N/A (UTF-8 terminal) |
 
 ## Screen (`vtty_screen`)

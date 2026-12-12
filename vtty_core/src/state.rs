@@ -42,11 +42,7 @@ pub struct State {
 
 impl State {
     /// An empty cursor state.
-    pub const DEFAULT: Self = Self {
-        text: String::new(),
-        cursor: 0,
-        line_start: 0,
-    };
+    pub const DEFAULT: Self = Self { text: String::new(), cursor: 0, line_start: 0 };
 
     /// An empty cursor state at byte offset 0.
     pub const fn new() -> Self {
@@ -55,11 +51,13 @@ impl State {
 
     /// Number of lines in the text buffer. An empty buffer has 0 lines; each
     /// `\n` starts a new line (a trailing `\n` counts as one empty line).
+    #[must_use]
     pub fn line_count(&self) -> usize {
         self.text.matches('\n').count() + usize::from(!self.text.is_empty())
     }
 
     /// 0-based row (line index) of the cursor.
+    #[must_use]
     pub fn cursor_row(&self) -> usize {
         let cursor = self.cursor.min(self.text.len());
         self.text[..cursor].matches('\n').count()
@@ -67,10 +65,9 @@ impl State {
 
     /// 0-based byte column within the line, not a cell column. Clamps to `0` when
     /// the fields are inconsistent, mirroring [`Self::cursor_row`].
+    #[must_use]
     pub fn cursor_col(&self) -> usize {
-        self.cursor
-            .min(self.text.len())
-            .saturating_sub(self.line_start)
+        self.cursor.min(self.text.len()).saturating_sub(self.line_start)
     }
 
     /// Byte range `[start, end)` of line `line`; `end` points at its `\n`. `None`
@@ -134,11 +131,7 @@ mod tests {
     use super::*;
 
     fn state(text: &str) -> State {
-        State {
-            text: String::from(text),
-            cursor: 0,
-            line_start: 0,
-        }
+        State { text: String::from(text), cursor: 0, line_start: 0 }
     }
 
     #[test]
@@ -209,10 +202,7 @@ mod tests {
         // `cursor_col` must stay total instead of underflowing.
         let s = state("abc");
         assert_eq!(s.cursor_col(), 0);
-        let s = State {
-            line_start: 5,
-            ..state("abc")
-        };
+        let s = State { line_start: 5, ..state("abc") };
         assert_eq!(s.cursor_col(), 0);
     }
 }

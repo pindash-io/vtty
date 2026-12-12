@@ -1,11 +1,10 @@
-// Codec fuzz target: every event stream reachable from arbitrary bytes must
-// survive encode -> decode losslessly; no decoder may panic.
+// Every event stream reachable from arbitrary bytes must survive encode ->
+// decode losslessly; no decoder may panic.
 
 #![no_main]
 #![allow(missing_docs, reason = "fuzz target is internal test infrastructure")]
 
 use libfuzzer_sys::fuzz_target;
-
 use vtty::{Event, Parser, State};
 use vtty_codec::{Encode, decode_from_slice, encode_to_vec};
 
@@ -33,7 +32,7 @@ fuzz_target!(|data: &[u8]| {
         "byte-cursor state round-trip",
     );
 
-    // 3. Robustness: arbitrary bytes never panic or over-allocate a decoder.
+    // 3. Arbitrary bytes never panic or over-allocate a decoder.
     let _ = decode_from_slice::<Event>(data);
     let _ = decode_from_slice::<Vec<Event>>(data);
     let _ = decode_from_slice::<State>(data);

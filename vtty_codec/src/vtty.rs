@@ -7,7 +7,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use smallvec::SmallVec;
-
 use vtty_core::{
     Charset, Charsets, ColorId, ColorSpec, CursorStyle, Event, KittyFlags, MouseButton,
     MouseTracking, Recording, Sgr, SgrEffect, SgrFlags, State, StyleFlags, TermFlags,
@@ -71,31 +70,19 @@ impl Encode for Event {
                 writer.write_byte(Tag::Execute as u8)?;
                 b.encode(writer)
             }
-            Self::CsiDispatch {
-                params,
-                sep,
-                intermediates,
-                final_byte,
-            } => {
+            Self::CsiDispatch { params, sep, intermediates, final_byte } => {
                 writer.write_byte(Tag::Csi as u8)?;
                 params.encode(writer)?;
                 sep.encode(writer)?;
                 intermediates.encode(writer)?;
                 final_byte.encode(writer)
             }
-            Self::EscDispatch {
-                intermediates,
-                byte,
-            } => {
+            Self::EscDispatch { intermediates, byte } => {
                 writer.write_byte(Tag::Esc as u8)?;
                 intermediates.encode(writer)?;
                 byte.encode(writer)
             }
-            Self::DcsHook {
-                params,
-                intermediates,
-                final_byte,
-            } => {
+            Self::DcsHook { params, intermediates, final_byte } => {
                 writer.write_byte(Tag::DcsHook as u8)?;
                 params.encode(writer)?;
                 intermediates.encode(writer)?;
@@ -106,10 +93,7 @@ impl Encode for Event {
                 b.encode(writer)
             }
             Self::DcsUnhook => writer.write_byte(Tag::DcsUnhook as u8),
-            Self::OscDispatch {
-                params,
-                bell_terminated,
-            } => {
+            Self::OscDispatch { params, bell_terminated } => {
                 writer.write_byte(Tag::Osc as u8)?;
                 params.encode(writer)?;
                 bell_terminated.encode(writer)
@@ -159,9 +143,7 @@ impl Encode for Recording {
 
 impl Decode for Recording {
     fn decode<R: Read + ?Sized>(reader: &mut R) -> Result<Self, DecodeError> {
-        Ok(Self {
-            events: Vec::decode(reader)?,
-        })
+        Ok(Self { events: Vec::decode(reader)? })
     }
 }
 
@@ -174,10 +156,7 @@ impl Encode for Sgr {
 
 impl Decode for Sgr {
     fn decode<R: Read + ?Sized>(reader: &mut R) -> Result<Self, DecodeError> {
-        Ok(Self {
-            params: SmallVec::decode(reader)?,
-            sep: u16::decode(reader)?,
-        })
+        Ok(Self { params: SmallVec::decode(reader)?, sep: u16::decode(reader)? })
     }
 }
 
@@ -399,21 +378,18 @@ impl Decode for State {
         if line_start > cursor || cursor > text.len() {
             return Err(DecodeError::InvalidValue);
         }
-        Ok(Self {
-            text,
-            cursor,
-            line_start,
-        })
+        Ok(Self { text, cursor, line_start })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use alloc::vec;
     use core::fmt;
+
     use vtty_core::Perform;
 
+    use super::*;
     use crate::{decode_from_slice, decode_iter, encode_to_vec};
 
     fn ok<T, E: fmt::Debug>(result: Result<T, E>) -> T {
@@ -444,10 +420,7 @@ mod tests {
                 intermediates: SmallVec::from(*b" "),
                 final_byte: b'm',
             },
-            Event::EscDispatch {
-                intermediates: SmallVec::new(),
-                byte: b'7',
-            },
+            Event::EscDispatch { intermediates: SmallVec::new(), byte: b'7' },
             Event::DcsHook {
                 params: SmallVec::new(),
                 intermediates: SmallVec::new(),
@@ -465,9 +438,7 @@ mod tests {
 
     #[test]
     fn recording_roundtrip() {
-        let recording = Recording {
-            events: vec![Event::Print('a'), Event::Execute(b'\n')],
-        };
+        let recording = Recording { events: vec![Event::Print('a'), Event::Execute(b'\n')] };
         assert_eq!(roundtrip(&recording), recording);
     }
 
@@ -476,10 +447,7 @@ mod tests {
         let bytes = ok(encode_to_vec(&Event::Print('a')));
         let mut bad = bytes.clone();
         bad[0] = 0xff;
-        assert_eq!(
-            decode_from_slice::<Event>(&bad),
-            Err(DecodeError::InvalidValue)
-        );
+        assert_eq!(decode_from_slice::<Event>(&bad), Err(DecodeError::InvalidValue));
     }
 
     #[test]
@@ -516,14 +484,8 @@ mod tests {
 
     #[test]
     fn invalid_enum_tag() {
-        assert_eq!(
-            decode_from_slice::<CursorStyle>(&[0xff]),
-            Err(DecodeError::InvalidValue)
-        );
-        assert_eq!(
-            decode_from_slice::<Charset>(&[9]),
-            Err(DecodeError::InvalidValue)
-        );
+        assert_eq!(decode_from_slice::<CursorStyle>(&[0xff]), Err(DecodeError::InvalidValue));
+        assert_eq!(decode_from_slice::<Charset>(&[9]), Err(DecodeError::InvalidValue));
     }
 
     #[test]
@@ -565,23 +527,14 @@ mod tests {
         assert_eq!(roundtrip(&ColorSpec::Default), ColorSpec::Default);
         assert_eq!(roundtrip(&ColorSpec::Ansi(7)), ColorSpec::Ansi(7));
         assert_eq!(roundtrip(&ColorSpec::Indexed(196)), ColorSpec::Indexed(196));
-        assert_eq!(
-            roundtrip(&ColorSpec::Rgb(0x112233)),
-            ColorSpec::Rgb(0x112233)
-        );
-        assert_eq!(
-            decode_from_slice::<ColorSpec>(&[0xff]),
-            Err(DecodeError::InvalidValue)
-        );
+        assert_eq!(roundtrip(&ColorSpec::Rgb(0x112233)), ColorSpec::Rgb(0x112233));
+        assert_eq!(decode_from_slice::<ColorSpec>(&[0xff]), Err(DecodeError::InvalidValue));
     }
 
     #[test]
     fn sgr_effect_roundtrip() {
         assert_eq!(roundtrip(&SgrEffect::Reset), SgrEffect::Reset);
-        assert_eq!(
-            roundtrip(&SgrEffect::Set(SgrFlags::BOLD)),
-            SgrEffect::Set(SgrFlags::BOLD)
-        );
+        assert_eq!(roundtrip(&SgrEffect::Set(SgrFlags::BOLD)), SgrEffect::Set(SgrFlags::BOLD));
         assert_eq!(
             roundtrip(&SgrEffect::Clear(SgrFlags::ITALIC)),
             SgrEffect::Clear(SgrFlags::ITALIC)
@@ -602,14 +555,8 @@ mod tests {
             roundtrip(&SgrEffect::UnderlineColor(ColorSpec::Indexed(5))),
             SgrEffect::UnderlineColor(ColorSpec::Indexed(5))
         );
-        assert_eq!(
-            roundtrip(&SgrEffect::ClearUnderlineColor),
-            SgrEffect::ClearUnderlineColor
-        );
-        assert_eq!(
-            decode_from_slice::<SgrEffect>(&[0xff]),
-            Err(DecodeError::InvalidValue)
-        );
+        assert_eq!(roundtrip(&SgrEffect::ClearUnderlineColor), SgrEffect::ClearUnderlineColor);
+        assert_eq!(decode_from_slice::<SgrEffect>(&[0xff]), Err(DecodeError::InvalidValue));
     }
 
     #[test]
@@ -630,11 +577,7 @@ mod tests {
         ] {
             assert_eq!(roundtrip(&state), state);
         }
-        for kind in [
-            StatusKind::Permission,
-            StatusKind::Question,
-            StatusKind::Auth,
-        ] {
+        for kind in [StatusKind::Permission, StatusKind::Question, StatusKind::Auth] {
             assert_eq!(roundtrip(&kind), kind);
         }
     }

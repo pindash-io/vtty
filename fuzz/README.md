@@ -11,7 +11,7 @@ Differential fuzzing against reference parsers, plus a robustness target.
 | `differential-rio`  | vtty vs `rio-vt`                                       | stable |
 | `robustness`        | no-panic for vtty/vte/vt100/vtparse/rio-vt             | stable |
 | `random`            | structured random VT bytes, vtty vs vte                | stable |
-| `codec`             | event/parser/state encode→decode round-trip + no-panic | stable |
+| `codec`             | event/parser/state encode/decode round-trip + no-panic | stable |
 | `screen`            | `Screen` invariants after every chunk                  | stable |
 
 ## Setup

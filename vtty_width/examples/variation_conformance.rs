@@ -40,15 +40,13 @@ fn main() {
         };
         let style = style.trim().trim_end_matches(';').trim();
         let mut parts = cps.split_whitespace();
-        let Some(base) = parts
-            .next()
-            .and_then(|h| u32::from_str_radix(h, 16).ok().and_then(char::from_u32))
+        let Some(base) =
+            parts.next().and_then(|h| u32::from_str_radix(h, 16).ok().and_then(char::from_u32))
         else {
             continue;
         };
-        let Some(vs) = parts
-            .next()
-            .and_then(|h| u32::from_str_radix(h, 16).ok().and_then(char::from_u32))
+        let Some(vs) =
+            parts.next().and_then(|h| u32::from_str_radix(h, 16).ok().and_then(char::from_u32))
         else {
             continue;
         };

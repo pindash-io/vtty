@@ -28,7 +28,6 @@ use alloc::vec::Vec;
 
 use bases::{Base64, Base64Unpadded};
 use compact_str::CompactString;
-
 use vtty_core::Perform;
 
 /// Report body limit, bytes.
@@ -37,30 +36,28 @@ const MAX_SEQUENCE: usize = 4096;
 /// Key limit, bytes.
 const MAX_KEY: usize = 16;
 
-/// Message limits.
-///
-/// Base64 on the wire, then decoded.
+/// Message limit, base64-encoded bytes.
 const MAX_MSG_ENCODED: usize = 2732;
 
+/// Message limit, decoded bytes.
 const MAX_MSG_DECODED: usize = 2048;
 
-/// Title limits.
-///
-/// Base64 on the wire, then decoded.
+/// Title limit, base64-encoded bytes.
 const MAX_TITLE_ENCODED: usize = 256;
 
+/// Title limit, decoded bytes.
 const MAX_TITLE_DECODED: usize = 192;
 
 /// App name limit, bytes.
 const MAX_APP: usize = 32;
 
-/// Id limits.
-///
-/// Total, per segment, and depth.
+/// Id limit, total bytes.
 const MAX_ID: usize = 128;
 
+/// Id segment limit, bytes.
 const MAX_ID_SEGMENT: usize = 32;
 
+/// Id path depth limit, segments.
 const MAX_ID_DEPTH: usize = 8;
 
 /// The protocol's OSC number.
@@ -72,7 +69,7 @@ const SEQ_OSC: &[u8] = b"\x1b]";
 /// String terminator (`ESC \`).
 const SEQ_ST: &[u8] = b"\x1b\\";
 
-/// Implements `parse` (name → variant) and `as_bytes` (variant → name) for a
+/// Implements `parse` (name to variant) and `as_bytes` (variant to name) for a
 /// fieldless enum whose variants each have a fixed lowercase protocol name.
 macro_rules! named_bytes {
     ($ty:ident, $($variant:ident => $name:literal),+ $(,)?) => {
@@ -101,7 +98,7 @@ pub trait PerformProgramStatus: Perform {
     /// Called with each valid `OSC 7501` report.
     fn program_status(&mut self, _status: ProgramStatus) {}
 
-    /// Routes one OSC dispatch.
+    /// Routes an `OSC 7501` dispatch to [`Self::program_status`].
     ///
     /// Call this first in [`Perform::osc_dispatch`]. Returns `true` when the
     /// params were a valid `OSC 7501` report (and [`Self::program_status`] was
@@ -225,8 +222,8 @@ impl ProgramStatus {
         let mut title = None;
         let mut msg = None;
 
-        // Malformed pairs are skipped (`split_pair` → `None`); a hard error in
-        // a recognized field (`?`/`return None`) discards the whole report.
+        // Malformed pairs are skipped (`split_pair` returns `None`); a hard
+        // error in a recognized field (`?`/`return None`) discards the report.
         for (key, value) in payload.split(|&b| b == b':').filter_map(split_pair) {
             match key {
                 b"state" => state = StatusState::parse(value),
@@ -235,7 +232,7 @@ impl ProgramStatus {
                 b"progress" => progress = parse_progress(value),
                 b"app" => {
                     if value.is_empty() || value.iter().any(|&b| !is_ident_byte(b)) {
-                        app = None; // outside the character set: treated as absent
+                        app = None; // outside the character set; treated as absent
                     } else if value.len() > MAX_APP {
                         return None; // limit exceeded
                     } else {
@@ -256,15 +253,7 @@ impl ProgramStatus {
         let kind = kind.filter(|_| carries_kind(state));
         let progress = progress.filter(|_| carries_progress(state));
 
-        Some(Self {
-            state,
-            id,
-            kind,
-            progress,
-            app,
-            title,
-            msg,
-        })
+        Some(Self { state, id, kind, progress, app, title, msg })
     }
 
     /// Parses a report from an OSC dispatch's params (`params[0] == "7501"`).
@@ -294,9 +283,7 @@ impl ProgramStatus {
         push_opt_field(
             out,
             b"kind",
-            self.kind
-                .filter(|_| carries_kind(self.state))
-                .map(StatusKind::as_bytes),
+            self.kind.filter(|_| carries_kind(self.state)).map(StatusKind::as_bytes),
         );
         if let Some(progress) = self.progress.filter(|_| carries_progress(self.state)) {
             let mut buf = [0_u8; 3];
@@ -321,7 +308,7 @@ const fn carries_progress(state: StatusState) -> bool {
 
 /// Whether `c` is a control character.
 ///
-/// C0 (`U+0000..=U+001F`), DEL (`U+007F`), or C1 (`U+0080..=U+009F`).
+/// C0 (U+0000..=U+001F), DEL (U+007F), or C1 (U+0080..=U+009F).
 const fn is_control_char(c: char) -> bool {
     matches!(c as u32, 0x00..=0x1f | 0x7f..=0x9f)
 }
@@ -362,9 +349,7 @@ fn parse_progress(value: &[u8]) -> Option<u8> {
     }
     // `value` is all ASCII digits (guarded above), so parse the decimal directly
     // and let `checked_*` reject overflow like `parse::<u8>`.
-    let n = value
-        .iter()
-        .try_fold(0_u8, |acc, &b| acc.checked_mul(10)?.checked_add(b - b'0'))?;
+    let n = value.iter().try_fold(0_u8, |acc, &b| acc.checked_mul(10)?.checked_add(b - b'0'))?;
     (n <= 100).then_some(n)
 }
 
@@ -396,9 +381,7 @@ fn parse_text(value: &[u8], max_encoded: usize, max_decoded: usize) -> Option<Co
         return None;
     }
     // The protocol allows title/msg padding to be omitted.
-    let decoded = Base64::decode(value)
-        .or_else(|_| Base64Unpadded::decode(value))
-        .ok()?;
+    let decoded = Base64::decode(value).or_else(|_| Base64Unpadded::decode(value)).ok()?;
     if decoded.len() > max_decoded {
         return None;
     }
@@ -410,7 +393,7 @@ fn parse_text(value: &[u8], max_encoded: usize, max_decoded: usize) -> Option<Co
     Some(text)
 }
 
-/// Append `:key=value` to `out`.
+/// Appends `:key=value` to `out`.
 fn push_field(out: &mut Vec<u8>, key: &[u8], value: &[u8]) {
     out.push(b':');
     out.extend_from_slice(key);
@@ -424,7 +407,7 @@ fn write_decimal(n: u8, buf: &mut [u8; 3]) -> &[u8] {
     vtty_core::write_decimal(u32::from(n), buf)
 }
 
-/// Append `:key=value` when `value` is `Some`.
+/// Appends `:key=value` when `value` is `Some`.
 fn push_opt_field(out: &mut Vec<u8>, key: &[u8], value: Option<&[u8]>) {
     let Some(value) = value else {
         return;
@@ -432,7 +415,7 @@ fn push_opt_field(out: &mut Vec<u8>, key: &[u8], value: Option<&[u8]>) {
     push_field(out, key, value);
 }
 
-/// Append `:key=<base64>` when `value` is `Some`.
+/// Appends `:key=<base64>` when `value` is `Some`.
 fn push_base64_field(out: &mut Vec<u8>, key: &[u8], value: Option<&CompactString>) {
     let Some(value) = value else {
         return;
@@ -540,10 +523,7 @@ mod tests {
 
     #[test]
     fn split_pair_valid() {
-        assert_eq!(
-            split_pair(b"state=idle"),
-            Some((&b"state"[..], &b"idle"[..]))
-        );
+        assert_eq!(split_pair(b"state=idle"), Some((&b"state"[..], &b"idle"[..])));
         // `=` in the value (base64 padding) stays in the value.
         assert_eq!(split_pair(b"msg=Zm9v="), Some((&b"msg"[..], &b"Zm9v="[..])));
     }
@@ -571,10 +551,7 @@ mod tests {
         payload.extend_from_slice(&[b'a'; 129]);
         assert_eq!(ProgramStatus::parse(&payload), None);
         // Id over the depth limit (9 segments).
-        assert_eq!(
-            ProgramStatus::parse(b"state=working:id=a/b/c/d/e/f/g/h/i"),
-            None
-        );
+        assert_eq!(ProgramStatus::parse(b"state=working:id=a/b/c/d/e/f/g/h/i"), None);
         // Id segment with a non-ident byte.
         assert_eq!(ProgramStatus::parse(b"state=working:id=a,b"), None);
         // Title over the encoded length limit.
@@ -622,10 +599,7 @@ mod tests {
     #[test]
     fn from_osc_params() {
         let params: &[&[u8]] = &[b"7501", b"state=idle"];
-        assert_eq!(
-            ProgramStatus::from_osc_params(params),
-            Some(ProgramStatus::default())
-        );
+        assert_eq!(ProgramStatus::from_osc_params(params), Some(ProgramStatus::default()));
         let bad: &[&[u8]] = &[b"9999", b"state=idle"];
         assert_eq!(ProgramStatus::from_osc_params(bad), None);
     }
@@ -713,10 +687,7 @@ mod tests {
             ..ProgramStatus::default()
         };
         let body = routed_payload(&built);
-        assert!(
-            !body.windows(5).any(|w| w == b"kind="),
-            "kind belongs to blocked only"
-        );
+        assert!(!body.windows(5).any(|w| w == b"kind="), "kind belongs to blocked only");
         let Some(parsed) = ProgramStatus::parse(&body) else {
             unreachable!("the written sequence is a valid report");
         };
@@ -733,10 +704,7 @@ mod tests {
         assert!(!body.windows(9).any(|w| w == b"progress="));
         assert_eq!(
             ProgramStatus::parse(&body),
-            Some(ProgramStatus {
-                state: StatusState::Idle,
-                ..ProgramStatus::default()
-            })
+            Some(ProgramStatus { state: StatusState::Idle, ..ProgramStatus::default() })
         );
     }
 }
