@@ -4,24 +4,38 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0-beta.0] - 2026-12-12
 
 ### Added
 
-- Added `Effects`, a cursor that decodes one `SgrEffect` at a time, and `two_simple_effects` for the two-parameter form (`1;31`).
-- Added the `vtty_simd` crate: SWAR and SIMD byte-scanning primitives shared by `vtty` and `vtty_width`.
+- Added the `vtty_simd` crate: SWAR and SIMD byte-scanning and UTF-8 transcode primitives shared by `vtty` and `vtty_width`.
+- Added runtime SIMD level detection: `Scanner` holds the strongest SIMD level the CPU supports, `Parser::with_baseline` is the const baseline variant, and `Parser<BATCH>` makes the transcode buffer size configurable.
+- Added `Perform` line-fusion callbacks: `print_line`, `print_crlf_line`, and `print_cup` collapse a printable run with its trailing newline or cursor position.
+- Added `Perform::print_codepoints` for pre-decoded code point runs (the SIMD transcode path).
+- Added `Effects`, a cursor that decodes one `SgrEffect` at a time, plus `two_simple_effects` for the `1;31` two-parameter form.
 
 ### Changed
 
-- `parse_effects` now collects from `Effects`, so a sink that applies effects no longer builds an intermediate list.
-- Moved the DEC Special Graphics glyph table into `Charset`, as a 32-entry array indexed by code point. `Charset::Dec.map` no longer range-checks before the lookup: the table's length is the range.
-- Moved the SIMD UTF-8 to UTF-32 transcode (tables + block kernel) from `vtty` to `vtty_simd`, behind the new `vtty_simd/transcode` feature; `vtty`'s `simd_transcode` now forwards to it.
+- **Breaking:** Removed `Parser::with_simd`; SIMD is a compile-time feature (`simd`) with runtime level detection via `Scanner`.
+- **Breaking:** `vtty_codec::{EncodeError, DecodeError}` are now `#[non_exhaustive]`, and `EncodeError` gained an `UnknownVariant` variant (an unknown `#[non_exhaustive]` enum variant now errors instead of panicking).
+- Moved the SIMD UTF-8 transcode (tables + block kernel) from `vtty` to `vtty_simd` behind the `vtty_simd/transcode` feature; `vtty`'s `simd_transcode` now forwards to it.
+- Moved the DEC Special Graphics glyph table into `Charset` as a 32-entry array; `Charset::Dec.map` no longer range-checks before the lookup.
+- Updated `vtty_width` to derive zero-cell signs from the ICU4X `GeneralCategory`.
+- Updated ICU4X to `=2.4.0` and `parley_emoji` to `0.14.0`.
+- Updated `smallvec` to `2.0.0-rc.2`.
+- `vtty_status::write_osc` now emits only the fields a state carries.
+- `vtty_ffi`'s header version now tracks the crate version (`0.3.0`).
+- The benchmark crate moved from `vtty_bench` to `bench` (internal; not published).
 
 ### Removed
 
-- Removed `dec_special_graphics`; translate through `Charset::Dec.map` instead.
-- Removed `two_effects`: it covered only `1;38;2;r;g;b`, and `Effects` decodes that shape without a special case.
-- Removed `Parser::with_simd`: SIMD is now a compile-time feature (`simd`), not a per-parser toggle.
+- Removed `dec_special_graphics`; translate through `Charset::Dec.map`.
+- Removed `two_effects`; `Effects` decodes `1;38;2;r;g;b` without a special case.
+- Removed `Perform::print_utf8`; the transcode path emits `print_codepoints` instead.
+
+### Fixed
+
+- Fixed the early wide-glyph wrap in `vtty_screen`.
 
 ## [0.2.1] (2026-11-21)
 
@@ -91,7 +105,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Initial release: the `vtty` DEC VT500 parser, the `vtty_core` terminal model, `vtty_width` display-width/emoji segmentation, `vtty_grapheme` UAX #29 segmentation, `vtty_status` OSC 7501, `vtty_codec` binary codec, and `vtty_ffi` C ABI.
 
-[Unreleased]: https://github.com/pindash-io/vtty/compare/v0.2.1...HEAD
-[0.2.1]: https://github.com/pindash-io/vtty/compare/v0.2.1...v0.2.0
+[0.3.0-beta.0]: https://github.com/pindash-io/vtty/compare/v0.2.1...v0.3.0-beta.0
+[0.2.1]: https://github.com/pindash-io/vtty/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/pindash-io/vtty/compare/v0.2.0...v0.1.0
 [0.1.0]: https://github.com/pindash-io/vtty/releases/tag/v0.1.0

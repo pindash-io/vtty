@@ -16,10 +16,10 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 
 ## Design invariants
 
+- **`no_std` by default**: enabled across the parser, codec, and width crates.
 - **Safety & panic-free hot path**: `#![forbid(unsafe_code)]`; no `unwrap`/`panic` on any runtime path, with `.expect()` restricted strictly to SIMD CPU feature detection invariants in `vtty_simd`.
 - **Zero-allocation**: `Parser::advance` dispatches bulk `print_bytes` / `print_codepoints` and coalesced `print_sgr`/`print_cup`/`print_line` callbacks to a `Perform` sink without heap allocation; a parser is inline state plus one bounded `OSC` payload buffer (the owned `Event` API via `parse_events` is for tests/tooling only).
 - **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (AVX2/SSE4.2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
-- **`no_std` by default**: enabled across the parser, codec, and width crates.
 - **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional to avoid call-frame overhead across crate boundaries.
 - **Byte-accurate UTF-8 & Width**: maximal-subpart substitution (`U+FFFD`), 8-bit C1 controls, cross-chunk split code point/sequence state carried in `Parser`, and streaming Unicode 18.0 display width (`vtty_width`).
 - **Feature-gated wire protocols**: `reply` (default) formats DECRQSS/DECRQM/DA answers; `termcap` adds the XTGETTCAP table; `status` adds the `OSC 7501` codec; `vtty_codec` (experimental) provides a compact, `no_std`, zero-allocation `Encode`/`Decode` codec.

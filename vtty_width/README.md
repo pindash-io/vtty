@@ -1,4 +1,16 @@
+<div align="center">
+
 # vtty_width
+
+**Display cell widths**
+
+[![crates.io](https://img.shields.io/crates/v/vtty_width.svg)](https://crates.io/crates/vtty_width)
+[![docs.rs](https://docs.rs/vtty_width/badge.svg)](https://docs.rs/vtty_width)
+[![Apache 2.0 or MIT license.](https://img.shields.io/badge/license-Apache--2.0_OR_MIT-blue.svg)](#license)
+[![Build status](https://github.com/pindash-io/vtty/workflows/CI/badge.svg)](https://github.com/pindash-io/vtty/actions)
+[![dependency status](https://deps.rs/crate/vtty_width/latest/status.svg)](https://deps.rs/crate/vtty_width)
+
+</div>
 
 <!-- cargo-rdme start -->
 

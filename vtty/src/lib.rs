@@ -1,8 +1,8 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and
-//! `no_std` support.
+//! Zero-allocation, panic-free DEC VT500 terminal parser with SIMD scanning,
+//! UTF-8 decoding, and `no_std` support.
 //!
 //! `vtty` turns bytes into typed events via the `Perform` callback trait and
 //! re-exports the terminal model types (`ColorId`, `SgrFlags`, `Charset`, …)
@@ -44,23 +44,6 @@
 //! [`print_cup`](Perform::print_cup)) collapse a printable run with its
 //! trailing `\n`/`\r\n`/CUP into one callback; override them when the fused
 //! form renders differently from the split one.
-//!
-//! ## Serialization
-//!
-//! Every owned type round-trips through the compact, `no_std` binary codec:
-//!
-//! ```
-//! use vtty_codec::{decode_from_slice, encode_to_vec};
-//! use vtty::{Event, Parser};
-//!
-//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut parser = Parser::new();
-//! let events = parser.parse_events(b"\x1b[1;31mhi");
-//! let bytes = encode_to_vec(&events)?;
-//! assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
-//! # Ok(())
-//! # }
-//! ```
 //!
 //! ## Features
 //!
