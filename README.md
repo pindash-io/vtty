@@ -32,7 +32,7 @@
 
 ## Features
 
-- **Safety**: `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic` in any library crate.
+- **Safety**: `#![forbid(unsafe_code)]`; no `unwrap`/`panic`, and `.expect()` only on compile-time SIMD dispatch invariants.
 - **Zero-allocation**: bulk `print_bytes` / `print_codepoints`; a parser is inline state plus one `OSC` payload buffer.
 - **`no_std`**: on by default. `simd` (default) enables SIMD scanning and UTF-8 validation; `simd_transcode` adds the UTF-8 to UTF-32 path.
 - **UTF-8**: maximal-subpart substitution; 8-bit C1 controls; a split code point or escape sequence carries across `advance` calls.

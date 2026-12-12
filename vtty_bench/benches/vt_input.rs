@@ -268,7 +268,7 @@ fn bracketed_paste(total: usize) -> Vec<u8> {
     for i in 0..20 {
         line += &format!("pasted block {i}: ");
         line += "quoted 'text' and \"double\" quotes\t";
-        line += "詠泳咏 🚀 ";
+        line += "詠泳咏永水 🚀 ";
         line += "\x1b[32mstyled\x1b[0m ";
         line += "\r\n";
     }

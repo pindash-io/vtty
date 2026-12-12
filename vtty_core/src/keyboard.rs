@@ -94,6 +94,7 @@ impl KeyModes {
     /// The effective application-keypad state.
     ///
     /// DECNKM on and numlock not ignored.
+    #[must_use]
     pub const fn keypad_application(&self) -> bool {
         self.application_keypad && !self.numlock_ignored
     }

@@ -72,6 +72,7 @@ impl State {
 
     /// Byte range `[start, end)` of line `line`; `end` points at its `\n`. `None`
     /// when the line is out of range.
+    #[must_use]
     pub fn line_range(&self, line: usize) -> Option<Range<usize>> {
         if self.text.is_empty() {
             return None;
@@ -148,9 +149,9 @@ mod tests {
 
     #[test]
     fn line_range_multibyte_uses_byte_offsets() {
-        // 中 is 3 bytes; the range must be a byte range, not a char index.
-        let s = state("中a\nb");
-        assert_eq!(s.line_range(0), Some(0..4)); // 中(3) + a(1), the \n at 4
+        // 泳 is 3 bytes; the range must be a byte range, not a char index.
+        let s = state("泳a\nb");
+        assert_eq!(s.line_range(0), Some(0..4)); // 泳(3) + a(1), the \n at 4
         assert_eq!(s.line_range(1), Some(5..6)); // b
     }
 

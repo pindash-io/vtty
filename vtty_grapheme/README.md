@@ -13,10 +13,10 @@ over its [`Gcb`](https://docs.rs/vtty_width/latest/vtty_width/properties/enum.Gc
 ```rust
 use vtty_grapheme::{cluster_widths, graphemes};
 
-let text = "👨‍👩‍👧 e\u{301} 中";
+let text = "👨‍👩‍👧 e\u{301} 泳";
 
 let clusters: Vec<&str> = graphemes(text).map(|g| g.as_str(text)).collect();
-assert_eq!(clusters, ["👨‍👩‍👧", " ", "e\u{301}", " ", "中"]);
+assert_eq!(clusters, ["👨‍👩‍👧", " ", "e\u{301}", " ", "泳"]);
 
 let widths: Vec<usize> = cluster_widths(text).collect();
 assert_eq!(widths, [2, 1, 1, 1, 2]);

@@ -6,11 +6,11 @@
 use vtty_core::Perform;
 
 use super::Parser;
-use super::state::OscBuffer;
+use super::state::{OscBuffer, OscUtf8};
 use crate::limits::MAX_OSC_PARAMS;
 use crate::table::ParseState;
 
-impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
+impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     /// OSC bulk run.
     ///
     /// Appends everything up to the next C0/C1 boundary in one copy.
@@ -30,7 +30,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
             // Only a run reaching the end of the input can split a sequence; a
             // boundary byte ends the run and UTF-8 never contains one.
             if i + n == bytes.len() {
-                self.osc_utf8 = pending_continuations(&run[..n]);
+                self.osc.utf8 = OscUtf8::from_tail(&run[..n]);
             }
             return i + n;
         }
@@ -61,11 +61,11 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
             _ => {
                 // A C1 byte continues a payload when one is owed (`0x9c` is the second
                 // byte of U+2700..=U+27BF); otherwise `0x9c` ends the string as `ST`.
-                if matches!(bytes[i], 0x80..=0x9f) && osc_continues(bytes, i, self.osc_utf8) {
+                if matches!(bytes[i], 0x80..=0x9f) && self.osc.utf8.continues(bytes, i) {
                     // Recompute from the tail; the counter is seeded only at a
                     // chunk end, so a sequence that both starts and splits
                     // inside one chunk would leave it at zero for the next one.
-                    self.osc_utf8 = osc_owed_after(bytes, i, self.osc_utf8);
+                    self.osc.utf8 = self.osc.utf8.owed_after(bytes, i);
                     if self.osc.buffer.is_deferred() {
                         self.osc_flush(bytes, i);
                     }
@@ -149,7 +149,7 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
     /// Resets the OSC accumulation, keeping the payload allocation.
     #[inline(always)]
     pub(super) fn osc_reset(&mut self) {
-        self.osc_utf8 = 0;
+        self.osc.utf8 = OscUtf8::new();
         self.osc.payload.clear();
         self.osc.overflow = false;
         self.osc.num_starts = 0;
@@ -169,43 +169,4 @@ impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
         }
         self.osc.buffer = OscBuffer::Accumulated;
     }
-}
-
-/// Returns whether the C1 byte at `i` continues a sequence.
-///
-/// The lead is looked for in this slice; only a lead carried in from an earlier
-/// chunk falls back to `owed`.
-const fn osc_continues(bytes: &[u8], i: usize, owed: u8) -> bool {
-    let (back, need) = crate::utf8::utf8_lead_back(bytes, i);
-    if back as usize == i {
-        // The lead came in an earlier chunk.
-        return owed > 0;
-    }
-    need > 0 && back < need
-}
-
-/// Returns the continuations still owed after consuming the payload byte at
-/// `i`, given `owed_in` from the previous chunk.
-///
-/// Differs from [`pending_continuations`] when the lead predates this slice:
-/// there the carried count is authoritative, and consuming one byte decrements
-/// it.
-const fn osc_owed_after(bytes: &[u8], i: usize, owed_in: u8) -> u8 {
-    let (back, need) = crate::utf8::utf8_lead_back(bytes, i);
-    if back as usize == i {
-        // The lead predates this slice.
-        return owed_in.saturating_sub(1);
-    }
-    need.saturating_sub(back)
-}
-
-/// Returns the continuations still owed by the tail of a run just stored as OSC
-/// payload. A lead from an earlier run is already counted.
-const fn pending_continuations(run: &[u8]) -> u8 {
-    let (back, need) = crate::utf8::utf8_lead_back(run, run.len());
-    if back as usize == run.len() {
-        // The lead is in an earlier run; the counter already covers it.
-        return 0;
-    }
-    need.saturating_sub(back)
 }

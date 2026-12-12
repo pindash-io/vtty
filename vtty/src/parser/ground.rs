@@ -10,7 +10,7 @@ use super::Parser;
 use crate::table::ParseState;
 use crate::utf8::decode_utf8;
 
-impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
+impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     /// Ground state.
     ///
     /// Scan the printable run, then dispatch it in bulk.

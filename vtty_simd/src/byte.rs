@@ -34,6 +34,7 @@ pub const DEL: u8 = 0x7f;
 /// Whether the byte is `ESC`.
 #[cfg(feature = "simd")]
 #[inline(always)]
+#[must_use]
 pub const fn is_esc(b: u8) -> bool {
     b == ESC
 }
@@ -43,6 +44,7 @@ pub const fn is_esc(b: u8) -> bool {
 /// A C0/C1 control, `DEL`, or a high-bit (UTF-8 lead) byte. The ground
 /// state's scan terminator.
 #[inline(always)]
+#[must_use]
 pub const fn is_non_printable(b: u8) -> bool {
     !matches!(b, SPACE..DEL)
 }
@@ -51,6 +53,7 @@ pub const fn is_non_printable(b: u8) -> bool {
 ///
 /// The width fast path's first-non-ASCII terminator.
 #[inline(always)]
+#[must_use]
 pub const fn is_non_ascii(b: u8) -> bool {
     b >= 0x80
 }
@@ -60,6 +63,7 @@ pub const fn is_non_ascii(b: u8) -> bool {
 /// Exactly the bytes with bits 5 and 6 both clear, so one mask covers both
 /// ranges.
 #[inline(always)]
+#[must_use]
 pub const fn is_c0_or_c1(b: u8) -> bool {
     b & C0_C1_MASK == 0
 }
@@ -69,6 +73,7 @@ pub const fn is_c0_or_c1(b: u8) -> bool {
 /// A C0/C1 control (which includes `BEL` and `ESC`) or the `;` separator.
 /// Every other byte is an `OSC_PUT` byte.
 #[inline(always)]
+#[must_use]
 pub const fn is_osc_boundary(b: u8) -> bool {
     is_c0_or_c1(b) || b == SEMICOLON
 }
@@ -78,6 +83,7 @@ pub const fn is_osc_boundary(b: u8) -> bool {
 /// `DEL` and above (DEL plus every high-bit byte), or `CAN`/`SUB`/`ESC`. The
 /// put class is `0x00..=0x17 | 0x19 | 0x1c..=0x7e`.
 #[inline(always)]
+#[must_use]
 pub const fn is_dcs_boundary(b: u8) -> bool {
     b >= DEL || matches!(b, CAN | SUB | ESC)
 }

@@ -9,7 +9,7 @@ use super::Parser;
 use super::state::OscBuffer;
 use crate::table::{Action, ParseState, transition};
 
-impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
+impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     /// Raw 8-bit C1 maps to (action, next state).
     ///
     /// An introducer starts its sequence, `ST` (`0x9c`) is a no-op, and any

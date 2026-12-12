@@ -379,8 +379,8 @@ mod tests {
     #[test]
     fn write_bytes_print_and_execute() {
         let mut out = SmallVec::<u8, 8>::new();
-        Event::Print('中').write_bytes(&mut out);
-        assert_eq!(&out[..], "中".as_bytes());
+        Event::Print('泳').write_bytes(&mut out);
+        assert_eq!(&out[..], "泳".as_bytes());
         out.clear();
         Event::Execute(b'\n').write_bytes(&mut out);
         assert_eq!(&out[..], b"\n");

@@ -279,9 +279,9 @@ fn c1_utf8_split_across_chunks_executes() {
 fn multibyte_split_across_chunks_prints() {
     let mut p = Parser::new();
     let mut rec = Recording::new();
-    p.advance(&mut rec, &[0xe4]);
-    p.advance(&mut rec, &[0xb8, 0xad]); // 中
-    assert_eq!(rec.events, vec![Event::Print('中')]);
+    p.advance(&mut rec, &[0xe6]);
+    p.advance(&mut rec, &[0xb3, 0xb3]); // 泳
+    assert_eq!(rec.events, vec![Event::Print('泳')]);
 }
 
 #[test]

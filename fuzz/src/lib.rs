@@ -641,7 +641,7 @@ mod tests {
         // A 3-byte lead immediately followed by ESC is truncated.
         assert!(has_rio_utf8_simd_divergence(b"a\xe6\x1b[200l"));
         // A complete sequence before ESC is NOT truncated.
-        assert!(!has_rio_utf8_simd_divergence(b"a\xe6\x97\xa5\x1b"));
+        assert!(!has_rio_utf8_simd_divergence(b"a\xe6\xb0\xb4\x1b"));
     }
 
     #[test]

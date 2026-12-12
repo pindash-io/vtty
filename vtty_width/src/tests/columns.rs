@@ -61,9 +61,9 @@ fn cell_col_char_boundaries_floor_ceil_end() {
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cell_col_byte_widths_steps_over_merged_emoji() {
-    // 中 is 2 cells, so cell 2 is the byte after it (3 bytes).
-    assert_eq!(cell_col_byte_widths("中ab", 0), 0);
-    assert_eq!(cell_col_byte_widths("中ab", 2), 3);
+    // 泳 is 2 cells, so cell 2 is the byte after it (3 bytes).
+    assert_eq!(cell_col_byte_widths("泳ab", 0), 0);
+    assert_eq!(cell_col_byte_widths("泳ab", 2), 3);
     // VS16 emoji merges to 2 cells: ⚠️ then 'x'; cell 2 is 'x' (byte 6).
     assert_eq!(cell_col_byte_widths("⚠\u{FE0F}x", 2), 6);
     // ZWJ family merges to 2 cells; cell 2 is 'x'.
@@ -73,8 +73,8 @@ fn cell_col_byte_widths_steps_over_merged_emoji() {
     );
     // A column landing in the second cell of a wide char maps back to
     // that wide char (not to the char after it).
-    assert_eq!(cell_col_byte_widths("中ab", 1), 0);
-    assert_eq!(cell_col_byte_widths("a中b", 2), 1);
+    assert_eq!(cell_col_byte_widths("泳ab", 1), 0);
+    assert_eq!(cell_col_byte_widths("a泳b", 2), 1);
     assert_eq!(cell_col_byte_widths("⚠\u{FE0F}x", 1), 0);
 }
 
@@ -100,13 +100,13 @@ fn cell_col_byte_widths_ascii_fast_path() {
 fn cell_col_boundaries_past_end() {
     // Past-end columns fall through to the full length.
     assert_eq!(cell_col_char_end_from_widths(&[1, 1], 5), 2);
-    assert_eq!(cell_col_byte_widths("中ab", 99), 5);
+    assert_eq!(cell_col_byte_widths("泳ab", 99), 5);
 }
 
 #[test]
 fn col_byte_walkers_floor_and_ceil() {
-    // "中ab" has widths [2, 1, 1]; 中 is 3 UTF-8 bytes.
-    let text = "中ab";
+    // "泳ab" has widths [2, 1, 1]; 泳 is 3 UTF-8 bytes.
+    let text = "泳ab";
     let w = [2, 1, 1];
     // Floor; a column inside a wide glyph maps to its leading byte.
     assert_eq!(cell_col_byte_from_widths(text, &w, 0), 0);

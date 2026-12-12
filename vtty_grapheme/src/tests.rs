@@ -67,7 +67,7 @@ fn cluster_widths_match_cells() {
     // base + combining = one cluster, width 1.
     assert_eq!(cluster_widths("e\u{301}").collect::<Vec<_>>(), [1]);
     // Wide CJK = width 2.
-    assert_eq!(cluster_widths("中").collect::<Vec<_>>(), [2]);
+    assert_eq!(cluster_widths("泳").collect::<Vec<_>>(), [2]);
     // VS16 widens a text-default emoji base.
     assert_eq!(cluster_widths("❤\u{FE0F}").collect::<Vec<_>>(), [2]);
 }
@@ -91,6 +91,11 @@ fn cluster_width_sum_equals_per_char_sum() {
         "\u{200B}",
         "®\u{1160}",
         "\u{1160}\u{11A8}",
+        "我能吞下•玻璃而不•伤身体。",
+        "我能吞下玻璃而不傷身體。",
+        // spellchecker:ignore-next-line
+        "Góa ē-tàng chia̍h po-lê, mā bē tio̍h-siong.",
+        "私はガラスを食べられます。それは私を傷つけません。",
     ] {
         assert_eq!(
             cluster_width_sum(text),

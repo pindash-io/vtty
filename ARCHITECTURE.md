@@ -18,7 +18,7 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 ## Design invariants
 
 - **Zero-allocation hot path**: `Parser::advance` dispatches to a `Perform` sink; the owned `Event` API (`parse_events`) is tests/tooling only.
-- **Panic-free**: `#![forbid(unsafe_code)]`, no `unwrap`/`expect`/`panic`.
+- **Panic-free**: `#![forbid(unsafe_code)]`; no `unwrap`/`panic`, and `.expect()` only on compile-time SIMD dispatch invariants in `vtty_simd`.
 - **`no_std` by default**: `simd` (default) enables SIMD; `simd_transcode` adds the UTF-8 to UTF-32 path.
 - **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional; SIMD is a compile-time feature (`simd`), not a per-parser toggle.
 - **Byte-accurate UTF-8**: partial code points are carried across calls.
@@ -32,7 +32,7 @@ The parser is O(n) and bounds every buffer it owns:
 | OSC payload       | 1 MiB                       | discarded             |
 | OSC params        | 16                          | dropped               |
 | CSI/DCS params    | 32                          | dropped               |
-| intermediates     | 2                           | set `ignore`          |
+| intermediates     | 2                           | dropped               |
 | UTF-8 partial     | 4 bytes                     | carried in `Parser`   |
 | SIMD UTF-8 window | 4096 bytes, capped at `ESC` | re-entry re-validates |
 
@@ -42,19 +42,20 @@ The parser is O(n) and bounds every buffer it owns:
 
 `vtty` (engine):
 
-| file        | role                                                              |
-| ---         | ---                                                               |
-| `limits.rs` | single source of truth for the parser resource limits             |
-| `parser.rs` | `Parser` state machine, inline per-state dispatch, boundary scans |
-| `table.rs`  | compile-time DEC VT500 transition table                           |
-| `utf8.rs`   | incremental UTF-8 decoding                                        |
+| file        | role                                                    |
+| ---         | ---                                                     |
+| `limits.rs` | single source of truth for the parser resource limits   |
+| `parser.rs` | `Parser` facade; `parser/` per-state dispatch and scans |
+| `table.rs`  | compile-time DEC VT500 transition table                 |
+| `utf8.rs`   | incremental UTF-8 decoding                              |
 
 `vtty_simd` (byte scanning):
 
 | file           | role                                                  |
 | ---            | ---                                                   |
 | `byte.rs`      | byte classes: predicates and constants                |
-| `swar.rs`      | SWAR scanners and the scan entry points               |
+| `scanner.rs`   | `Scanner`: entry points bound to a SIMD level         |
+| `swar.rs`      | SWAR scanners and masks                               |
 | `simd.rs`      | SIMD scans, `first_set`, and the `dispatch!` macro    |
 | `utf8.rs`      | scalar UTF-8 decode helper                            |
 | `transcode.rs` | SIMD UTF-8 to UTF-32 transcode + tables (`transcode`) |
@@ -70,7 +71,6 @@ The parser is O(n) and bounds every buffer it owns:
 | `charset.rs`                        | ISO 2022 charsets + DEC Special Graphics                             |
 | `keyboard.rs` / `mouse.rs`          | kitty flags, mouse encoding                                          |
 | `reply.rs` / `termcap.rs`           | query replies (DECRQSS/DECRQM/XTGETTCAP): `reply`/`termcap` features |
-| `status.rs`                         | `OSC 7501` Program Status Protocol: `status` feature                 |
 | `conformance.rs`                    | DECSCL, DA1/DA2/DA3 and the `$`-family DCS reports                   |
 | `num.rs`                            | decimal formatting for the on-wire encoders                          |
 
@@ -95,7 +95,7 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 
 - `trailing_partial` detects a split code point; the partial is carried in `Parser`. `decode_utf8` dispatches multi-byte runs; with `simd` it validates a window via `simdutf8` and batch-dispatches (ASCII via `print_bytes`, non-ASCII via `print_codepoints`, C1 via `execute`).
 - Malformed input follows W3C "Substitution of Maximal Subparts": one `U+FFFD` per invalid maximal subpart; standalone C1 keeps `execute` semantics (same as `vte`, `rio-vt`, ghostty).
-- `simd`: `vtty_simd` provides the boundary scans; SWAR for short runs, `fearless_simd` baseline dispatch (SSE2 on x86, NEON on aarch64) for long ones.
+- `simd`: `vtty_simd` provides the boundary scans; SWAR for short runs, `fearless_simd` baseline dispatch (SSE4.2 with an SSE2 fallback on x86, NEON on aarch64) for long ones.
 - `simd_transcode`: `vtty_simd::transcode_utf8` transcodes a validated window in 64-byte blocks (one end-of-code-point mask per block, 12-byte chunk loop) via `decode_utf8_12` (the `0x924` 3-byte fast path + `utf8bigindex`/`shufutf8` tables, computed by `const fn`).
 
 ## Public API

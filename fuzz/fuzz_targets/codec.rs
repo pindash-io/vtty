@@ -1,4 +1,4 @@
-// Every event stream reachable from arbitrary bytes must survive encode ->
+// Every event stream reachable from arbitrary bytes must survive encode then
 // decode losslessly; no decoder may panic.
 
 #![no_main]

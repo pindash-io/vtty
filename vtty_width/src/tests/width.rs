@@ -35,7 +35,7 @@ fn cjk_width_makes_ambiguous_wide() {
     assert_eq!(cell_width('\u{2460}'), Some(2));
     // Unambiguous chars are unaffected.
     assert_eq!(cell_width('a'), Some(1));
-    assert_eq!(cell_width('中'), Some(2));
+    assert_eq!(cell_width('泳'), Some(2));
 
     set_cjk_width(false);
     assert_eq!(cell_width('\u{2469}'), Some(1));
@@ -56,7 +56,7 @@ fn is_zero_width_covers_continuations_and_controls() {
     assert!(is_zero_width('\x1b'));
     // Narrow and wide glyphs are not zero-width.
     assert!(!is_zero_width('a'));
-    assert!(!is_zero_width('中'));
+    assert!(!is_zero_width('泳'));
     assert!(!is_zero_width('👍'));
 }
 
@@ -119,7 +119,7 @@ fn cell_widths_from_codepoints_matches_str() {
     // The code point path must agree with the `&str` path on every shape below.
     let samples = [
         "plain ascii",
-        "中ab👍🏽x",
+        "泳ab👍🏽x",
         "⚠\u{FE0F}x",
         "👨\u{200D}👩\u{200D}👧x",
         "1\u{FE0F}\u{20E3}",
@@ -171,7 +171,7 @@ fn cell_widths_merges_vs16_and_zwj_emoji() {
     // A ZWJ family emoji is one 2-cell unit; the components contribute 0.
     assert_eq!(cell_widths("👨\u{200D}👩\u{200D}👧\u{200D}👦x"), vec![2, 0, 0, 0, 0, 0, 0, 1]);
     // Plain CJK is still per-char 2, ASCII per-char 1.
-    assert_eq!(cell_widths("中ab"), vec![2, 1, 1]);
+    assert_eq!(cell_widths("泳ab"), vec![2, 1, 1]);
     // A skin-tone modifier stays zero-width, the base emoji stays 2.
     assert_eq!(cell_widths("👍🏽x"), vec![2, 0, 1]);
     // A stray ZWJ outside an emoji sequence must not widen the base.
@@ -186,7 +186,7 @@ fn cell_widths_merges_vs16_and_zwj_emoji() {
     assert_eq!(cell_widths("🐻\u{200D}❄\u{FE0F}x"), vec![2, 0, 0, 0, 1]);
     assert_eq!(cell_widths("👁\u{FE0F}\u{200D}🗨\u{FE0F}x"), vec![2, 0, 0, 0, 0, 1]);
     // ASCII prefix + non-ASCII tail (exercises the SIMD ASCII split).
-    assert_eq!(cell_widths("ab中😀c"), vec![1, 1, 2, 2, 1]);
+    assert_eq!(cell_widths("ab泳😀c"), vec![1, 1, 2, 2, 1]);
     // `1` + VS16 + U+20E3 is one 2-cell keycap; without the U+20E3 the
     // VS16 is a stray, so both partial forms stay text-default 1.
     assert_eq!(cell_widths("1\u{FE0F}\u{20E3}"), vec![2, 0, 0]);

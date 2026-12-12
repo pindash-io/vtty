@@ -31,6 +31,6 @@ fn main() {
     time("cell_widths combining", || cell_widths(&combining).iter().sum());
 
     // Mixed; ASCII + CJK + emoji + combining.
-    let mixed = "中ab👍🏽e\u{301}\u{1F680} ".repeat(1000);
+    let mixed = "泳ab👍🏽e\u{301}\u{1F680} ".repeat(1000);
     time("cell_widths mixed", || cell_widths(&mixed).iter().sum());
 }

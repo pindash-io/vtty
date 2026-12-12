@@ -419,6 +419,14 @@ fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
 /// following VS16/ZWJ.
 ///
 /// Spec: layer 2 (`w₂`) of the [width model](crate::_documentation::width_model).
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::cell_widths;
+///
+/// assert_eq!(cell_widths("ab👍"), vec![1, 1, 2]);
+/// ```
 #[must_use]
 pub fn cell_widths(text: &str) -> Vec<usize> {
     let mut widths = Vec::with_capacity(text.len());
@@ -491,7 +499,15 @@ pub fn width_and_standalone_with(
     (w, standalone)
 }
 
-/// Total cell width of `text` in one allocation-free pass (`Σ w₂`).
+/// Total cell width of `text` in one allocation-free pass (sum of `w₂`).
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::cell_width_sum;
+///
+/// assert_eq!(cell_width_sum("ab👍"), 4);
+/// ```
 #[must_use]
 pub fn cell_width_sum(text: &str) -> usize {
     // The printable-ASCII fast path gives every byte one cell.

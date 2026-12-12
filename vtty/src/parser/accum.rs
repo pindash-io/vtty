@@ -9,7 +9,7 @@ use super::Parser;
 use crate::limits::{MAX_PARAM_COUNT, MAX_PARAM_VALUE};
 use crate::table::Action;
 
-impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
+impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     #[inline]
     pub(super) fn apply<P: Perform>(&mut self, p: &mut P, action: Action, byte: u8) {
         if action.is_empty() {

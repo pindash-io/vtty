@@ -477,7 +477,7 @@ Locked by `tests::composes_precomposed_scopes_to_diacritics`.
 | `⑩` U+2469 (A) | `[1]`                         | `[2]`             |
 | `①` U+2460 (A) | `[1]`                         | `[2]`             |
 | `a`            | `[1]`                         | `[1]`             |
-| `中`            | `[2]`                         | `[2]`             |
+| `泳`            | `[2]`                         | `[2]`             |
 
 It matches `wcwidth` under a CJK locale and Ghostty's `cjk_width`; the default keeps Ambiguous at 1 so the grid stays in sync with a non-CJK `wcwidth`, and a renderer's Enclosed-Alphanumerics scale-down keeps the ink inside the 1-cell box.
 

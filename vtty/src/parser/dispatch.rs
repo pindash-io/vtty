@@ -8,7 +8,7 @@ use vtty_core::Perform;
 use super::Parser;
 use crate::limits::{MAX_PARAM_COUNT, MAX_PARAM_VALUE};
 
-impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
+impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     /// Dispatches `CSI a;b;c… m`, three or more parameters. `k` points at the `;`
     /// after `second`; returns the bytes consumed, or `None` to fall back.
     #[inline(always)]

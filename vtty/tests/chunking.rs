@@ -19,7 +19,7 @@ fn corpus() -> Vec<Vec<u8>> {
         b"".to_vec(),
         b"hello".to_vec(),
         b"hello\nworld\r\n".to_vec(),
-        "λ中🚀".as_bytes().to_vec(),
+        "λ泳🚀".as_bytes().to_vec(),
         "e\u{301}👨\u{200D}👩\u{200D}👧".as_bytes().to_vec(),
         b"\x1b[31mred\x1b[0m".to_vec(),
         b"\x1b[38:2::255;0;128mtruecolor\x1b[m".to_vec(),

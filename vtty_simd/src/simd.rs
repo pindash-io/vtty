@@ -147,9 +147,14 @@ pub(crate) fn first_dcs_boundary<S: Simd>(simd: S, bytes: &[u8]) -> usize {
 fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
     match kind {
         ScanKind::NonPrintable => {
-            // b < SPACE (C0) or b >= DEL (DEL + high-bit).
-            simd.simd_lt_u8x16(v, simd.splat_u8x16(SPACE))
-                | simd.simd_ge_u8x16(v, simd.splat_u8x16(DEL))
+            // Printable ASCII is `0x20..=0x7e`; one wrapping subtract and one
+            // compare, `(b - SPACE) > DEL - SPACE - 1`, covers both edges (C0
+            // below wraps high, DEL/high-bit above). The subtract must wrap,
+            // not saturate.
+            simd.simd_gt_u8x16(
+                simd.sub_u8x16(v, simd.splat_u8x16(SPACE)),
+                simd.splat_u8x16(DEL - SPACE - 1),
+            )
         }
         ScanKind::NonAscii => simd.simd_ge_u8x16(v, simd.splat_u8x16(0x80)),
         ScanKind::Esc => simd.simd_eq_u8x16(v, simd.splat_u8x16(ESC)),

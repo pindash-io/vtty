@@ -12,10 +12,10 @@
 //! ```
 //! use vtty_grapheme::{cluster_widths, graphemes};
 //!
-//! let text = "👨‍👩‍👧 e\u{301} 中";
+//! let text = "👨‍👩‍👧 e\u{301} 泳";
 //!
 //! let clusters: Vec<&str> = graphemes(text).map(|g| g.as_str(text)).collect();
-//! assert_eq!(clusters, ["👨‍👩‍👧", " ", "e\u{301}", " ", "中"]);
+//! assert_eq!(clusters, ["👨‍👩‍👧", " ", "e\u{301}", " ", "泳"]);
 //!
 //! let widths: Vec<usize> = cluster_widths(text).collect();
 //! assert_eq!(widths, [2, 1, 1, 1, 2]);
@@ -349,7 +349,7 @@ pub fn cluster_count(text: &str) -> usize {
     graphemes(text).count()
 }
 
-/// The total display cell width of `text` (`Σ` per cluster); equals
+/// The total display cell width of `text`, summed per cluster; equals
 /// [`vtty_width::cell_width_sum`].
 #[must_use]
 pub fn cluster_width_sum(text: &str) -> usize {

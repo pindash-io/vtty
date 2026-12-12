@@ -64,18 +64,18 @@ fn primitives() {
 fn length_prefixed() {
     assert_chunking(&String::new());
     assert_chunking(&"hello".to_string());
-    assert_chunking(&"中🚀".to_string());
+    assert_chunking(&"泳🚀".to_string());
     assert_chunking(&Vec::<u8>::new());
     assert_chunking(&vec![1_u8, 2, 3]);
     // Long enough to exercise the "length prefix promises more bytes" path
     // (the decoder must wait rather than error).
     assert_chunking(&(0_u8..200_u8).collect::<Vec<u8>>());
-    assert_chunking(&vec!["a".to_string(), "bb".to_string(), "中".to_string()]);
+    assert_chunking(&vec!["a".to_string(), "bb".to_string(), "泳".to_string()]);
 }
 
 #[test]
 fn events() {
-    assert_chunking(&Event::Print('中'));
+    assert_chunking(&Event::Print('泳'));
     assert_chunking(&Event::Execute(10));
     assert_chunking(&Event::DcsUnhook);
     assert_chunking(&Event::PrintBytes(b"abc".to_vec()));
