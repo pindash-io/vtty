@@ -93,10 +93,10 @@ const fn utf8_lead(lead: u8) -> (usize, u32) {
 #[inline]
 const fn utf8_second_byte_valid(lead: u8, second: u8) -> bool {
     match lead {
-        0xe0 => second >= 0xa0 && second <= 0xbf,
-        0xed => second >= 0x80 && second <= 0x9f,
-        0xf0 => second >= 0x90 && second <= 0xbf,
-        0xf4 => second >= 0x80 && second <= 0x8f,
+        0xe0 => matches!(second, 0xa0..=0xbf),
+        0xed => matches!(second, 0x80..=0x9f),
+        0xf0 => matches!(second, 0x90..=0xbf),
+        0xf4 => matches!(second, 0x80..=0x8f),
         _ => true,
     }
 }
@@ -249,6 +249,17 @@ fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mu
                     }
                 }
             }
+            // 2-byte lead (may decode to a 2-byte C1 control U+0080..=U+009F).
+            0xc2..=0xdf if let Some(chunk) = rem.first_chunk::<2>() => {
+                let cp = decode_utf8_n(chunk);
+                if cp <= 0x9f {
+                    flush_cps(p, buf, &mut n);
+                    p.execute(cp as u8);
+                } else {
+                    push_cp(p, buf, &mut n, cp);
+                }
+                i += 2;
+            }
             // 3-byte lead (never C1): 4-wide SIMD batch fast path, then 3-byte fallback.
             0xe0..=0xef if let Some(chunk) = rem.first_chunk::<3>() => {
                 let (count, consumed) = vtty_simd::decode_3byte_run(simd, rem, &mut buf[n..]);
@@ -263,17 +274,6 @@ fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mu
                 }
                 push_cp(p, buf, &mut n, decode_utf8_n(chunk));
                 i += 3;
-            }
-            // 2-byte lead (may decode to a 2-byte C1 control U+0080..=U+009F).
-            0xc2..=0xdf if let Some(chunk) = rem.first_chunk::<2>() => {
-                let cp = decode_utf8_n(chunk);
-                if cp <= 0x9f {
-                    flush_cps(p, buf, &mut n);
-                    p.execute(cp as u8);
-                } else {
-                    push_cp(p, buf, &mut n, cp);
-                }
-                i += 2;
             }
             // 4-byte lead (never C1).
             0xf0..=0xf4 if let Some(chunk) = rem.first_chunk::<4>() => {
@@ -378,17 +378,20 @@ pub(crate) fn decode_utf8<P: Perform>(
     pos: usize,
     #[cfg(feature = "simd")] buf: &mut [u32],
 ) -> usize {
-    cfg_select! {
-        feature = "simd" => {
-            if let Some(n) = vtty_simd::dispatch!(scanner.level, simd => decode_utf8_simd(simd, p, bytes, valid, pos, buf))
-            {
-                return n;
-            }
-        }
-        _ => {
-            let _ = &scanner;
-        }
+    #[cfg(feature = "simd")]
+    if let Some(n) = vtty_simd::dispatch!(scanner.level, simd => decode_utf8_simd(simd, p, bytes, valid, pos, buf))
+    {
+        return n;
     }
+    #[cfg(not(feature = "simd"))]
+    let _ = &scanner;
+    scalar_decode_utf8(p, bytes, valid, pos)
+}
+
+/// The scalar fallback: batches consecutive non-ASCII code points into one
+/// `print_codepoints`; stops below `0xa0` for the caller's dispatch.
+#[inline(always)]
+fn scalar_decode_utf8<P: Perform>(p: &mut P, bytes: &[u8], valid: usize, pos: usize) -> usize {
     // Batch consecutive non-ASCII code points into one `print_codepoints`;
     // stop below `0xa0` for the caller's dispatch.
     let Some(window) = bytes.get(pos..valid) else {

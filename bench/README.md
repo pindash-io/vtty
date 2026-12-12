@@ -1,4 +1,4 @@
-# vtty_bench
+# Benchmarking
 
 Criterion throughput benchmarks: `vtty` vs `vte`, `vt100`, `vtparse` and `rio-vt`.
 

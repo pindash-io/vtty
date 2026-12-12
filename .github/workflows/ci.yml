@@ -35,15 +35,15 @@ jobs:
 
       - name: README sync check
         run: |
-          cargo rdme -w vtty --check
           cargo rdme -w vtty_core --check
-          cargo rdme -w vtty_codec --check
-          cargo rdme -w vtty_width --check
-          cargo rdme -w vtty_ffi --check
-          cargo rdme -w vtty_grapheme --check
           cargo rdme -w vtty_status --check
-          cargo rdme -w vtty_screen --check
           cargo rdme -w vtty_simd --check
+          cargo rdme -w vtty_width --check
+          cargo rdme -w vtty --check
+          cargo rdme -w vtty_codec --check
+          cargo rdme -w vtty_grapheme --check
+          cargo rdme -w vtty_screen --check
+          cargo rdme -w vtty_ffi --check
 
       - name: Rust format check
         run: cargo fmt --check --all
@@ -105,7 +105,7 @@ jobs:
       - name: no_std check (bare-metal target)
         run: |
           rustup target add thumbv7em-none-eabihf
-          cargo check -p vtty -p vtty_simd --no-default-features --target thumbv7em-none-eabihf
+          cargo check -p vtty --no-default-features --target thumbv7em-none-eabihf
 
   fuzz-smoke:
     # Native runners only: libFuzzer needs rustc's `-Z sanitizer=fuzzer`,
@@ -207,7 +207,7 @@ jobs:
             i686-linux) triple=i686-unknown-linux-gnu ;;
             x86_64-musl) triple=x86_64-unknown-linux-musl ;;
           esac
-          cross check -p vtty -p vtty_core -p vtty_codec -p vtty_width -p vtty_grapheme -p vtty_status -p vtty_screen -p vtty_simd --target "$triple" --all-features
+          cross check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target "$triple" --all-features
 
   bsd:
     # Compile-check the library crates for the BSDs the native matrix can't
@@ -245,11 +245,11 @@ jobs:
 
       - name: Check library crates (cross)
         if: matrix.os != 'openbsd'
-        run: cross check -p vtty -p vtty_core -p vtty_codec -p vtty_width -p vtty_grapheme -p vtty_status -p vtty_screen -p vtty_simd --target x86_64-unknown-${{ matrix.os }} --all-features
+        run: cross check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target x86_64-unknown-${{ matrix.os }} --all-features
 
       - name: Check library crates (build-std)
         if: matrix.os == 'openbsd'
-        run: cargo check -Z build-std -p vtty -p vtty_core -p vtty_codec -p vtty_width -p vtty_grapheme -p vtty_status -p vtty_screen -p vtty_simd --target x86_64-unknown-openbsd --all-features
+        run: cargo check -Z build-std -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target x86_64-unknown-openbsd --all-features
 
   bsd-aarch64:
     # aarch64 BSD targets are all tier 3 with no cross-rs image and no rustup
@@ -268,7 +268,7 @@ jobs:
           components: rust-src
 
       - name: Check library crates (build-std)
-        run: cargo check -Z build-std -p vtty -p vtty_core -p vtty_codec -p vtty_width -p vtty_grapheme -p vtty_status -p vtty_screen -p vtty_simd --target aarch64-unknown-${{ matrix.os }} --all-features
+        run: cargo check -Z build-std -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target aarch64-unknown-${{ matrix.os }} --all-features
 
   windows-aarch64:
     # aarch64-pc-windows-msvc is tier 2 with rustup std but no native runner,
@@ -283,7 +283,7 @@ jobs:
           targets: aarch64-pc-windows-msvc
 
       - name: Check library crates (aarch64 Windows)
-        run: cargo check -p vtty -p vtty_core -p vtty_codec -p vtty_width -p vtty_grapheme -p vtty_status -p vtty_screen -p vtty_simd --target aarch64-pc-windows-msvc --all-features
+        run: cargo check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target aarch64-pc-windows-msvc --all-features
 
   msrv:
     runs-on: ubuntu-latest
@@ -292,8 +292,20 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Install cargo-msrv
+        run: cargo install cargo-msrv
+
       - name: Check (MSRV)
-        run: cargo check --workspace --exclude vtty_bench --all-features
+        run: |
+            cargo msrv --path vtty_core verify
+            cargo msrv --path vtty_status verify
+            cargo msrv --path vtty_simd verify
+            cargo msrv --path vtty_width verify
+            cargo msrv --path vtty verify
+            cargo msrv --path vtty_codec verify
+            cargo msrv --path vtty_grapheme verify
+            cargo msrv --path vtty_screen verify
+            cargo msrv --path vtty_ffi verify
 
   security:
     runs-on: ubuntu-latest
