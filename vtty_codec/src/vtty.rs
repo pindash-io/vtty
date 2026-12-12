@@ -491,7 +491,7 @@ mod tests {
     #[test]
     fn state_roundtrip() {
         let mut s = State::new();
-        s.print('中');
+        s.print('泳');
         s.execute(b'\n');
         s.print_bytes(b"ab");
 

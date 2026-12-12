@@ -85,7 +85,7 @@ impl Perform for CodepointBatches {
 fn print_codepoints_batches_utf8_runs() {
     // 11 x 3 bytes of CJK, no ESC; long enough for the SIMD batch (32-byte
     // probe window).
-    let text = "中中中中中中中中中中中";
+    let text = "泳泳泳泳泳泳泳泳泳泳泳";
 
     let mut p = Parser::new();
     let mut sink = CodepointBatches::default();

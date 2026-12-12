@@ -40,18 +40,21 @@ impl Selector {
 
     /// Whether this is [`Self::None`] (a combining mark, not a selector).
     #[inline]
+    #[must_use]
     pub const fn is_none(self) -> bool {
         matches!(self, Self::None)
     }
 
     /// Whether this is a variation selector (VS15 or VS16).
     #[inline]
+    #[must_use]
     pub const fn is_vs(self) -> bool {
         matches!(self, Self::Vs15 | Self::Vs16)
     }
 
     /// Whether this is a zero-width joiner (ZWJ).
     #[inline]
+    #[must_use]
     pub const fn is_zwj(self) -> bool {
         matches!(self, Self::Zwj)
     }
@@ -59,6 +62,7 @@ impl Selector {
     /// Whether the selector attaches to `base`; a stray selector is dropped.
     /// VS15/VS16 use [`is_vs_base`], ZWJ uses [`is_zwj_target`].
     #[inline]
+    #[must_use]
     pub fn attaches_to(self, base: char) -> bool {
         if self.is_zwj() {
             return is_zwj_target(base);
@@ -152,6 +156,7 @@ impl Run {
 /// A ZWJ needs an emoji ZWJ target, VS15/VS16 an emoji base, and a combining
 /// mark any non-space base.
 #[inline]
+#[must_use]
 pub fn mark_attaches(mark: char, base: char) -> bool {
     Selector::from_char(mark).attaches_to(base)
 }
@@ -160,6 +165,7 @@ pub fn mark_attaches(mark: char, base: char) -> bool {
 ///
 /// `Extended_Pictographic`, which excludes keycap bases.
 #[inline]
+#[must_use]
 pub fn is_vs_base(c: char) -> bool {
     Properties::get(c).is_extended_pictographic()
 }
@@ -168,6 +174,7 @@ pub fn is_vs_base(c: char) -> bool {
 ///
 /// The `Emoji` property minus keycap bases.
 #[inline]
+#[must_use]
 pub fn is_vs_target(c: char) -> bool {
     Properties::get(c).is_emoji() && emoji_category(c) != EmojiSegmentationCategory::KeycapBase
 }
@@ -176,6 +183,7 @@ pub fn is_vs_target(c: char) -> bool {
 ///
 /// The inverse of [`mark_attaches`] for the ZWJ/VS family.
 #[inline]
+#[must_use]
 pub fn mark_is_stray(mark: char, base: char) -> bool {
     !mark_attaches(mark, base)
 }
@@ -184,6 +192,7 @@ pub fn mark_is_stray(mark: char, base: char) -> bool {
 ///
 /// A buffered VS16/VS15 after it attaches; a lone selector is dropped.
 #[inline]
+#[must_use]
 pub fn is_keycap_base(c: char) -> bool {
     emoji_category(c) == EmojiSegmentationCategory::KeycapBase
 }
@@ -191,6 +200,7 @@ pub fn is_keycap_base(c: char) -> bool {
 /// Whether `c` can be the target of a preceding ZWJ, i.e. continue a
 /// ZWJ sequence.
 #[inline]
+#[must_use]
 pub fn is_zwj_target(c: char) -> bool {
     // ASCII and the CJK/kana/fullwidth blocks are never emoji targets: skip
     // the property lookup on the append-path hot loop.

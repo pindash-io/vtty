@@ -85,14 +85,14 @@ fn screen_invariants_hold_under_vt_input() {
     let curated: &[&[u8]] = &[
         b"hello world\r\n",
         "\u{1b}[?1049h".as_bytes(), // enter alt screen (clear)
-        "alt screen 中中".as_bytes(),
+        "alt screen 泳泳".as_bytes(),
         "\u{1b}[?1049l".as_bytes(),                   // leave alt screen
         "\u{1b}[2;4r".as_bytes(),                     // DECSTBM margins
         "\u{1b}[?6h".as_bytes(),                      // DECOM origin mode
         "\u{1b}[1;1H".as_bytes(),                     // CUP (origin-relative)
         "\u{1b}[?6l".as_bytes(),                      // DECOM off
         "\u{1b}[4h".as_bytes(),                       // IRM insert mode
-        "中中中中中".as_bytes(),                      // wide glyphs in insert mode
+        "泳泳泳泳泳".as_bytes(),                      // wide glyphs in insert mode
         "\u{1b}[4l".as_bytes(),                       // IRM off
         "\u{1b}[2J".as_bytes(),                       // ED whole screen
         "\u{1b}[3;1H\u{1b}[L\u{1b}[M".as_bytes(),     // IL then DL
@@ -166,28 +166,28 @@ fn margin_regressions() {
 fn wide_glyph_editing_keeps_cells_consistent() {
     let mut screen = Screen::new(4, 1);
     let mut parser = Parser::new();
-    parser.advance(&mut screen, "中x".as_bytes());
+    parser.advance(&mut screen, "泳x".as_bytes());
     parser.advance(&mut screen, b"\x1b[1;1H\x1b[P"); // DCH 1 on the lead
     screen.check_invariants();
     assert_eq!(screen.render_line(0).as_deref(), Some("x"));
 
     screen = Screen::new(4, 1);
     parser = Parser::new();
-    parser.advance(&mut screen, "中x".as_bytes());
+    parser.advance(&mut screen, "泳x".as_bytes());
     parser.advance(&mut screen, b"\x1b[1;2H\x1b[P"); // DCH 1 on the continuation
     screen.check_invariants();
     assert_eq!(screen.render_line(0).as_deref(), Some("x"));
 
     screen = Screen::new(4, 1);
     parser = Parser::new();
-    parser.advance(&mut screen, "中x".as_bytes());
+    parser.advance(&mut screen, "泳x".as_bytes());
     parser.advance(&mut screen, b"\x1b[1;1H\x1b[@"); // ICH 1 before the glyph
     screen.check_invariants();
-    assert_eq!(screen.render_line(0).as_deref(), Some(" 中x"));
+    assert_eq!(screen.render_line(0).as_deref(), Some(" 泳x"));
 
     screen = Screen::new(4, 1);
     parser = Parser::new();
-    parser.advance(&mut screen, "中".as_bytes());
+    parser.advance(&mut screen, "泳".as_bytes());
     parser.advance(&mut screen, b"\x1b[1;1Ha"); // overwrite the lead
     screen.check_invariants();
     assert_eq!(screen.render_line(0).as_deref(), Some("a"));
@@ -199,7 +199,7 @@ fn cursor_on_continuation_acts_on_lead() {
     // Erase-to-end from the continuation erases the whole glyph.
     let mut screen = Screen::new(4, 1);
     let mut parser = Parser::new();
-    parser.advance(&mut screen, "中x".as_bytes());
+    parser.advance(&mut screen, "泳x".as_bytes());
     parser.advance(&mut screen, b"\x1b[1;2H\x1b[K"); // EL on the continuation
     screen.check_invariants();
     assert_eq!(screen.render_line(0).as_deref(), Some(""));
@@ -207,15 +207,15 @@ fn cursor_on_continuation_acts_on_lead() {
     // IRM insert on the continuation inserts before the glyph.
     screen = Screen::new(4, 1);
     parser = Parser::new();
-    parser.advance(&mut screen, "中x".as_bytes());
+    parser.advance(&mut screen, "泳x".as_bytes());
     parser.advance(&mut screen, b"\x1b[1;2H\x1b[4ha"); // IRM on + write
     screen.check_invariants();
-    assert_eq!(screen.render_line(0).as_deref(), Some("a中x"));
+    assert_eq!(screen.render_line(0).as_deref(), Some("a泳x"));
 
     // Replace-mode write on the continuation overwrites the whole glyph.
     screen = Screen::new(4, 1);
     parser = Parser::new();
-    parser.advance(&mut screen, "中x".as_bytes());
+    parser.advance(&mut screen, "泳x".as_bytes());
     parser.advance(&mut screen, b"\x1b[1;2Ha"); // write on the continuation
     screen.check_invariants();
     assert_eq!(screen.render_line(0).as_deref(), Some("a x"));

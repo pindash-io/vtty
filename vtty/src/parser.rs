@@ -10,13 +10,10 @@
 
 use alloc::vec::Vec;
 
-use smallvec::SmallVec;
 use vtty_core::{Event, Perform, Recording};
 use vtty_simd::Scanner;
 
-use crate::limits::{
-    DEFAULT_BATCH, MAX_INTERMEDIATES, MAX_OSC_PARAMS, MAX_OSC_PAYLOAD, MAX_PARAM_COUNT,
-};
+use crate::limits::{DEFAULT_BATCH, MAX_OSC_PAYLOAD};
 use crate::table::ParseState;
 use crate::utf8::{PartialUtf8, trailing_partial};
 
@@ -30,7 +27,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-use state::{Intermediates, Osc, OscBuffer, Params};
+use state::{Intermediates, Osc, Params};
 
 /// A byte-input VT500 parser.
 ///
@@ -42,8 +39,8 @@ use state::{Intermediates, Osc, OscBuffer, Params};
 ///
 /// # Type parameters
 ///
-/// - `OSC_CAP`: maximum bytes kept for one OSC payload, before it overflows.
 /// - `BATCH`: number of codepoints in the SIMD decode buffer.
+/// - `OSC_CAP`: maximum bytes kept for one OSC payload, before it overflows.
 ///
 /// # Streaming
 ///
@@ -80,7 +77,7 @@ use state::{Intermediates, Osc, OscBuffer, Params};
 /// parser.advance(&mut Screen, b"\x1b[1;31mhello\x1b[0m");
 /// ```
 #[derive(Debug)]
-pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD, const BATCH: usize = DEFAULT_BATCH> {
+pub struct Parser<const BATCH: usize = DEFAULT_BATCH, const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
     state: ParseState,
     /// Byte scanners bound to one SIMD level.
     scanner: Scanner,
@@ -93,10 +90,6 @@ pub struct Parser<const OSC_CAP: usize = MAX_OSC_PAYLOAD, const BATCH: usize = D
     /// A UTF-8 code point split across `advance` calls (lead + already-arrived
     /// continuation bytes held until the rest arrive).
     partial: PartialUtf8,
-    /// Continuation bytes owed to a sequence inside an OSC payload.
-    ///
-    /// `0x9c` is `ST`, but it is also the second byte of U+2700..=U+27BF.
-    osc_utf8: u8,
     /// Routes the escape states through the table instead of the inline
     /// handlers, so a test can differential the two. Test-only.
     #[cfg(test)]
@@ -140,24 +133,17 @@ impl Parser {
     }
 }
 
-impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
+impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     /// An empty parser in the ground state, usable in a `const` context.
     pub const DEFAULT: Self = Self {
         state: ParseState::Ground,
         scanner: Scanner::DEFAULT,
         #[cfg(feature = "simd")]
         decode_buf: [0; BATCH],
-        params: Params { param: 0, empty: true, values: [0; MAX_PARAM_COUNT], len: 0, sep: 0 },
-        intermediates: Intermediates { bytes: [0; MAX_INTERMEDIATES], len: 0 },
-        osc: Osc {
-            payload: SmallVec::new(),
-            overflow: false,
-            starts: [0; MAX_OSC_PARAMS + 1],
-            num_starts: 0,
-            buffer: OscBuffer::Accumulated,
-        },
-        partial: PartialUtf8::new(),
-        osc_utf8: 0,
+        params: Params::DEFAULT,
+        intermediates: Intermediates::DEFAULT,
+        osc: Osc::DEFAULT,
+        partial: PartialUtf8::DEFAULT,
         #[cfg(test)]
         cold: false,
     };

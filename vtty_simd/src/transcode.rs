@@ -50,11 +50,13 @@ const fn rank3(s: [u8; 3]) -> u8 {
     145 + (s[0] - 1) * 16 + (s[1] - 1) * 4 + (s[2] - 1)
 }
 
-/// Code point sizes in a 12-bit mask, as the gaps between the bits that mark
-/// each code point's end. The unused tail is zero-padded.
+/// Byte size of each code point, as the gaps between the set bits of the
+/// 12-bit `mask` (each bit marks a code point's end); the unused tail stays
+/// zero.
 const fn codepoint_sizes(mask: u32) -> [u8; 6] {
     let mut sizes = [0; 6];
     let mut n = 0;
+    // `-1` makes the first code point's size its end index plus one.
     let mut prev = -1_i32;
     let mut i = 0_i32;
     while i < 12 && n < 6 {

@@ -12,7 +12,7 @@ use crate::*;
 fn width_icu_agrees_with_unicode_width() {
     use unicode_width::UnicodeWidthChar;
     // Curated common cases must agree exactly.
-    for c in ['a', '中', 'ｱ', 'ア', '👍', '\u{0301}', '\u{200D}', '\u{AC00}', '¡'] {
+    for c in ['a', '泳', 'ｱ', 'ア', '👍', '\u{0301}', '\u{200D}', '\u{AC00}', '¡'] {
         assert_eq!(width_icu(c), UnicodeWidthChar::width(c).unwrap_or(0), "U+{:04X}", c as u32);
     }
     // The whole code space.

@@ -15,7 +15,7 @@ use icu_segmenter::GraphemeClusterSegmenter;
 /// The corpus lines, each repeated to a 256 KiB working set.
 const CASES: [(&str, &str); 5] = [
     ("ascii", "the quick brown fox jumps over the lazy dog 0123456789\r\n"),
-    ("cjk", "中文字詠泳咏怺栐咏水中文テスト\r\n"),
+    ("cjk", "中文字詠泳咏永水テキスト横撇竖捺\r\n"),
     ("emoji", "👨‍👩‍👧 🚀✨🎯 👍🏽\r\n"),
     ("combining", "e\u{301} a\u{308} n\u{303}\r\n"),
     ("mixed", "ascii 中文字 👨‍👩‍👧 e\u{301} 123\r\n"),

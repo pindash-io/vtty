@@ -36,8 +36,8 @@ fn autowrap_at_last_column() {
 #[test]
 fn double_width_glyph() {
     let mut s = Screen::new(5, 2);
-    run(&mut s, "a中b".as_bytes());
-    assert_eq!(s.render_line(0).as_deref(), Some("a中b"));
+    run(&mut s, "a泳b".as_bytes());
+    assert_eq!(s.render_line(0).as_deref(), Some("a泳b"));
     assert_eq!(s.cell(0, 2).map(Cell::is_continuation), Some(true));
 }
 
@@ -492,8 +492,8 @@ fn insert_mode_wide_glyph_shifts_two_cells() {
     let mut s = Screen::new(4, 1);
     run(&mut s, b"ab");
     run(&mut s, b"\x1b[1G\x1b[4h"); // IRM on at column 1
-    run(&mut s, "中".as_bytes()); // width 2
-    assert_eq!(s.render_line(0).as_deref(), Some("中ab"));
+    run(&mut s, "泳".as_bytes()); // width 2
+    assert_eq!(s.render_line(0).as_deref(), Some("泳ab"));
     assert_eq!(s.cell(0, 1).map(Cell::is_continuation), Some(true));
 }
 
@@ -716,10 +716,10 @@ fn resize_preserves_hard_break() {
 #[test]
 fn resize_rewraps_wide_char() {
     let mut s = Screen::new(3, 3);
-    run(&mut s, "a中b".as_bytes());
-    assert_eq!(s.lines(), vec!["a中", "b", ""]);
+    run(&mut s, "a泳b".as_bytes());
+    assert_eq!(s.lines(), vec!["a泳", "b", ""]);
     s.resize(4, 3);
-    assert_eq!(s.lines(), vec!["a中b", "", ""]);
+    assert_eq!(s.lines(), vec!["a泳b", "", ""]);
 }
 
 #[test]
@@ -985,8 +985,8 @@ fn render_ansi_multiple_rows() {
     assert!(ansi.contains("a\r\n"));
     assert!(ansi.contains("b"));
     run(&mut s, b"\x1b[2J\x1b[1;1H");
-    run(&mut s, "中".as_bytes());
-    assert!(s.render_ansi_line(0).contains("中"));
+    run(&mut s, "泳".as_bytes());
+    assert!(s.render_ansi_line(0).contains("泳"));
 }
 
 #[test]
@@ -1205,9 +1205,9 @@ fn unhandled_sequences_fall_through() {
 fn chunked_multibyte_hits_print() {
     let mut s = Screen::new(4, 1);
     let mut p = Parser::new();
-    p.advance(&mut s, &[0xe4]);
-    p.advance(&mut s, &[0xb8, 0xad]); // 中
-    assert_eq!(s.render_line(0).as_deref(), Some("中"));
+    p.advance(&mut s, &[0xe6]);
+    p.advance(&mut s, &[0xb3, 0xb3]); // 泳
+    assert_eq!(s.render_line(0).as_deref(), Some("泳"));
 }
 
 #[test]
@@ -1283,32 +1283,32 @@ fn wide_char_without_wrap_clamps_to_one_cell() {
     let mut s = Screen::new(3, 1);
     run(&mut s, b"\x1b[?7l"); // DECAWM off
     run(&mut s, b"ab");
-    run(&mut s, "中".as_bytes()); // width 2 at the last column clamps to width 1
-    assert_eq!(s.render_line(0).as_deref(), Some("ab中"));
+    run(&mut s, "泳".as_bytes()); // width 2 at the last column clamps to width 1
+    assert_eq!(s.render_line(0).as_deref(), Some("ab泳"));
 }
 
 #[test]
 fn wide_char_at_last_column_wraps() {
     let mut s = Screen::new(3, 2);
     run(&mut s, b"ab"); // cursor at the last column
-    run(&mut s, "中".as_bytes()); // width 2 wraps to the next row
+    run(&mut s, "泳".as_bytes()); // width 2 wraps to the next row
     assert_eq!(s.render_line(0).as_deref(), Some("ab"));
-    assert_eq!(s.render_line(1).as_deref(), Some("中"));
+    assert_eq!(s.render_line(1).as_deref(), Some("泳"));
 }
 
 #[test]
 fn resize_reflow_clamps_and_wraps_wide() {
     // Width 1; a wide glyph clamps to one cell.
     let mut s = Screen::new(3, 1);
-    run(&mut s, "中".as_bytes());
+    run(&mut s, "泳".as_bytes());
     s.resize(1, 1);
-    assert_eq!(s.render_line(0).as_deref(), Some("中"));
+    assert_eq!(s.render_line(0).as_deref(), Some("泳"));
     // Width 2; a wide glyph after a single cell wraps to the next row.
     let mut s = Screen::new(4, 1);
-    run(&mut s, "a中".as_bytes());
+    run(&mut s, "a泳".as_bytes());
     s.resize(2, 2);
     assert_eq!(s.render_line(0).as_deref(), Some("a"));
-    assert_eq!(s.render_line(1).as_deref(), Some("中"));
+    assert_eq!(s.render_line(1).as_deref(), Some("泳"));
 }
 
 #[test]
@@ -1401,15 +1401,15 @@ fn cursor_horizontal_forward_does_not_overflow() {
 #[test]
 fn decrqcra_checksum_sums_codepoints_and_blanks() {
     let mut s = Screen::new(5, 2);
-    // Row 0; a(0) 中(1) continuation(2) b(3) blank(4).
-    run(&mut s, "a中b".as_bytes());
+    // Row 0; a(0) 泳(1) continuation(2) b(3) blank(4).
+    run(&mut s, "a泳b".as_bytes());
     assert_eq!(s.decrqcra_checksum(0, 0, 0, 0), 0x61); // 'a'
-    assert_eq!(s.decrqcra_checksum(0, 1, 0, 1), 0x4e2d); // '中'
+    assert_eq!(s.decrqcra_checksum(0, 1, 0, 1), 0x6cf3); // '泳'
     assert_eq!(s.decrqcra_checksum(0, 2, 0, 2), 0x20); // continuation = space
     assert_eq!(s.decrqcra_checksum(0, 3, 0, 3), 0x62); // 'b'
     assert_eq!(s.decrqcra_checksum(0, 4, 0, 4), 0x20); // blank
     // Whole row 0, masked.
-    assert_eq!(s.decrqcra_checksum(0, 0, 0, 4), (0x61 + 0x4e2d + 0x20 + 0x62 + 0x20) & 0xffff);
+    assert_eq!(s.decrqcra_checksum(0, 0, 0, 4), (0x61 + 0x6cf3 + 0x20 + 0x62 + 0x20) & 0xffff);
     // Blank row 1 and out-of-range cells count as spaces.
     assert_eq!(s.decrqcra_checksum(1, 0, 1, 4), 0x20 * 5);
     assert_eq!(s.decrqcra_checksum(9, 9, 9, 9), 0x20);
@@ -1429,19 +1429,19 @@ fn out_of_range_rows_render_empty() {
 /// row inside the glyph's run.
 #[test]
 fn resize_joins_a_wide_glyph_that_wrapped_early() {
-    // On three columns the second `中` cannot start at column 2, so it wraps.
+    // On three columns the second `泳` cannot start at column 2, so it wraps.
     let mut s = Screen::new(3, 2);
-    run(&mut s, "中中".as_bytes());
+    run(&mut s, "泳泳".as_bytes());
     assert_eq!(s.cell(0, 2).map(|c| c.is_blank()), Some(true), "padding cell");
-    assert_eq!(s.render_line(1).as_deref(), Some("中"));
+    assert_eq!(s.render_line(1).as_deref(), Some("泳"));
 
     // Narrower; the run stays one glyph per row, with no blank between them.
     s.resize(2, 2);
-    assert_eq!(s.render_line(0).as_deref(), Some("中"));
-    assert_eq!(s.render_line(1).as_deref(), Some("中"));
+    assert_eq!(s.render_line(0).as_deref(), Some("泳"));
+    assert_eq!(s.render_line(1).as_deref(), Some("泳"));
     assert_eq!(s.scrollback_len(), 0, "nothing was pushed off");
 
     // Wider; the two rows are one logical line, so they rejoin.
     s.resize(4, 2);
-    assert_eq!(s.render_line(0).as_deref(), Some("中中"));
+    assert_eq!(s.render_line(0).as_deref(), Some("泳泳"));
 }

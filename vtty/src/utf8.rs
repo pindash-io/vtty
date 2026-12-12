@@ -19,7 +19,7 @@ use crate::limits::MAX_UTF8_CONTINUATIONS;
 /// A lead byte (plus any already-arrived continuation bytes) at the end of
 /// one chunk is held here until the remaining continuation bytes arrive in a
 /// later chunk.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PartialUtf8 {
     /// The code point bits accumulated so far.
     cp: u32,
@@ -29,9 +29,7 @@ pub(crate) struct PartialUtf8 {
 
 impl PartialUtf8 {
     /// An empty (idle) partial.
-    pub(crate) const fn new() -> Self {
-        Self { cp: 0, need: 0 }
-    }
+    pub(crate) const DEFAULT: Self = Self { cp: 0, need: 0 };
 
     /// Whether a code point is mid-decode.
     pub(crate) const fn pending(self) -> bool {
@@ -68,6 +66,12 @@ impl PartialUtf8 {
     /// Clears the pending partial, discarding any accumulated bits.
     pub(crate) const fn clear(&mut self) {
         self.need = 0;
+    }
+}
+
+impl Default for PartialUtf8 {
+    fn default() -> Self {
+        Self::DEFAULT
     }
 }
 
@@ -527,25 +531,25 @@ mod decode_utf8_tests {
 
         // A short mixed window decodes into one print_codepoints run
         // (ASCII + CJK + emoji together), not per-boundary callbacks.
-        let input = "詠泳咏 🚀 ".as_bytes();
+        let input = "詠泳咏永水 🚀 ".as_bytes();
         let mut sink = Sink { cps: vec![], calls: 0, bytes: vec![], execs: vec![] };
         let consumed =
             decode_utf8(Scanner::new(), &mut sink, input, input.len(), 0, &mut [0_u32; 256]);
         assert_eq!(consumed, input.len());
         assert_eq!(sink.calls, 1, "one batched print_codepoints");
-        let expected: Vec<u32> = "詠泳咏 🚀 ".chars().map(|c| c as u32).collect();
+        let expected: Vec<u32> = "詠泳咏永水 🚀 ".chars().map(|c| c as u32).collect();
         assert_eq!(sink.cps, expected);
         assert!(sink.execs.is_empty());
         assert!(sink.bytes.is_empty());
 
         // An ESC inside the probe window bounds the decode, leaving the ESC for the
         // state machine.
-        let mut input = "詠泳咏 🚀 ".as_bytes().to_vec();
+        let mut input = "詠泳咏永水 🚀 ".as_bytes().to_vec();
         input.extend_from_slice(b"\x1b[31m");
         let mut sink = Sink { cps: vec![], calls: 0, bytes: vec![], execs: vec![] };
         let consumed =
             decode_utf8(Scanner::new(), &mut sink, &input, input.len(), 0, &mut [0_u32; 128]);
-        assert_eq!(consumed, "詠泳咏 🚀 ".len());
+        assert_eq!(consumed, "詠泳咏永水 🚀 ".len());
         assert_eq!(sink.cps, expected);
     }
 

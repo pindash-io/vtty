@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn classify_cell_matches_the_spec_cases() {
-        // buffered; zwj + target → 0 (family continuation).
+        // buffered; zwj + target returns 0 (family continuation).
         assert_eq!(classify_cell(true, true, false, 2, Some(2), false, false), 0);
         // buffered; raw > 0 but DFA width 0 returns 0.
         assert_eq!(classify_cell(false, false, false, 1, Some(0), false, false), 0);
@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(classify_cell(false, false, false, 0, Some(1), false, false), 1);
         // buffered; otherwise, native raw.
         assert_eq!(classify_cell(false, false, false, 1, Some(1), false, false), 1);
-        // direct; zwj + target + no wrap pending → 0.
+        // direct; zwj + target + no wrap pending returns 0.
         assert_eq!(classify_cell(true, true, false, 2, None, false, false), 0);
         // direct; wrap pending returns raw (no swallow).
         assert_eq!(classify_cell(true, true, true, 2, None, false, false), 2);

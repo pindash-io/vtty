@@ -101,6 +101,7 @@ impl Scanner {
 
     /// Whether every byte is printable ASCII (`0x20..=0x7e`).
     #[inline]
+    #[must_use]
     pub fn is_printable_ascii(self, bytes: &[u8]) -> bool {
         self.first_non_printable_ascii(bytes) == bytes.len()
     }

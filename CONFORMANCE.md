@@ -101,7 +101,7 @@ The parser recognizes every DCS header and dispatches `hook`, then `put`/`put_sl
 | `DCS $ p … ST` | DECRSTS (restore)  | ✅        | ❌ restore is the screen's job       |
 | `DCS + q … ST` | XTGETTCAP          | ✅        | ✅ `Reply`                           |
 
-**Payload byte class.** A DCS payload is ASCII-printable (`0x20..=0x7e`); any other byte is ignored, and `0x9c` unhooks as `ST`. That is safe because no DCS consumer takes binary or UTF-8 (sixel is ASCII, the `Reply` strings are ASCII, kitty's `G` is dispatched from the header byte). It is deliberately *not* the OSC rule below, where the payload is raw bytes and `0x9c` may be a UTF-8 continuation.
+**Payload byte class.** A DCS payload is the put class `0x00..=0x17 | 0x19 | 0x1c..=0x7e` (raw C0 controls plus printable ASCII); `CAN`/`SUB`/`ESC` and `DEL`/high-bit bytes are boundaries, and `0x9c` unhooks as `ST`. That is safe because no DCS consumer takes binary or UTF-8 (sixel is ASCII, the `Reply` strings are ASCII, kitty's `G` is dispatched from the header byte). It is deliberately *not* the OSC rule below, where the payload is raw bytes and `0x9c` may be a UTF-8 continuation.
 
 ## OSC
 

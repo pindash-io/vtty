@@ -8,7 +8,7 @@ use vtty_core::Perform;
 use super::Parser;
 use crate::table::ParseState;
 
-impl<const OSC_CAP: usize, const BATCH: usize> Parser<OSC_CAP, BATCH> {
+impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     /// `DcsEntry` dispatch.
     ///
     /// A final byte hooks inline, anything else takes the cold table.
