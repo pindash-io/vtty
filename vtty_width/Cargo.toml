@@ -1,9 +1,9 @@
 [package]
 name = "vtty_width"
-version.workspace = true
 description = "Display cell widths and emoji segmentation for terminals."
-keywords.workspace = true
-categories.workspace = true
+keywords = ["terminal", "width", "emoji", "unicode", "no-std"]
+categories = ["text-processing", "no-std"]
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

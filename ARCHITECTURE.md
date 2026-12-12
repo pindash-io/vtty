@@ -6,22 +6,23 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 
 - `vtty`: the parser facade over `vtty_core`, plus the feature-gated wire protocols.
 - `vtty_core`: the irreducible core; the `Perform`/`Event`/`Recording` contract, terminal model types, the byte-cursor `State` sink, and the winit-free keyboard model + encoders. Shared with `vtty_codec`.
-- `vtty_codec`: `no_std` binary `Encode`/`Decode` codec (generic + `vtty_core` impls).
-- `vtty_simd`: SWAR + SIMD byte-scanning primitives (byte classes, boundary scans, baseline dispatch) shared by `vtty` and `vtty_width`.
+- `vtty_simd`: SWAR + SIMD byte-scanning and UTF-8 transcoding primitives (byte classes, boundary scans, runtime SIMD dispatch) shared by `vtty` and `vtty_width`.
 - `vtty_width`: the three-layer display cell-width model; per-char width (Layer 1), the emoji DFA (Layer 2), and the write-order derived width (`write_order`, Layer 3), plus the byte/cell walkers.
-- `vtty_grapheme`: UAX #29 grapheme cluster segmentation.
 - `vtty_status`: `OSC 7501` Program Status Protocol.
-- `vtty_screen`: a minimal cell-grid terminal screen (`Screen` `Perform` sink).
-- `vtty_ffi`: raw C ABI over `vtty`.
-- `vtty_bench`: throughput benchmarks vs `vte`/`vt100`/`vtparse`/`rio-vt`.
+- `vtty_codec`: `no_std` binary `Encode`/`Decode` codec (generic + `vtty_core` impls) *(experimental)*.
+- `vtty_grapheme`: UAX #29 grapheme cluster segmentation *(experimental)*.
+- `vtty_screen`: a minimal cell-grid terminal screen (`Screen` `Perform` sink) *(experimental)*.
+- `vtty_ffi`: raw C ABI over `vtty` *(experimental)*.
 
 ## Design invariants
 
-- **Zero-allocation hot path**: `Parser::advance` dispatches to a `Perform` sink; the owned `Event` API (`parse_events`) is tests/tooling only.
-- **Panic-free**: `#![forbid(unsafe_code)]`; no `unwrap`/`panic`, and `.expect()` only on compile-time SIMD dispatch invariants in `vtty_simd`.
-- **`no_std` by default**: `simd` (default) enables SIMD; `simd_transcode` adds the UTF-8 to UTF-32 path.
-- **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional; SIMD is a compile-time feature (`simd`), not a per-parser toggle.
-- **Byte-accurate UTF-8**: partial code points are carried across calls.
+- **Safety & panic-free hot path**: `#![forbid(unsafe_code)]`; no `unwrap`/`panic` on any runtime path, with `.expect()` restricted strictly to SIMD CPU feature detection invariants in `vtty_simd`.
+- **Zero-allocation**: `Parser::advance` dispatches bulk `print_bytes` / `print_codepoints` and coalesced `print_sgr`/`print_cup`/`print_line` callbacks to a `Perform` sink without heap allocation; a parser is inline state plus one bounded `OSC` payload buffer (the owned `Event` API via `parse_events` is for tests/tooling only).
+- **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (AVX2/SSE4.2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
+- **`no_std` by default**: enabled across the parser, codec, and width crates.
+- **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional to avoid call-frame overhead across crate boundaries.
+- **Byte-accurate UTF-8 & Width**: maximal-subpart substitution (`U+FFFD`), 8-bit C1 controls, cross-chunk split code point/sequence state carried in `Parser`, and streaming Unicode 18.0 display width (`vtty_width`).
+- **Feature-gated wire protocols**: `reply` (default) formats DECRQSS/DECRQM/DA answers; `termcap` adds the XTGETTCAP table; `status` adds the `OSC 7501` codec; `vtty_codec` (experimental) provides a compact, `no_std`, zero-allocation `Encode`/`Decode` codec.
 
 ## Resource limits
 
@@ -78,8 +79,8 @@ The parser is O(n) and bounds every buffer it owns:
 
 `advance` matches `self.state` and dispatches inline `#[inline(always)]` handlers for the hot states (`advance_ground`, `advance_osc_run`, `advance_dcs_run`, `advance_escape_byte`, `advance_dcs_entry_byte`, `advance_param_run`); only rare bytes fall through to the cold `advance_non_ground` (transition-table + `apply`).
 
-- **Ground**: SIMD-scan the printable ASCII run (`print_bytes`), then a bulk CSI fast path (`ESC [` scan-final, then parse, then `csi_dispatch`), then `ESC`/`C0`/ raw `C1`/UTF-8.
-- **Escape sequences**: OSC/DCS payload runs use a SWAR boundary scan + `put_slice`; CSI/DCS digit runs loop inline.
+- **Ground**: SIMD-scan the printable ASCII run (`print_bytes`), then a bulk CSI fast path (`ESC [` scan-final, then parse, with event coalescing via `print_sgr`/`print_cup`/`print_line` or `csi_dispatch`), then `ESC`/`C0`/raw `C1`/UTF-8.
+- **Escape sequences**: OSC/DCS payload runs use a SWAR/SIMD boundary scan + `put_slice`; CSI/DCS digit runs loop inline.
 - **OSC**: params are byte ranges into one payload buffer (`;` not buffered); a string that starts and ends within one `advance` dispatches slices straight from the input, only spanning strings are copied into `osc`.
 
 ### Transition table
@@ -95,8 +96,9 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 
 - `trailing_partial` detects a split code point; the partial is carried in `Parser`. `decode_utf8` dispatches multi-byte runs; with `simd` it validates a window via `simdutf8` and batch-dispatches (ASCII via `print_bytes`, non-ASCII via `print_codepoints`, C1 via `execute`).
 - Malformed input follows W3C "Substitution of Maximal Subparts": one `U+FFFD` per invalid maximal subpart; standalone C1 keeps `execute` semantics (same as `vte`, `rio-vt`, ghostty).
-- `simd`: `vtty_simd` provides the boundary scans; SWAR for short runs, `fearless_simd` baseline dispatch (SSE4.2 with an SSE2 fallback on x86, NEON on aarch64) for long ones.
-- `simd_transcode`: `vtty_simd::transcode_utf8` transcodes a validated window in 64-byte blocks (one end-of-code-point mask per block, 12-byte chunk loop) via `decode_utf8_12` (the `0x924` 3-byte fast path + `utf8bigindex`/`shufutf8` tables, computed by `const fn`).
+- `simd`: `vtty_simd` provides the boundary scans; SWAR for short runs, `fearless_simd` runtime dispatch (AVX2 / SSE4.2 / SSE2 on x86, NEON on aarch64; with `with_baseline()` for `const` contexts) for long ones.
+- `simd_transcode`: `vtty_simd::transcode_utf8` transcodes a validated window in 76-byte lookahead blocks (64-byte end-of-code-point mask + 12-byte overlap) via a 16-byte ASCII `widen` fast path, the `0x924` 4×3-byte fast path, and `UTF8BIGINDEX`/`SHUFUTF8` shuffle tables computed by `const fn`.
+
 
 ## Public API
 
@@ -112,5 +114,5 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 - Unit tests per module; `tests/vt_differential.rs` (vs `vte`) and `tests/vt_differential_rio.rs` (vs `rio-vt`).
 - The exhaustive DEC VT500 state-machine differential (`table.rs` and the C1 "anywhere" tests in `parser.rs`); see `CONFORMANCE.md` for the DEC-vs-vtty coverage matrix.
 - `fuzz/`: libFuzzer: `differential`, `differential-simd`, `differential-rio`, `robustness`, `random` (see `fuzz/README.md`).
-- `vtty_bench`: throughput (counting sinks), `vtty`.
-- `rustfmt.toml`, `.taplo.toml`, `.typos.toml`: formatting and spell-check.
+- `bench/`: throughput (counting sinks), `vtty`.
+- `rustfmt.toml`, `.taplo.toml`, `.typos.toml`: formatting and spell-checking.

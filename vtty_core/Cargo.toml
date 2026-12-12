@@ -1,9 +1,9 @@
 [package]
 name = "vtty_core"
-version.workspace = true
 description = "Perform contract, terminal model types and the State sink."
-keywords.workspace = true
-categories.workspace = true
+keywords = ["terminal", "vt", "parser", "events", "no-std"]
+categories = ["parsing", "no-std"]
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
