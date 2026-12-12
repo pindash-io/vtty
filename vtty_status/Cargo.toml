@@ -1,9 +1,9 @@
 [package]
 name = "vtty_status"
-version.workspace = true
 description = "OSC 7501 Program Status Protocol codec and Perform hook."
-keywords.workspace = true
-categories.workspace = true
+keywords = ["terminal", "vt", "osc", "status", "no-std"]
+categories = ["parsing", "no-std"]
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

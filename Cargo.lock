@@ -945,9 +945,9 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "smallvec"
-version = "2.0.0-rc.1"
+version = "2.0.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3d021fcf0057090fef57c9807bd07e8fc22dfa0a6738ac1c3eff12ba580b500"
+checksum = "7a784416d9915883ea3a13b38e8a049baa8cfc666ff1f20e46e3878cabccc74c"
 
 [[package]]
 name = "stable_deref_trait"
@@ -1123,12 +1123,12 @@ dependencies = [
 
 [[package]]
 name = "vtty"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "bitflags",
  "rio-vt",
  "simdutf8",
- "smallvec 2.0.0-rc.1",
+ "smallvec 2.0.0-rc.2",
  "vte",
  "vtty_codec",
  "vtty_core",
@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_bench"
-version = "0.2.2"
+version = "0.0.0"
 dependencies = [
  "criterion",
  "rio-vt",
@@ -1151,27 +1151,27 @@ dependencies = [
 
 [[package]]
 name = "vtty_codec"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "compact_str",
- "smallvec 2.0.0-rc.1",
+ "smallvec 2.0.0-rc.2",
  "vtty_core",
  "vtty_status",
 ]
 
 [[package]]
 name = "vtty_core"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "bitflags",
  "compact_str",
  "const-hex",
- "smallvec 2.0.0-rc.1",
+ "smallvec 2.0.0-rc.2",
 ]
 
 [[package]]
 name = "vtty_ffi"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "vtty",
 ]
@@ -1182,7 +1182,7 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "rio-vt",
- "smallvec 2.0.0-rc.1",
+ "smallvec 2.0.0-rc.2",
  "vt100",
  "vte",
  "vtparse",
@@ -1193,7 +1193,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_grapheme"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "icu_segmenter",
  "vtty_simd",
@@ -1202,7 +1202,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_screen"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "bitflags",
  "vtty",
@@ -1213,14 +1213,14 @@ dependencies = [
 
 [[package]]
 name = "vtty_simd"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "fearless_simd",
 ]
 
 [[package]]
 name = "vtty_status"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "bases",
  "compact_str",
@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_width"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 dependencies = [
  "icu_normalizer",
  "icu_properties",

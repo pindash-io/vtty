@@ -9,30 +9,30 @@ members = [
     "vtty_screen",
     "vtty_ffi",
     "vtty_simd",
-    "vtty_bench",
+    "bench",
     "fuzz",
 ]
 resolver = "3"
 
 [workspace.package]
-description = "Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and no_std support."
-keywords = ["terminal", "vt", "ansi", "parser", "escape"]
+description = "Zero-allocation, panic-free DEC VT500 parser with SIMD scanning, UTF-8 decoding, and no_std support."
+keywords = ["terminal", "vt", "ansi", "parser", "simd"]
 categories = ["parsing", "text-processing"]
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/pindash-io/vtty"
-version = "0.2.2"
+version = "0.3.0-beta.0"
 rust-version = "1.100"
 
 [workspace.dependencies]
-vtty = { path = "vtty", version = "0.2.2", default-features = false }
-vtty_core = { path = "vtty_core", version = "0.2.2", default-features = false }
-vtty_status = { path = "vtty_status", version = "0.2.2" }
-vtty_codec = { path = "vtty_codec", version = "0.2.2" }
-vtty_width = { path = "vtty_width", version = "0.2.2" }
-vtty_grapheme = { path = "vtty_grapheme", version = "0.2.2" }
-vtty_screen = { path = "vtty_screen", version = "0.2.2" }
-vtty_simd = { path = "vtty_simd", version = "0.2.2" }
+vtty = { path = "vtty", version = "0.3.0-beta.0", default-features = false }
+vtty_simd = { path = "vtty_simd", version = "0.3.0-beta.0" }
+vtty_core = { path = "vtty_core", version = "0.3.0-beta.0", default-features = false }
+vtty_status = { path = "vtty_status", version = "0.3.0-beta.0" }
+vtty_width = { path = "vtty_width", version = "0.3.0-beta.0" }
+vtty_codec = { path = "vtty_codec", version = "0.3.0-beta.0" }
+vtty_grapheme = { path = "vtty_grapheme", version = "0.3.0-beta.0" }
+vtty_screen = { path = "vtty_screen", version = "0.3.0-beta.0" }
 
 # Optional SIMD ground-state run classifier.
 fearless_simd = { version = "1.3.0", default-features = false }
@@ -42,7 +42,7 @@ simdutf8 = "0.1"
 bases = { version = "0.1.1", default-features = false, features = ["alloc"] }
 bitflags = "2"
 const-hex = { version = "1.20.0", default-features = false }
-smallvec = { version = "2.0.0-rc.1", default-features = false }
+smallvec = { version = "2.0.0-rc.2", default-features = false }
 compact_str = { version = "0.10.0", default-features = false }
 
 icu_properties = { version = "=2.4.0", features = ["compiled_data", "alloc"] }
