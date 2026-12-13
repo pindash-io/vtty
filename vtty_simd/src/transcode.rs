@@ -19,7 +19,7 @@
 //! [xutf]: <https://github.com/can1357/xutf>
 
 use fearless_simd::prelude::*;
-use fearless_simd::{Simd, u8x16, u16x8, u32x4};
+use fearless_simd::{Simd, i8x16, u8x16, u16x8, u32x4};
 
 use crate::constants::simd::SHUF_3BYTE;
 use crate::constants::transcode::{
@@ -383,11 +383,13 @@ fn transcode_block<S: Simd>(
     // byte is not `10xxxxxx`).
     let chunks = window[1..WINDOW_LEN].as_chunks::<16>().0;
 
-    let cont_mask = simd.splat_u8x16(0xc0);
-    let cont_tag = simd.splat_u8x16(0x80);
+    // A byte ends a code point unless it is a continuation (`10xxxxxx`).
+    // Signed, continuations are `-128..=-65`, so `>= -64` is the whole
+    // non-continuation test in one compare — no mask-and.
+    let not_cont_tag = simd.splat_i8x16(-64);
     let not_cont = |arr: [u8; 16]| {
         let v = u8x16::load_array(simd, arr);
-        simd.simd_ne_u8x16(v & cont_mask, cont_tag)
+        simd.simd_ge_i8x16(v.bitcast::<i8x16<S>>(), not_cont_tag)
     };
 
     let m0 = simd.to_bitmask_mask8x16(not_cont(chunks[0]));
