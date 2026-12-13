@@ -400,30 +400,28 @@ fn transcode_block<S: Simd>(
         // A leading run of ASCII bytes widens directly; otherwise the 3-byte
         // fast path and the `UTF8BIGINDEX` table.
         match end_mask.trailing_ones() {
-            16.. => {
-                let Some(dst16) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>())
-                else {
-                    break;
-                };
-                widen_ascii16(u8x16::load_array_ref(simd, win16), dst16);
-                written += 16;
-                consumed += 16;
-                end_mask >>= 16;
-            }
-            8..=15 => {
-                let Some(dst8) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<8>())
-                else {
-                    break;
-                };
+            // Eight to fifteen ASCII bytes widen to eight code points.
+            8..=15
+                if let Some(dst8) =
+                    out.get_mut(written..).and_then(|s| s.first_chunk_mut::<8>()) =>
+            {
                 widen_ascii8(u8x16::load_array_ref(simd, win16), dst8);
                 written += 8;
                 consumed += 8;
                 end_mask >>= 8;
             }
-            _ => {
-                let Some(rem_out) = out.get_mut(written..) else {
-                    break;
-                };
+            // Sixteen or more ASCII bytes widen to sixteen code points.
+            16.. if let Some(dst16) =
+                out.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>()) =>
+            {
+                widen_ascii16(u8x16::load_array_ref(simd, win16), dst16);
+                written += 16;
+                consumed += 16;
+                end_mask >>= 16;
+            }
+            // Fewer than eight ASCII bytes: the 3-byte fast path plus the
+            // `UTF8BIGINDEX` table.
+            _ if let Some(rem_out) = out.get_mut(written..) => {
                 let (cps, step) = decode_utf8_12(simd, win16, end_mask, rem_out);
                 if cps == 0 {
                     break;
@@ -432,6 +430,8 @@ fn transcode_block<S: Simd>(
                 consumed += step;
                 end_mask >>= step;
             }
+            // No output slots left.
+            _ => break,
         }
     }
 
