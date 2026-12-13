@@ -292,6 +292,13 @@ const BLOCK_MAX_OUTPUT: usize = 54;
 /// window plus 12 bytes of tail overlap for the final 16-byte load.
 const BLOCK_WINDOW_LEN: usize = 76;
 
+/// Bytes decoded per block: the 64-byte bitmask window.
+const BLOCK_DECODE_LEN: usize = 64;
+
+/// [`BLOCK_DECODE_LEN`] plus one lookahead byte to resolve the last end bit:
+/// `block[0..65]`.
+const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
+
 /// Decodes one 76-byte lookahead window into `out`, emitting at most
 /// [`BLOCK_MAX_OUTPUT`] code points and returning
 /// `(code_points_written, bytes_consumed)`.
@@ -299,25 +306,52 @@ const BLOCK_WINDOW_LEN: usize = 76;
 fn transcode_block<S: Simd>(
     simd: S,
     block: &[u8; BLOCK_WINDOW_LEN],
-    shifted64: &[[u8; 16]; 4],
+    window: &[u8; WINDOW_LEN],
     out: &mut [u32],
 ) -> (usize, usize) {
-    // `shifted64` is `block[1..65]`; `end_mask` bit `i` marks byte `i` of the
-    // window as a code point end (its lookahead byte is not `10xxxxxx`).
-    let [s0, s1, s2, s3] = shifted64;
+    // `window` is `block[0..WINDOW_LEN]`: `block[0..BLOCK_DECODE_LEN]` is the
+    // decode window and `block[BLOCK_DECODE_LEN]` resolves the last end bit.
+    // `end_mask` bit `i` marks `block[i]` as a code point end (its lookahead
+    // byte is not `10xxxxxx`).
+    let chunks = window[1..WINDOW_LEN].as_chunks::<16>().0;
 
     let cont_mask = simd.splat_u8x16(0xc0);
     let cont_tag = simd.splat_u8x16(0x80);
-    let not_cont = |arr: &[u8; 16]| {
-        let v = u8x16::load_array_ref(simd, arr);
+    let not_cont = |arr: [u8; 16]| {
+        let v = u8x16::load_array(simd, arr);
         simd.simd_ne_u8x16(v & cont_mask, cont_tag)
     };
 
-    let m0 = simd.to_bitmask_mask8x16(not_cont(s0));
-    let m1 = simd.to_bitmask_mask8x16(not_cont(s1));
-    let m2 = simd.to_bitmask_mask8x16(not_cont(s2));
-    let m3 = simd.to_bitmask_mask8x16(not_cont(s3));
+    let m0 = simd.to_bitmask_mask8x16(not_cont(chunks[0]));
+    let m1 = simd.to_bitmask_mask8x16(not_cont(chunks[1]));
+    let m2 = simd.to_bitmask_mask8x16(not_cont(chunks[2]));
+    let m3 = simd.to_bitmask_mask8x16(not_cont(chunks[3]));
     let mut end_mask = m0 | (m1 << 16) | (m2 << 32) | (m3 << 48);
+
+    // Sixteen consecutive 4-byte code points (64 bytes) decode via word-based
+    // masks/shifts: a 4-byte code point is a little-endian u32 word, the same
+    // arithmetic as `decode_utf8_n`.
+    if end_mask == 0x8888_8888_8888_8888
+        && let Some([d0, d1, d2, d3]) =
+            out.first_chunk_mut::<16>().and_then(|d| d.as_chunks_mut::<4>().0.as_mut_array::<4>())
+    {
+        let f7 = simd.splat_u32x4(0x07);
+        let f3f = simd.splat_u32x4(0x3f);
+        let decode_le = |bytes: [u8; 16]| {
+            let w = u8x16::load_array(simd, bytes).bitcast::<u32x4<S>>();
+            let a = simd.shl_u32x4(w & f7, 18);
+            let b = simd.shl_u32x4(simd.shr_u32x4(w, 8) & f3f, 12);
+            let c = simd.shl_u32x4(simd.shr_u32x4(w, 16) & f3f, 6);
+            let d = simd.shr_u32x4(w, 24) & f3f;
+            ((a | b) | (c | d)).into()
+        };
+        let chunks = window[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
+        *d0 = decode_le(chunks[0]);
+        *d1 = decode_le(chunks[1]);
+        *d2 = decode_le(chunks[2]);
+        *d3 = decode_le(chunks[3]);
+        return (16, 64);
+    }
 
     let mut written = 0;
     let mut consumed = 0;
@@ -400,11 +434,10 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
     // 76-byte lookahead vector loop, then the scalar tail.
     while out.len().saturating_sub(written) >= BLOCK_MAX_OUTPUT
         && let Some(block) = bytes.get(pos..).and_then(|s| s.first_chunk::<BLOCK_WINDOW_LEN>())
-        && let Some(shifted64) =
-            block.get(1..65).and_then(|s| s.as_chunks::<16>().0.as_array::<4>())
+        && let Some(window) = block.first_chunk::<WINDOW_LEN>()
         && let Some(rem_out) = out.get_mut(written..)
     {
-        let (cps, step) = transcode_block(simd, block, shifted64, rem_out);
+        let (cps, step) = transcode_block(simd, block, window, rem_out);
         if cps == 0 {
             break;
         }
