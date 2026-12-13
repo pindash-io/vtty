@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.3.0-beta.0] - 2026-12-12
+## [0.3.0] - 2026-12-13
 
 ### Added
 
@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `vtty_status::write_osc` now emits only the fields a state carries.
 - `vtty_ffi`'s header version now tracks the crate version (`0.3.0`).
 - The benchmark crate moved from `vtty_bench` to `bench` (internal; not published).
+- `vtty_codec`, `vtty_grapheme`, `vtty_screen`, and `vtty_ffi` are experimental and not published to crates.io (`publish = false`).
 
 ### Removed
 
@@ -106,7 +107,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Initial release: the `vtty` DEC VT500 parser, the `vtty_core` terminal model, `vtty_width` display-width/emoji segmentation, `vtty_grapheme` UAX #29 segmentation, `vtty_status` OSC 7501, `vtty_codec` binary codec, and `vtty_ffi` C ABI.
 
-[0.3.0-beta.0]: https://github.com/pindash-io/vtty/compare/v0.2.1...v0.3.0-beta.0
+[0.3.0]: https://github.com/pindash-io/vtty/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/pindash-io/vtty/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/pindash-io/vtty/compare/v0.2.0...v0.1.0
 [0.1.0]: https://github.com/pindash-io/vtty/releases/tag/v0.1.0
