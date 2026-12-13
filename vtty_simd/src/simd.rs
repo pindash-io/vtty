@@ -33,72 +33,62 @@ enum ScanKind {
 /// Dispatches a kernel to the target's SIMD level.
 ///
 /// NEON on aarch64, WASM SIMD on wasm32, SSE4.2 (with an SSE2 fallback) on
-/// x86; the kernels use 128-bit lanes, so AVX2/AVX-512 add binary size, not
-/// speed; and a scalar fallback elsewhere.
+/// x86, selected at runtime from the level; the kernels use 128-bit lanes, so
+/// AVX2/AVX-512 downgrade to SSE4.2; a `Fallback` level (and any other target)
+/// runs the scalar kernels.
 #[macro_export]
 macro_rules! dispatch {
     ($level:expr, $simd:pat => $op:expr) => {{
         let level = $level;
         cfg_select! {
             all(target_arch = "aarch64", target_feature = "neon") => {
-                let token = level.as_neon().expect("aarch64 baseline is NEON");
-                $crate::fearless_simd::Simd::vectorize(
-                    token,
-                    #[inline(always)]
-                    || {
-                        let $simd = token;
-                        $op
-                    },
-                )
+                $crate::__dispatch_with_token!(level.as_neon(), $simd => $op)
             }
             all(target_arch = "wasm32", target_feature = "simd128") => {
-                let token = level.as_wasm_simd128().expect("wasm32 baseline is SIMD128");
-                $crate::fearless_simd::Simd::vectorize(
-                    token,
-                    #[inline(always)]
-                    || {
-                        let $simd = token;
-                        $op
-                    },
-                )
+                $crate::__dispatch_with_token!(level.as_wasm_simd128(), $simd => $op)
             }
             all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2") => {
-                match level.as_sse4_2() {
-                    Some(token) => $crate::fearless_simd::Simd::vectorize(
-                        token,
-                        #[inline(always)]
-                        || {
-                            let $simd = token;
-                            $op
-                        },
-                    ),
-                    None => {
-                        let token = level.as_sse2().expect("every x86 level has SSE2");
-                        $crate::fearless_simd::Simd::vectorize(
-                            token,
-                            #[inline(always)]
-                            || {
-                                let $simd = token;
-                                $op
-                            },
-                        )
-                    }
+                // Sse4_2 (pshufb) downgrades Avx2/Avx-512 to 128-bit lanes;
+                // Sse2 is the ambient baseline below it.
+                if let Some(token) = level.as_sse4_2() {
+                    $crate::__dispatch_with_token!(Some(token), $simd => $op)
+                } else {
+                    $crate::__dispatch_with_token!(level.as_sse2(), $simd => $op)
                 }
             }
-            _ => match level {
-                $crate::fearless_simd::Level::Fallback(token) => {
-                    $crate::fearless_simd::Simd::vectorize(
-                        token,
-                        #[inline(always)]
-                        || {
-                            let $simd = token;
-                            $op
-                        },
-                    )
-                }
-                _ => unreachable!("no-SIMD target holds only the fallback level"),
-            },
+            _ => $crate::__dispatch_with_token!($simd => $op),
         }
+    }};
+}
+
+/// Vectorizes `$op` for the token in `$option`, or the scalar `Fallback`
+/// backend when `None` (or when no option is given).
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __dispatch_with_token {
+    ($option:expr, $simd:pat => $op:expr) => {{
+        match $option {
+            Some(token) => $crate::fearless_simd::Simd::vectorize(
+                token,
+                #[inline(always)]
+                || {
+                    let $simd = token;
+                    $op
+                },
+            ),
+            None => $crate::__dispatch_with_token!($simd => $op),
+        }
+    }};
+    ($simd:pat => $op:expr) => {{
+        let token = $crate::fearless_simd::Fallback::new();
+        $crate::fearless_simd::Simd::vectorize(
+            token,
+            #[inline(always)]
+            || {
+                let $simd = token;
+                $op
+            },
+        )
     }};
 }
 
@@ -354,6 +344,21 @@ mod tests {
             [0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0xb3, 0xb3, 0xe5, 0x92, 0x8f, 0, 0, 0, 0];
         let mut out = [0_u32; 4];
         let (written, consumed) = dispatch!(fearless_simd::Level::baseline(), simd => decode_3byte_run(simd, &bytes, &mut out));
+        assert_eq!(written, 4);
+        assert_eq!(consumed, 12);
+        assert_eq!(out, [0x4e2d, 0x6587, 0x6cf3, 0x548f]);
+    }
+
+    /// A `Fallback` level must decode identically to the SIMD path.
+    #[test]
+    fn fallback_dispatch_decodes_the_same_cjk() {
+        let bytes =
+            [0xe4, 0xb8, 0xad, 0xe6, 0x96, 0x87, 0xe6, 0xb3, 0xb3, 0xe5, 0x92, 0x8f, 0, 0, 0, 0];
+        let mut out = [0_u32; 4];
+        let (written, consumed) = dispatch!(
+            fearless_simd::Level::fallback(),
+            simd => decode_3byte_run(simd, &bytes, &mut out)
+        );
         assert_eq!(written, 4);
         assert_eq!(consumed, 12);
         assert_eq!(out, [0x4e2d, 0x6587, 0x6cf3, 0x548f]);
