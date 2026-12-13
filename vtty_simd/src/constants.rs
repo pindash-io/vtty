@@ -77,21 +77,21 @@ pub(crate) mod transcode {
     pub(crate) const TAIL_IDX: [u8; 16] =
         [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31];
 
-    /// Maximum code points emitted by one `transcode_block` pass; three
-    /// 16-byte ASCII `widen` steps plus one 6-byte `decode_utf8_12` step.
-    pub(crate) const BLOCK_MAX_OUTPUT: usize = 54;
+    /// Bytes decoded per block: the 64-byte bitmask window.
+    pub(crate) const BLOCK_DECODE_LEN: usize = 64;
 
     /// Lookahead window required by `transcode_block`; 64 bytes for the
     /// bitmask window plus 12 bytes of tail overlap for the final 16-byte
     /// load.
     pub(crate) const BLOCK_WINDOW_LEN: usize = 76;
 
-    /// Bytes decoded per block: the 64-byte bitmask window.
-    pub(crate) const BLOCK_DECODE_LEN: usize = 64;
-
     /// [`BLOCK_DECODE_LEN`] plus one lookahead byte to resolve the last end
     /// bit: `block[0..65]`.
     pub(crate) const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
+
+    /// Maximum code points emitted by one `transcode_block` pass; three
+    /// 16-byte ASCII `widen` steps plus one 6-byte `decode_utf8_12` step.
+    pub(crate) const BLOCK_MAX_OUTPUT: usize = 54;
 
     /// `end_mask` for a 64-byte window of thirty-two 2-byte code points.
     pub(crate) const END_MASK_2BYTE: u64 = 0xaaaa_aaaa_aaaa_aaaa;
