@@ -15,7 +15,10 @@
 use fearless_simd::prelude::*;
 use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
-use crate::constants::{DEL, LEAD_IDX, PAYLOAD_MASK, SPACE, TAIL_IDX};
+use crate::constants::{
+    BLOCK_DECODE_LEN, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, DEL, LEAD_IDX, PAYLOAD_MASK, SHUF_3BYTE,
+    SPACE, TAIL_IDX, WINDOW_LEN,
+};
 use crate::simd::{decode_3byte, finish_u32x4_3byte};
 use crate::utf8::decode_utf8_n;
 
@@ -304,21 +307,6 @@ fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     (written, pos)
 }
 
-/// Maximum code points emitted by one `transcode_block` pass; three 16-byte
-/// ASCII `widen` steps plus one 6-byte `decode_utf8_12` step.
-const BLOCK_MAX_OUTPUT: usize = 54;
-
-/// Lookahead window required by `transcode_block`; 64 bytes for the bitmask
-/// window plus 12 bytes of tail overlap for the final 16-byte load.
-const BLOCK_WINDOW_LEN: usize = 76;
-
-/// Bytes decoded per block: the 64-byte bitmask window.
-const BLOCK_DECODE_LEN: usize = 64;
-
-/// [`BLOCK_DECODE_LEN`] plus one lookahead byte to resolve the last end bit:
-/// `block[0..65]`.
-const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
-
 /// Decodes one 76-byte lookahead window into `out`, emitting at most
 /// [`BLOCK_MAX_OUTPUT`] code points and returning
 /// `(code_points_written, bytes_consumed)`.
@@ -499,6 +487,61 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
         widen_ascii16(d, &mut dchunks[3]);
         written += BLOCK_DECODE_LEN;
         pos += BLOCK_DECODE_LEN;
+    }
+
+    // Pure 2-byte streak: deinterleave and decode 64 bytes to 32 `u32` while
+    // both buffers hold.
+    let lead_sh = u8x16::load_array(simd, LEAD_IDX);
+    let tail_sh = u8x16::load_array(simd, TAIL_IDX);
+    let eighty = simd.splat_u8x16(0x80);
+    let five_f = simd.splat_u8x16(0x5f);
+    while out.len().saturating_sub(written) >= 32
+        && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<BLOCK_DECODE_LEN>())
+    {
+        let chunks = chunk.as_chunks::<16>().0;
+        let a = u8x16::load_array(simd, chunks[0]);
+        let b = u8x16::load_array(simd, chunks[1]);
+        let c = u8x16::load_array(simd, chunks[2]);
+        let d = u8x16::load_array(simd, chunks[3]);
+        let leads0 = simd.concat_swizzle_dyn_u8x16(a, b, lead_sh);
+        let leads1 = simd.concat_swizzle_dyn_u8x16(c, d, lead_sh);
+        // Every lead in `0xc2..=0xdf` (`lead - 0x80 <= 0x5f`); on validated
+        // UTF-8 that is exactly 32 consecutive 2-byte code points.
+        let range = simd.sub_u8x16(leads0, eighty) | simd.sub_u8x16(leads1, eighty);
+        if simd.to_bitmask_mask8x16(simd.simd_gt_u8x16(range, five_f)) != 0 {
+            break;
+        }
+        let tails0 = simd.concat_swizzle_dyn_u8x16(a, b, tail_sh);
+        let tails1 = simd.concat_swizzle_dyn_u8x16(c, d, tail_sh);
+        let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<32>()) else {
+            break;
+        };
+        let dchunks = dst.as_chunks_mut::<16>().0;
+        decode_2byte16(simd, leads0, tails0, &mut dchunks[0]);
+        decode_2byte16(simd, leads1, tails1, &mut dchunks[1]);
+        written += 32;
+        pos += BLOCK_DECODE_LEN;
+    }
+
+    // Pure 3-byte streak: decode four 3-byte code points (12 bytes) per step.
+    let sh = u8x16::load_array(simd, SHUF_3BYTE);
+    let lead_hi = simd.splat_u32x4(0x00f0_0000);
+    let lead_e = simd.splat_u32x4(0x00e0_0000);
+    while out.len().saturating_sub(written) >= 4
+        && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<16>())
+    {
+        let v = u8x16::load_array_ref(simd, chunk);
+        let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast::<u32x4<S>>();
+        // `SHUF_3BYTE` puts each lead at byte 2; its top nibble must be `0xe`.
+        if simd.to_bitmask_mask32x4(simd.simd_ne_u32x4(perm & lead_hi, lead_e)) != 0 {
+            break;
+        }
+        let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>()) else {
+            break;
+        };
+        *dst = finish_u32x4_3byte(simd, perm);
+        written += 4;
+        pos += 12;
     }
 
     // 76-byte lookahead vector loop, then the scalar tail.

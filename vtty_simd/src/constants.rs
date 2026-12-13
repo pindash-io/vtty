@@ -62,3 +62,22 @@ pub(crate) const LEAD_IDX: [u8; 16] = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22
 /// Odd byte indices of a 32-byte span: the two-byte tail bytes.
 #[cfg(feature = "transcode")]
 pub(crate) const TAIL_IDX: [u8; 16] = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31];
+
+/// Maximum code points emitted by one `transcode_block` pass; three 16-byte
+/// ASCII `widen` steps plus one 6-byte `decode_utf8_12` step.
+#[cfg(feature = "transcode")]
+pub(crate) const BLOCK_MAX_OUTPUT: usize = 54;
+
+/// Lookahead window required by `transcode_block`; 64 bytes for the bitmask
+/// window plus 12 bytes of tail overlap for the final 16-byte load.
+#[cfg(feature = "transcode")]
+pub(crate) const BLOCK_WINDOW_LEN: usize = 76;
+
+/// Bytes decoded per block: the 64-byte bitmask window.
+#[cfg(feature = "transcode")]
+pub(crate) const BLOCK_DECODE_LEN: usize = 64;
+
+/// [`BLOCK_DECODE_LEN`] plus one lookahead byte to resolve the last end bit:
+/// `block[0..65]`.
+#[cfg(feature = "transcode")]
+pub(crate) const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
