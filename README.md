@@ -18,34 +18,24 @@
 
 ### Core
 
-| crate                        | purpose                                                                                         |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| [`vtty`](vtty)               | Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and `no_std` support. |
-| [`vtty_simd`](vtty_simd)     | SWAR and SIMD byte-scanning and UTF-8 transcoding primitives.                                   |
-| [`vtty_core`](vtty_core)     | `Perform` contract, terminal model types, and protocol reply builders.                          |
-| [`vtty_status`](vtty_status) | OSC 7501 Program Status Protocol codec and `Perform` hook.                                      |
-| [`vtty_width`](vtty_width)   | Unicode 18.0 display cell widths and streaming emoji segmentation.                              |
+| crate                        | purpose                                                  |
+| ---------------------------- | -------------------------------------------------------- |
+| [`vtty`](vtty)               | Zero-allocation, panic-free DEC VT500 parser.            |
+| [`vtty_simd`](vtty_simd)     | SIMD byte scanning and UTF-8 transcoding.                |
+| [`vtty_core`](vtty_core)     | `Perform` contract and terminal model types.             |
+| [`vtty_status`](vtty_status) | OSC 7501 Program Status Protocol.                        |
+| [`vtty_width`](vtty_width)   | Unicode 18.0 display cell widths and emoji segmentation. |
 
 ### Experimental
 
 > Work in progress — APIs and protocol coverage are still evolving.
 
-| crate                            | purpose                                                          |
-| -------------------------------- | ---------------------------------------------------------------- |
-| [`vtty_codec`](vtty_codec)       | Compact `no_std` binary `Encode` and `Decode`.                   |
-| [`vtty_grapheme`](vtty_grapheme) | UAX #29 grapheme cluster segmentation with terminal cell widths. |
-| [`vtty_screen`](vtty_screen)     | Minimal cell-grid terminal screen driven by a `Perform` sink.    |
-| [`vtty_ffi`](vtty_ffi)           | C ABI bindings over the `vtty` parser.                           |
-
-## Features
-
-- **`no_std`**: enabled by default across the parser, codec, and width crates.
-- **Safety**: `#![forbid(unsafe_code)]`; no `unwrap`/`expect`/`panic` on any runtime path.
-- **Zero-allocation**: bulk `print_bytes` / `print_codepoints` and coalesced `print_sgr`/`print_cup`/`print_line` callbacks; a parser is inline state plus one bounded `OSC` payload buffer.
-- **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (SSE4.2/SSE2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
-- **UTF-8 & Width**: maximal-subpart substitution, 8-bit C1 controls, cross-chunk split code point/sequence state, and streaming Unicode 18.0 display width (`vtty_width`).
-- **Replies**: `reply` (default) formats DECRQSS/DECRQM/XTGETTCAP answers; `termcap` adds the `Cap`/`CapValue` table; `status` adds the `OSC 7501` codec.
-- **Serialization**: compact, `no_std`, zero-allocation `Encode`/`Decode` codec ([`vtty_codec`](vtty_codec), experimental) for events, replies, and terminal state.
+| crate                            | purpose                                    |
+| -------------------------------- | ------------------------------------------ |
+| [`vtty_codec`](vtty_codec)       | Compact `no_std` binary `Encode`/`Decode`. |
+| [`vtty_grapheme`](vtty_grapheme) | UAX #29 grapheme cluster segmentation.     |
+| [`vtty_screen`](vtty_screen)     | Minimal cell-grid terminal screen.         |
+| [`vtty_ffi`](vtty_ffi)           | C ABI bindings over the parser.            |
 
 ## Install
 
