@@ -12,13 +12,31 @@
 //! ```
 //! use vtty_status::ProgramStatus;
 //!
-//! let status = ProgramStatus::parse(b"state=working:progress=42").unwrap();
-//! assert_eq!(status.progress, Some(42));
+//! let status = ProgramStatus::parse(b"state=working:progress=75").unwrap();
+//! assert_eq!(status.progress, Some(75));
 //!
 //! let mut seq = Vec::new();
 //! status.write_osc(&mut seq);
 //! assert!(seq.starts_with(b"\x1b]7501;"));
 //! ```
+//!
+//! A `Perform` sink receives typed reports through [`PerformProgramStatus`]:
+//!
+//! ```
+//! use vtty_core::Perform;
+//! use vtty_status::{PerformProgramStatus, ProgramStatus};
+//!
+//! struct Screen;
+//!
+//! impl Perform for Screen {}
+//!
+//! impl PerformProgramStatus for Screen {
+//!     fn program_status(&mut self, _status: ProgramStatus) {
+//!         // OSC 7501 state arrived.
+//!     }
+//! }
+//! ```
+//!
 //! Spec: <https://www.superlogical.com/rex/docs/build/program-status>.
 #![forbid(unsafe_code)]
 #![no_std]

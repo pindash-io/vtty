@@ -6,6 +6,12 @@ C ABI over the `vtty` parser, declared in `vtty_ffi.h`.
 
 The state behind the opaque pointer is a [`vtty::State`](https://docs.rs/vtty_core/latest/vtty_core/state/struct.State.html) byte cursor.
 
+## Features
+
+- `simd` (default): SIMD scanning via `vtty/simd`.
+- `simd_transcode`: SIMD UTF-8 to UTF-32 transcode via
+  `vtty/simd_transcode`.
+
 ## Usage
 
 ```c
@@ -22,11 +28,13 @@ vt_line_range(s, 1, &start, &end);  // start=6, end=11
 vt_free(s);
 ```
 
-API: `vt_version` · `vt_new` · `vt_free` · `vt_reset` · `vt_advance` ·
+## API
+
+`vt_version` · `vt_new` · `vt_free` · `vt_reset` · `vt_advance` ·
 `vt_flush` · `vt_text` · `vt_text_len` · `vt_cursor` · `vt_line_count` ·
 `vt_cursor_row` · `vt_cursor_col` · `vt_line_range`.
 
-Build.
+## Build
 
 `cargo build -p vtty_ffi` (cdylib + staticlib).
 

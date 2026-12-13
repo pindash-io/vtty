@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking:** Removed `Parser::with_simd`; SIMD is a compile-time feature (`simd`) with runtime level detection via `Scanner`.
 - **Breaking:** `vtty_codec::{EncodeError, DecodeError}` are now `#[non_exhaustive]`, and `EncodeError` gained an `UnknownVariant` variant (an unknown `#[non_exhaustive]` enum variant now errors instead of panicking).
 - Moved the SIMD UTF-8 transcode (tables + block kernel) from `vtty` to `vtty_simd` behind the `vtty_simd/transcode` feature; `vtty`'s `simd_transcode` now forwards to it.
+- `vtty_simd::dispatch!` now routes a `Fallback` level to the scalar kernels instead of panicking; the `simd` feature compiles the scalar `Fallback` backend.
 - Moved the DEC Special Graphics glyph table into `Charset` as a 32-entry array; `Charset::Dec.map` no longer range-checks before the lookup.
 - Updated `vtty_width` to derive zero-cell signs from the ICU4X `GeneralCategory`.
 - Updated ICU4X to `=2.4.0` and `parley_emoji` to `0.14.0`.
