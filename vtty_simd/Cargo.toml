@@ -14,9 +14,10 @@ all-features = true
 
 [features]
 default = ["simd"]
-# Vectorized scans on the architecture baseline (SSE2 on x86, NEON on
-# aarch64), selected by the `dispatch!` macro.
-simd = ["dep:fearless_simd", "fearless_simd/std"]
+# Vectorized scans on the architecture baseline (SSE4.2 with an SSE2 fallback
+# on x86, NEON on aarch64), selected by the `dispatch!` macro. The scalar
+# `Fallback` backend is compiled too, so a `Fallback` level still dispatches.
+simd = ["dep:fearless_simd", "fearless_simd/std", "fearless_simd/force_support_fallback"]
 # SIMD UTF-8 to UTF-32 transcode (compile-time lookup tables). Implies `simd`.
 transcode = ["simd"]
 
