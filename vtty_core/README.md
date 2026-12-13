@@ -24,6 +24,12 @@ byte-cursor [`State`](https://docs.rs/vtty_core/latest/vtty_core/state/struct.St
 
 There is no parser here: `vtty` supplies that.
 
+## Features
+
+- `reply`: DECRQSS/DECRQM/XTGETTCAP answer formatting (`Reply`).
+- `termcap`: XTGETTCAP terminfo capability table (`Cap`/`CapValue`);
+  implies `reply`.
+
 ## Usage
 
 [`Recording`](https://docs.rs/vtty_core/latest/vtty_core/event/struct.Recording.html) is a [`Perform`](https://docs.rs/vtty_core/latest/vtty_core/perform/trait.Perform.html) sink that keeps the events instead of drawing
@@ -41,12 +47,6 @@ assert_eq!(
     vec![Event::PrintBytes(b"hi".to_vec()), Event::Execute(b'\n')],
 );
 ```
-
-## Features
-
-- `reply`: DECRQSS/DECRQM/XTGETTCAP answer formatting (`Reply`).
-- `termcap`: XTGETTCAP terminfo capability table (`Cap`/`CapValue`);
-  implies `reply`.
 
 ## Stability
 

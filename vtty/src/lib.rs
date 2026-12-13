@@ -1,7 +1,7 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Zero-allocation, panic-free DEC VT500 terminal parser with SIMD scanning,
+//! Zero-allocation, panic-free DEC VT500 parser with SIMD scanning,
 //! UTF-8 decoding, and `no_std` support.
 //!
 //! `vtty` turns bytes into typed events via the `Perform` callback trait and
@@ -13,6 +13,34 @@
 //! [A parser for DEC's ANSI-compatible video terminals].
 //!
 //! [A parser for DEC's ANSI-compatible video terminals]: https://vt100.net/emu/dec_ansi_parser
+//!
+//! ## Features
+//!
+//! - **`no_std`**: the crate is `#![no_std]`; no `std` dependency.
+//! - **Safety**: `#![forbid(unsafe_code)]`; no `unwrap`/`expect`/`panic` on any
+//!   runtime path.
+//! - **Zero-allocation**: bulk `print_bytes` / `print_codepoints` and coalesced
+//!   `print_sgr`/`print_cup`/`print_line` callbacks; inline state plus one
+//!   bounded `OSC` payload buffer.
+//! - **SIMD**: `simd` (default) enables boundary scanning and UTF-8 validation
+//!   (SSE4.2/SSE2/NEON via `fearless_simd`); `simd_transcode` adds the SIMD
+//!   UTF-8 to UTF-32 path.
+//! - **UTF-8**: maximal-subpart substitution, 8-bit C1 controls, and
+//!   cross-chunk split code point/sequence state.
+//! - **Replies**: `reply` (default) formats DECRQSS/DECRQM/XTGETTCAP
+//!   answers; `termcap` adds the `Cap`/`CapValue` table; `status` adds the
+//!   `OSC 7501` codec.
+//!
+//! ## Fused callbacks
+//!
+//! - [`print_line`](Perform::print_line): a printable ASCII run plus a bare
+//!   `\n`.
+//! - [`print_crlf_line`](Perform::print_crlf_line): a printable ASCII run plus
+//!   `\r\n`.
+//! - [`print_cup`](Perform::print_cup): a CUP/HVP position (`CSI r;c H`/`f`)
+//!   plus the printable run after it.
+//!
+//! Override them when the fused form renders differently from the split one.
 //!
 //! ## Usage
 //!
@@ -36,27 +64,6 @@
 //! parser.advance(&mut screen, b"\x1b[1;31mhello\x1b[0m");
 //! ```
 //!
-//! With `simd` (default), the parser uses SIMD scanning and UTF-8
-//! validation.
-//!
-//! Fused callbacks ([`print_line`](Perform::print_line),
-//! [`print_crlf_line`](Perform::print_crlf_line), and
-//! [`print_cup`](Perform::print_cup)) collapse a printable run with its
-//! trailing `\n`/`\r\n`/CUP into one callback; override them when the fused
-//! form renders differently from the split one.
-//!
-//! ## Features
-//!
-//! - Safety: `#![forbid(unsafe_code)]`; malformed PTY input never crashes.
-//! - Zero-allocation: one `print_bytes` per ASCII run, one `print_codepoints`
-//!   per non-ASCII run; CSI/OSC/DCS state is inline.
-//! - `no_std`: `simd` (default) enables SIMD scanning and UTF-8 validation;
-//!   `simd_transcode` adds the SIMD UTF-8 to UTF-32 path.
-//! - UTF-8: maximal-subpart substitution; 8-bit C1 controls (DEC "anywhere").
-//! - Wire protocols (on by default, opt out with `default-features = false`):
-//!   `reply` (DECRQSS/DECRQM/XTGETTCAP), `termcap` (`Cap`/`CapValue`, implies
-//!   `reply`), `status` (`OSC 7501` `ProgramStatus`).
-//!
 //! ## Test
 //!
 //! ```bash
@@ -64,7 +71,6 @@
 //! cargo test -p vtty --test vt_differential -- --nocapture     # parity vs vte
 //! cargo test -p vtty --test vt_differential_rio -- --nocapture # parity vs rio-vt
 //! ```
-//!
 
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]

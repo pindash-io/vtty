@@ -16,13 +16,13 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 
 ## Design invariants
 
-- **`no_std` by default**: enabled across the parser, codec, and width crates.
-- **Safety & panic-free hot path**: `#![forbid(unsafe_code)]`; no `unwrap`/`panic` on any runtime path, with `.expect()` restricted strictly to SIMD CPU feature detection invariants in `vtty_simd`.
+- **`no_std` by default**: the parser, codec, and width crates are `#![no_std]`.
+- **Safety & panic-free hot path**: `#![forbid(unsafe_code)]`; no `unwrap`/`expect`/`panic` on any runtime path.
 - **Zero-allocation**: `Parser::advance` dispatches bulk `print_bytes` / `print_codepoints` and coalesced `print_sgr`/`print_cup`/`print_line` callbacks to a `Perform` sink without heap allocation; a parser is inline state plus one bounded `OSC` payload buffer (the owned `Event` API via `parse_events` is for tests/tooling only).
-- **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (AVX2/SSE4.2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
+- **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (SSE4.2/SSE2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
 - **Inline hot paths**: `#[inline(always)]` on the parser and width dispatchers is unconditional to avoid call-frame overhead across crate boundaries.
 - **Byte-accurate UTF-8 & Width**: maximal-subpart substitution (`U+FFFD`), 8-bit C1 controls, cross-chunk split code point/sequence state carried in `Parser`, and streaming Unicode 18.0 display width (`vtty_width`).
-- **Feature-gated wire protocols**: `reply` (default) formats DECRQSS/DECRQM/DA answers; `termcap` adds the XTGETTCAP table; `status` adds the `OSC 7501` codec; `vtty_codec` (experimental) provides a compact, `no_std`, zero-allocation `Encode`/`Decode` codec.
+- **Feature-gated wire protocols**: `reply` (default) formats DECRQSS/DECRQM/XTGETTCAP answers; `termcap` adds the `Cap`/`CapValue` table; `status` adds the `OSC 7501` codec.
 
 ## Resource limits
 
@@ -96,7 +96,7 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 
 - `trailing_partial` detects a split code point; the partial is carried in `Parser`. `decode_utf8` dispatches multi-byte runs; with `simd` it validates a window via `simdutf8` and batch-dispatches (ASCII via `print_bytes`, non-ASCII via `print_codepoints`, C1 via `execute`).
 - Malformed input follows W3C "Substitution of Maximal Subparts": one `U+FFFD` per invalid maximal subpart; standalone C1 keeps `execute` semantics (same as `vte`, `rio-vt`, ghostty).
-- `simd`: `vtty_simd` provides the boundary scans; SWAR for short runs, `fearless_simd` runtime dispatch (AVX2 / SSE4.2 / SSE2 on x86, NEON on aarch64; with `with_baseline()` for `const` contexts) for long ones.
+- `simd`: `vtty_simd` provides the boundary scans; SWAR for short runs, `fearless_simd` runtime dispatch (SSE4.2 / SSE2 on x86, NEON on aarch64 — 128-bit lanes only; a `Fallback` level runs the scalar kernels; `with_baseline()` for `const` contexts) for long ones.
 - `simd_transcode`: `vtty_simd::transcode_utf8` transcodes a validated window in 76-byte lookahead blocks (64-byte end-of-code-point mask + 12-byte overlap) via a 16-byte ASCII `widen` fast path, the `0x924` 4×3-byte fast path, and `UTF8BIGINDEX`/`SHUFUTF8` shuffle tables computed by `const fn`.
 
 

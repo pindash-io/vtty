@@ -6,7 +6,7 @@
 //! [`Encode`] turns a value into a canonical byte stream and [`Decode`] turns
 //! that stream back into a value. The codec is generic: any type that
 //! implements the two traits round-trips, including the `vtty_core` model
-//! types and `VTState` when its feature is on.
+//! types, the reference `State` sink, and `vtty_status::ProgramStatus`.
 //!
 //! ## Usage
 //!

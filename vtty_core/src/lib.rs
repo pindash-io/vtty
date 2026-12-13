@@ -11,6 +11,12 @@
 //!
 //! There is no parser here: `vtty` supplies that.
 //!
+//! ## Features
+//!
+//! - `reply`: DECRQSS/DECRQM/XTGETTCAP answer formatting (`Reply`).
+//! - `termcap`: XTGETTCAP terminfo capability table (`Cap`/`CapValue`);
+//!   implies `reply`.
+//!
 //! ## Usage
 //!
 //! [`Recording`] is a [`Perform`] sink that keeps the events instead of drawing
@@ -28,12 +34,6 @@
 //!     vec![Event::PrintBytes(b"hi".to_vec()), Event::Execute(b'\n')],
 //! );
 //! ```
-//!
-//! ## Features
-//!
-//! - `reply`: DECRQSS/DECRQM/XTGETTCAP answer formatting (`Reply`).
-//! - `termcap`: XTGETTCAP terminfo capability table (`Cap`/`CapValue`);
-//!   implies `reply`.
 //!
 //! ## Stability
 //!

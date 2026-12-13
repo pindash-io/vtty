@@ -20,6 +20,22 @@ Display cell widths and emoji segmentation for terminals.
 symbol-to-code binding, the invariants, and the Unicode conformance counts
 with the deliberate terminal overrides.
 
+## Features
+
+- `baked` (default): compile-time-generated emoji + width table
+  (produced by `build.rs`).
+- `icu`: runtime ICU4X property lookups, an alternative to `baked` (also
+  used by the differential test).
+- `simd` (default): vectorized first-non-ASCII scan in the width fast
+  paths.
+- `trie`: experimental `CodePointTrie` two-level lookup (built alongside
+  the packtab tables; not the default).
+
+With neither `baked` nor `icu`, the ASCII/CJK/PUA fast paths still
+resolve correctly; the composite emoji/width lookup degrades to width 1,
+and `Gcb` reports `Other` for every char, so grapheme segmentation falls
+back to one cluster per char.
+
 ## Usage
 
 ```rust
@@ -40,22 +56,6 @@ assert_eq!(cell_advance(16.0, 10.0), 20.0); // 1.6 cells snaps to 2 cells
 - Emoji segmentation: `mark_attaches`, `mark_is_stray`, `is_vs_base`,
   `is_vs_target`, `is_zwj_target`.
 - `Properties`: packed emoji flags and width in one lookup.
-
-## Features
-
-- `baked` (default): compile-time-generated emoji + width table
-  (produced by `build.rs`).
-- `icu`: runtime ICU4X property lookups, an alternative to `baked` (also
-  used by the differential test).
-- `simd` (default): vectorized first-non-ASCII scan in the width fast
-  paths.
-- `trie`: experimental `CodePointTrie` two-level lookup (built alongside
-  the packtab tables; not the default).
-
-With neither `baked` nor `icu`, the ASCII/CJK/PUA fast paths still
-resolve correctly; the composite emoji/width lookup degrades to width 1,
-and `Gcb` reports `Other` for every char, so grapheme segmentation falls
-back to one cluster per char.
 
 ## Credits
 

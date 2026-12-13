@@ -4,7 +4,7 @@
 
 # vtty
 
-**Zero-allocation, panic-free DEC VT500 terminal parser with SIMD scanning, UTF-8 decoding, and `no_std` support.**
+**Zero-allocation, panic-free DEC VT500 parser with SIMD scanning, UTF-8 decoding, and `no_std` support.**
 
 [![crates.io](https://img.shields.io/crates/v/vtty.svg)](https://crates.io/crates/vtty)
 [![docs.rs](https://docs.rs/vtty/badge.svg)](https://docs.rs/vtty)
@@ -20,7 +20,7 @@
 
 | crate                        | purpose                                                                                         |
 | ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| [`vtty`](vtty)               | Zero-allocation, panic-free DEC VT500 terminal parser with UTF-8 decoding and `no_std` support. |
+| [`vtty`](vtty)               | Zero-allocation, panic-free DEC VT500 parser with UTF-8 decoding and `no_std` support. |
 | [`vtty_simd`](vtty_simd)     | SWAR and SIMD byte-scanning and UTF-8 transcoding primitives.                                   |
 | [`vtty_core`](vtty_core)     | `Perform` contract, terminal model types, and protocol reply builders.                          |
 | [`vtty_status`](vtty_status) | OSC 7501 Program Status Protocol codec and `Perform` hook.                                      |
@@ -42,9 +42,9 @@
 - **`no_std`**: enabled by default across the parser, codec, and width crates.
 - **Safety**: `#![forbid(unsafe_code)]`; no `unwrap`/`expect`/`panic` on any runtime path.
 - **Zero-allocation**: bulk `print_bytes` / `print_codepoints` and coalesced `print_sgr`/`print_cup`/`print_line` callbacks; a parser is inline state plus one bounded `OSC` payload buffer.
-- **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (AVX2/SSE4.2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
+- **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (SSE4.2/SSE2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
 - **UTF-8 & Width**: maximal-subpart substitution, 8-bit C1 controls, cross-chunk split code point/sequence state, and streaming Unicode 18.0 display width (`vtty_width`).
-- **Replies**: `reply` (default) formats DECRQSS/DECRQM/DA answers; `termcap` adds the XTGETTCAP table; `status` adds the `OSC 7501` codec.
+- **Replies**: `reply` (default) formats DECRQSS/DECRQM/XTGETTCAP answers; `termcap` adds the `Cap`/`CapValue` table; `status` adds the `OSC 7501` codec.
 - **Serialization**: compact, `no_std`, zero-allocation `Encode`/`Decode` codec ([`vtty_codec`](vtty_codec), experimental) for events, replies, and terminal state.
 
 ## Install
@@ -83,11 +83,14 @@ Owned events, replies and terminal state round-trip through a compact, `no_std` 
 use vtty_codec::{decode_from_slice, encode_to_vec};
 use vtty::{Event, Parser};
 
-let mut parser = Parser::new();
-let events = parser.parse_events(b"\x1b[1;31mhi");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut parser = Parser::new();
+    let events = parser.parse_events(b"\x1b[1;31mhi");
 
-let bytes = encode_to_vec(&events)?;
-assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
+    let bytes = encode_to_vec(&events)?;
+    assert_eq!(decode_from_slice::<Vec<Event>>(&bytes)?, events);
+    Ok(())
+}
 ```
 
 ## Benchmarks
