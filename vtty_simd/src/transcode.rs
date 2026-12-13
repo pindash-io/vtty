@@ -3,14 +3,20 @@
 
 // Adapted from simdutf (MIT/Apache-2.0, Copyright 2021 The simdutf authors):
 // <https://github.com/simdutf/simdutf>.
+//
+// Adapted from xutf (MIT, Copyright 2026 Can Bölük):
+// <https://github.com/can1357/xutf>.
 
-//! SIMD UTF-8 to UTF-32 transcode: a 64-byte block kernel plus a scalar fallback.
+//! SIMD UTF-8 to UTF-32 transcode: per-width streak and block fast paths plus
+//! a scalar fallback.
 //!
-//! The shuffle and big-index tables reimplement [simdutf]'s
-//! `shufutf8`/`utf8bigindex` algorithm as `const fn`, so no table data is
-//! checked in.
+//! The ASCII, 2-byte, and 4-byte fast paths adapt [xutf]'s kernels; the
+//! 3-byte path and shuffle/big-index tables reimplement [simdutf]'s `0x924`
+//! fast path and `shufutf8`/`utf8bigindex` tables as `const fn`, so no table
+//! data is checked in.
 //!
 //! [simdutf]: <https://github.com/simdutf/simdutf>
+//! [xutf]: <https://github.com/can1357/xutf>
 
 use fearless_simd::prelude::*;
 use fearless_simd::{Simd, u8x16, u16x8, u32x4};
