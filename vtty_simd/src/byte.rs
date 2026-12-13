@@ -1,35 +1,11 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Byte classes shared by the SWAR scanners in [`crate::swar`] and the vector
-//! ones in [`crate::simd`]. Each class is defined once here so the two paths
-//! cannot drift apart.
+//! Byte-class predicates shared by the SWAR scanners in [`crate::swar`] and
+//! the vector ones in [`crate::simd`]; the byte constants live in
+//! [`crate::constants`].
 
-/// `CAN`: cancels the sequence in progress.
-pub const CAN: u8 = 0x18;
-
-/// `SUB`: cancels the sequence in progress.
-pub const SUB: u8 = 0x1a;
-
-/// `ESC`: introduces a sequence, and terminates a string in 8-bit mode.
-pub const ESC: u8 = 0x1b;
-
-/// Space.
-///
-/// The lowest printable ASCII byte.
-pub const SPACE: u8 = 0x20;
-
-/// The OSC parameter separator.
-pub const SEMICOLON: u8 = b';';
-
-/// Bits 5 and 6.
-///
-/// Clear exactly on C0 (`0x00..=0x1f`) and C1 (`0x80..=0x9f`), so `b &
-/// C0_C1_MASK == 0` tests both ranges at once.
-pub const C0_C1_MASK: u8 = 0x60;
-
-/// `DEL`: a C0 control, never printable and never part of a string payload.
-pub const DEL: u8 = 0x7f;
+use crate::constants::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB};
 
 /// Whether the byte is `ESC`.
 #[cfg(feature = "simd")]

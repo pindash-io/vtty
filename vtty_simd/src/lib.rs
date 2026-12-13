@@ -33,6 +33,7 @@ extern crate std;
 pub use fearless_simd;
 
 mod byte;
+mod constants;
 mod scanner;
 #[cfg(feature = "simd")]
 mod simd;
@@ -42,6 +43,7 @@ mod transcode;
 mod utf8;
 
 pub use byte::*;
+pub use constants::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB};
 pub use scanner::Scanner;
 #[cfg(feature = "simd")]
 pub use simd::{decode_3byte_run, first_esc, first_non_printable_ascii};

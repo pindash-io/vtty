@@ -1,0 +1,64 @@
+// Copyright © Fangdun Tsai <fundon@pindash.io>
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! Shared constants: byte classes, SWAR splats, and SIMD shuffle patterns.
+
+/// `CAN`: cancels the sequence in progress.
+pub const CAN: u8 = 0x18;
+
+/// `SUB`: cancels the sequence in progress.
+pub const SUB: u8 = 0x1a;
+
+/// `ESC`: introduces a sequence, and terminates a string in 8-bit mode.
+pub const ESC: u8 = 0x1b;
+
+/// The lowest printable ASCII byte.
+pub const SPACE: u8 = 0x20;
+
+/// The OSC parameter separator.
+pub const SEMICOLON: u8 = b';';
+
+/// Bits 5 and 6.
+///
+/// Clear exactly on C0 (`0x00..=0x1f`) and C1 (`0x80..=0x9f`), so `b &
+/// C0_C1_MASK == 0` tests both ranges at once.
+pub const C0_C1_MASK: u8 = 0x60;
+
+/// `DEL`: a C0 control, never printable and never part of a string payload.
+pub const DEL: u8 = 0x7f;
+
+/// Byte `0x01` in every lane of a 64-bit word.
+pub(crate) const SPLAT_01: u64 = 0x0101_0101_0101_0101;
+
+/// Byte `0x20` (space) in every lane of a 64-bit word.
+pub(crate) const SPLAT_SPACE: u64 = 0x2020_2020_2020_2020;
+
+/// Byte `0x60` in every lane of a 64-bit word.
+pub(crate) const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
+
+/// Byte `0x80` in every lane of a 64-bit word.
+pub(crate) const SPLAT_80: u64 = 0x8080_8080_8080_8080;
+
+/// Minimum run length that pays for the SIMD dispatch; below it the SWAR path
+/// is faster, and ANSI-dense input produces runs this short.
+#[cfg(feature = "simd")]
+pub(crate) const SIMD_MIN_RUN: usize = 16;
+
+/// One UTF-8 byte's seven payload bits.
+///
+/// The lead and continuation markers sit above them.
+#[cfg(feature = "transcode")]
+pub(crate) const PAYLOAD_MASK: u32 = 0x7f;
+
+/// Packs four consecutive 3-byte code points into four little-endian `u32`
+/// lanes: lane `i` holds `[b2, b1, b0, 0]` of code point `i`.
+#[cfg(feature = "simd")]
+pub(crate) const SHUF_3BYTE: [u8; 16] = [2, 1, 0, 0, 5, 4, 3, 0, 8, 7, 6, 0, 11, 10, 9, 0];
+
+/// Even byte indices of a 32-byte span: the two-byte lead bytes.
+#[cfg(feature = "transcode")]
+pub(crate) const LEAD_IDX: [u8; 16] = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
+
+/// Odd byte indices of a 32-byte span: the two-byte tail bytes.
+#[cfg(feature = "transcode")]
+pub(crate) const TAIL_IDX: [u8; 16] = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31];

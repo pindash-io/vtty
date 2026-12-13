@@ -15,8 +15,8 @@
 use fearless_simd::prelude::*;
 use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
-use crate::byte::{DEL, SPACE};
-use crate::simd::{PAYLOAD_MASK, decode_3byte, finish_u32x4_3byte};
+use crate::constants::{DEL, LEAD_IDX, PAYLOAD_MASK, SPACE, TAIL_IDX};
+use crate::simd::{decode_3byte, finish_u32x4_3byte};
 use crate::utf8::decode_utf8_n;
 
 /// 209 × 16-byte shuffle patterns, 16-byte aligned so a load never crosses a
@@ -257,6 +257,26 @@ fn decode_utf8_12<S: Simd>(
     }
 }
 
+/// Decodes 16 consecutive two-byte code points from deinterleaved lead and
+/// tail bytes; each code point fits in `u16`, so the u8 arithmetic widens
+/// once to `u16` and once more to `u32`.
+#[inline(always)]
+fn decode_2byte16<S: Simd>(simd: S, leads: u8x16<S>, tails: u8x16<S>, out: &mut [u32; 16]) {
+    let lead = leads & simd.splat_u8x16(0x1f);
+    let tail = tails & simd.splat_u8x16(0x3f);
+    let (l0, l1) = lead.widen();
+    let (t0, t1) = tail.widen();
+    let c0 = simd.shl_u16x8(l0, 6) | t0;
+    let c1 = simd.shl_u16x8(l1, 6) | t1;
+    let (w0, w1) = c0.widen();
+    let (w2, w3) = c1.widen();
+    let chunks = out.as_chunks_mut::<4>().0;
+    chunks[0] = w0.into();
+    chunks[1] = w1.into();
+    chunks[2] = w2.into();
+    chunks[3] = w3.into();
+}
+
 /// Transcodes validated UTF-8 to UTF-32 one code point at a time, returning
 /// `(code_points_written, bytes_consumed)`.
 fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
@@ -332,8 +352,7 @@ fn transcode_block<S: Simd>(
     // masks/shifts: a 4-byte code point is a little-endian u32 word, the same
     // arithmetic as `decode_utf8_n`.
     if end_mask == 0x8888_8888_8888_8888
-        && let Some([d0, d1, d2, d3]) =
-            out.first_chunk_mut::<16>().and_then(|d| d.as_chunks_mut::<4>().0.as_mut_array::<4>())
+        && let Some(dst) = out.first_chunk_mut::<16>()
     {
         let f7 = simd.splat_u32x4(0x07);
         let f3f = simd.splat_u32x4(0x3f);
@@ -346,11 +365,34 @@ fn transcode_block<S: Simd>(
             ((a | b) | (c | d)).into()
         };
         let chunks = window[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
-        *d0 = decode_le(chunks[0]);
-        *d1 = decode_le(chunks[1]);
-        *d2 = decode_le(chunks[2]);
-        *d3 = decode_le(chunks[3]);
+        let dchunks = dst.as_chunks_mut::<4>().0;
+        dchunks[0] = decode_le(chunks[0]);
+        dchunks[1] = decode_le(chunks[1]);
+        dchunks[2] = decode_le(chunks[2]);
+        dchunks[3] = decode_le(chunks[3]);
         return (16, 64);
+    }
+
+    // Thirty-two consecutive 2-byte code points (64 bytes) decode via lead/
+    // tail deinterleave, the same masks/shifts as `decode_utf8_n`.
+    if end_mask == 0xaaaa_aaaa_aaaa_aaaa
+        && let Some(dst) = out.first_chunk_mut::<32>()
+    {
+        let chunks = window[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
+        let a = u8x16::load_array(simd, chunks[0]);
+        let b = u8x16::load_array(simd, chunks[1]);
+        let c = u8x16::load_array(simd, chunks[2]);
+        let d = u8x16::load_array(simd, chunks[3]);
+        let lead_sh = u8x16::load_array(simd, LEAD_IDX);
+        let tail_sh = u8x16::load_array(simd, TAIL_IDX);
+        let leads0 = simd.concat_swizzle_dyn_u8x16(a, b, lead_sh);
+        let tails0 = simd.concat_swizzle_dyn_u8x16(a, b, tail_sh);
+        let leads1 = simd.concat_swizzle_dyn_u8x16(c, d, lead_sh);
+        let tails1 = simd.concat_swizzle_dyn_u8x16(c, d, tail_sh);
+        let dchunks = dst.as_chunks_mut::<16>().0;
+        decode_2byte16(simd, leads0, tails0, &mut dchunks[0]);
+        decode_2byte16(simd, leads1, tails1, &mut dchunks[1]);
+        return (32, 64);
     }
 
     let mut written = 0;
@@ -363,23 +405,10 @@ fn transcode_block<S: Simd>(
     {
         // Sixteen consecutive ASCII bytes widen to `u32` code points.
         if (end_mask & 0xffff) == 0xffff {
-            if let Some([d0, d1, d2, d3]) = out
-                .get_mut(written..)
-                .and_then(|s| s.first_chunk_mut::<16>())
-                .and_then(|d| d.as_chunks_mut::<4>().0.as_mut_array::<4>())
-            {
-                let v = u8x16::load_array_ref(simd, win16);
-                let (lo16, hi16) = v.widen();
-                let (q0, q1) = lo16.widen();
-                let (q2, q3) = hi16.widen();
-
-                *d0 = q0.into();
-                *d1 = q1.into();
-                *d2 = q2.into();
-                *d3 = q3.into();
-            } else {
+            let Some(dst16) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>()) else {
                 break;
-            }
+            };
+            widen_ascii16(u8x16::load_array_ref(simd, win16), dst16);
 
             written += 16;
             consumed += 16;
@@ -401,6 +430,19 @@ fn transcode_block<S: Simd>(
     }
 
     (written, consumed)
+}
+
+/// Widens 16 ASCII bytes to 16 `u32` code points.
+#[inline(always)]
+fn widen_ascii16<S: Simd>(v: u8x16<S>, out: &mut [u32; 16]) {
+    let (lo, hi) = v.widen();
+    let (q0, q1) = lo.widen();
+    let (q2, q3) = hi.widen();
+    let chunks = out.as_chunks_mut::<4>().0;
+    chunks[0] = q0.into();
+    chunks[1] = q1.into();
+    chunks[2] = q2.into();
+    chunks[3] = q3.into();
 }
 
 /// Transcodes validated UTF-8 to UTF-32 in 64-byte blocks (one end-of-code-
@@ -430,6 +472,34 @@ fn transcode_block<S: Simd>(
 pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
+
+    // Pure-ASCII streak: widen 64 bytes to 64 `u32` while both buffers hold.
+    let seven_f = simd.splat_u8x16(0x7f);
+    while out.len().saturating_sub(written) >= BLOCK_DECODE_LEN
+        && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<BLOCK_DECODE_LEN>())
+    {
+        let chunks = chunk.as_chunks::<16>().0;
+        let a = u8x16::load_array(simd, chunks[0]);
+        let b = u8x16::load_array(simd, chunks[1]);
+        let c = u8x16::load_array(simd, chunks[2]);
+        let d = u8x16::load_array(simd, chunks[3]);
+        if simd.to_bitmask_mask8x16(simd.simd_gt_u8x16((a | b) | (c | d), seven_f)) != 0 {
+            break;
+        }
+        let Some(dst) =
+            out.get_mut(written..).and_then(|s| s.first_chunk_mut::<BLOCK_DECODE_LEN>())
+        else {
+            break;
+        };
+
+        let dchunks = dst.as_chunks_mut::<16>().0;
+        widen_ascii16(a, &mut dchunks[0]);
+        widen_ascii16(b, &mut dchunks[1]);
+        widen_ascii16(c, &mut dchunks[2]);
+        widen_ascii16(d, &mut dchunks[3]);
+        written += BLOCK_DECODE_LEN;
+        pos += BLOCK_DECODE_LEN;
+    }
 
     // 76-byte lookahead vector loop, then the scalar tail.
     while out.len().saturating_sub(written) >= BLOCK_MAX_OUTPUT

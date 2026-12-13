@@ -5,15 +5,9 @@
 //!
 //! Eight bytes per iteration, `no_std`, no allocation.
 
-use crate::byte::{CAN, DEL, ESC, SEMICOLON, SUB};
-
-/// Byte-splat constants.
-///
-/// Byte `xx` repeated in every lane of a 64-bit word.
-const SPLAT_01: u64 = 0x0101_0101_0101_0101;
-const SPLAT_SPACE: u64 = 0x2020_2020_2020_2020;
-const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
-const SPLAT_80: u64 = 0x8080_8080_8080_8080;
+use crate::constants::{
+    CAN, DEL, ESC, SEMICOLON, SPLAT_01, SPLAT_80, SPLAT_C0_C1, SPLAT_SPACE, SUB,
+};
 
 /// SWAR byte-equality mask.
 ///
