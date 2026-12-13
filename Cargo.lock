@@ -1123,7 +1123,7 @@ dependencies = [
 
 [[package]]
 name = "vtty"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "bitflags",
  "rio-vt",
@@ -1150,7 +1150,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_codec"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "compact_str",
  "smallvec 2.0.0-rc.2",
@@ -1160,7 +1160,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_core"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "bitflags",
  "compact_str",
@@ -1170,7 +1170,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_ffi"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "vtty",
 ]
@@ -1192,7 +1192,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_grapheme"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "icu_segmenter",
  "vtty_simd",
@@ -1201,7 +1201,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_screen"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "bitflags",
  "vtty",
@@ -1212,14 +1212,14 @@ dependencies = [
 
 [[package]]
 name = "vtty_simd"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "fearless_simd",
 ]
 
 [[package]]
 name = "vtty_status"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "bases",
  "compact_str",
@@ -1228,7 +1228,7 @@ dependencies = [
 
 [[package]]
 name = "vtty_width"
-version = "0.3.0-beta.0"
+version = "0.3.0"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
