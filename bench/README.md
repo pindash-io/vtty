@@ -74,6 +74,11 @@ BENCH_CORPUS=/path/to/vtty-corpus cargo bench -p vtty_bench --bench vt_input -- 
 | truecolor_unique | **668 MiB/s** |
 | ansi_mixed       | **576 MiB/s** |
 
+> **Tip:** `vtty_screen` is experimental and has not yet been optimized. The
+> `vt_screen` table measures the parse + cell-grid pipeline at its current
+> un-tuned state, so treat it as a functional baseline, not a performance
+> target — the `vt_input` table above is the parser-throughput reference.
+
 Measured on Apple Silicon (aarch64). Numbers are medians of 20 Criterion samples from a full-suite run; throughput is sensitive to thermal throttling and CPU clock, so results vary run-to-run; treat as relative rankings rather than absolute figures.
 
 ## License
