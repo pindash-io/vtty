@@ -34,17 +34,6 @@ assert_eq!(screen.render_ansi_line(0), "hi\x1b[0;38;5;1mred\x1b[0m");
 
 <!-- cargo-rdme end -->
 
-## Usage
-
-```rust,ignore
-use vtty::Parser;
-use vtty_screen::Screen;
-
-let mut screen = Screen::new(80, 24);
-Parser::new().advance(&mut screen, b"\x1b[1;31mhello\x1b[0m\r\n");
-assert_eq!(screen.render_line(0), "hello");
-```
-
 ## License
 
 Licensed under either of
