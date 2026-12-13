@@ -30,14 +30,17 @@ fn cjk_width_makes_ambiguous_wide() {
     assert_eq!(cell_width('\u{2460}'), Some(1)); // ①
 
     // CJK mode promotes every width-1 Ambiguous char to 2 cells.
-    set_cjk_width(true);
-    assert_eq!(cell_width('\u{2469}'), Some(2));
-    assert_eq!(cell_width('\u{2460}'), Some(2));
-    // Unambiguous chars are unaffected.
-    assert_eq!(cell_width('a'), Some(1));
-    assert_eq!(cell_width('泳'), Some(2));
+    {
+        let _wide = core::mem::DropGuard::new(cjk_width(), set_cjk_width);
+        set_cjk_width(true);
+        assert_eq!(cell_width('\u{2469}'), Some(2));
+        assert_eq!(cell_width('\u{2460}'), Some(2));
+        // Unambiguous chars are unaffected.
+        assert_eq!(cell_width('a'), Some(1));
+        assert_eq!(cell_width('泳'), Some(2));
+    }
 
-    set_cjk_width(false);
+    // The guard restored the default on drop.
     assert_eq!(cell_width('\u{2469}'), Some(1));
 }
 
