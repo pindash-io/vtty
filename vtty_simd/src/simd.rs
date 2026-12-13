@@ -10,7 +10,7 @@ use crate::byte::{is_dcs_boundary, is_esc, is_non_ascii, is_non_printable, is_os
 use crate::constants::simd::SHUF_3BYTE;
 #[cfg(feature = "transcode")]
 use crate::constants::transcode::PAYLOAD_MASK;
-use crate::constants::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB};
+use crate::constants::{C0_C1_MASK, CAN, CONT_PAYLOAD, DEL, ESC, SEMICOLON, SPACE, SUB};
 
 /// What terminates the scan run.
 #[derive(Clone, Copy)]
@@ -287,7 +287,7 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
 
     // Hoist constants outside the loop so LLVM keeps them in vector registers.
     let sh = u8x16::load_array(simd, SHUF_3BYTE);
-    let ascii_mask = simd.splat_u32x4(0x3f);
+    let ascii_mask = simd.splat_u32x4(CONT_PAYLOAD);
     let mid_mask = simd.splat_u32x4(0x3f00);
     let high_mask = simd.splat_u32x4(0x0f0000);
 

@@ -23,10 +23,10 @@ use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
 use crate::constants::simd::SHUF_3BYTE;
 use crate::constants::transcode::{
-    BLOCK_DECODE_LEN, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, LEAD_IDX, PAYLOAD_MASK, TAIL_IDX,
-    WINDOW_LEN,
+    BLOCK_DECODE_LEN, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, END_MASK_2BYTE, END_MASK_4BYTE, LEAD_IDX,
+    PAYLOAD_MASK, TAIL_IDX, WINDOW_LEN,
 };
-use crate::constants::{DEL, SPACE};
+use crate::constants::{CONT_PAYLOAD, DEL, LEAD2_PAYLOAD, LEAD4_PAYLOAD, SPACE};
 use crate::simd::{decode_3byte, finish_u32x4_3byte};
 use crate::utf8::decode_utf8_n;
 
@@ -399,11 +399,11 @@ fn transcode_block<S: Simd>(
     // Sixteen consecutive 4-byte code points (64 bytes) decode via word-based
     // masks/shifts: a 4-byte code point is a little-endian u32 word, the same
     // arithmetic as `decode_utf8_n`.
-    if end_mask == 0x8888_8888_8888_8888
+    if end_mask == END_MASK_4BYTE
         && let Some(dst) = out.first_chunk_mut::<16>()
     {
-        let f7 = simd.splat_u32x4(0x07);
-        let f3f = simd.splat_u32x4(0x3f);
+        let f7 = simd.splat_u32x4(LEAD4_PAYLOAD);
+        let f3f = simd.splat_u32x4(CONT_PAYLOAD);
         let decode_le = |bytes: [u8; 16]| {
             let w = u8x16::load_array(simd, bytes).bitcast::<u32x4<S>>();
             let a = simd.shl_u32x4(w & f7, 18);
@@ -423,7 +423,7 @@ fn transcode_block<S: Simd>(
 
     // Thirty-two consecutive 2-byte code points (64 bytes) decode via lead/
     // tail deinterleave, the same masks/shifts as `decode_utf8_n`.
-    if end_mask == 0xaaaa_aaaa_aaaa_aaaa
+    if end_mask == END_MASK_2BYTE
         && let Some(dst) = out.first_chunk_mut::<32>()
     {
         let chunks = window[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
@@ -569,8 +569,8 @@ fn decode_utf8_12<S: Simd>(
 /// once to `u16` and once more to `u32`.
 #[inline(always)]
 fn decode_2byte16<S: Simd>(simd: S, leads: u8x16<S>, tails: u8x16<S>, out: &mut [u32; 16]) {
-    let lead = leads & simd.splat_u8x16(0x1f);
-    let tail = tails & simd.splat_u8x16(0x3f);
+    let lead = leads & simd.splat_u8x16(LEAD2_PAYLOAD as u8);
+    let tail = tails & simd.splat_u8x16(CONT_PAYLOAD as u8);
     let (l0, l1) = lead.widen();
     let (t0, t1) = tail.widen();
     let c0 = simd.shl_u16x8(l0, 6) | t0;

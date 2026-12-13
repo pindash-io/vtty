@@ -39,6 +39,18 @@ pub(crate) const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
 /// Byte `0x80` in every lane of a 64-bit word.
 pub(crate) const SPLAT_80: u64 = 0x8080_8080_8080_8080;
 
+/// A continuation byte's six payload bits.
+pub(crate) const CONT_PAYLOAD: u32 = 0x3f;
+
+/// A 2-byte lead's five payload bits.
+pub(crate) const LEAD2_PAYLOAD: u32 = 0x1f;
+
+/// A 3-byte lead's four payload bits.
+pub(crate) const LEAD3_PAYLOAD: u32 = 0x0f;
+
+/// A 4-byte lead's three payload bits.
+pub(crate) const LEAD4_PAYLOAD: u32 = 0x07;
+
 #[cfg(feature = "simd")]
 pub(crate) mod simd {
     /// Minimum run length that pays for the SIMD dispatch; below it the SWAR
@@ -80,4 +92,10 @@ pub(crate) mod transcode {
     /// [`BLOCK_DECODE_LEN`] plus one lookahead byte to resolve the last end
     /// bit: `block[0..65]`.
     pub(crate) const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
+
+    /// `end_mask` for a 64-byte window of thirty-two 2-byte code points.
+    pub(crate) const END_MASK_2BYTE: u64 = 0xaaaa_aaaa_aaaa_aaaa;
+
+    /// `end_mask` for a 64-byte window of sixteen 4-byte code points.
+    pub(crate) const END_MASK_4BYTE: u64 = 0x8888_8888_8888_8888;
 }
