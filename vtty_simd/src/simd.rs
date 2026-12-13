@@ -7,9 +7,10 @@ use fearless_simd::prelude::*;
 use fearless_simd::{Simd, mask8x16, u8x16, u32x4};
 
 use crate::byte::{is_dcs_boundary, is_esc, is_non_ascii, is_non_printable, is_osc_boundary};
+use crate::constants::simd::SHUF_3BYTE;
 #[cfg(feature = "transcode")]
-use crate::constants::PAYLOAD_MASK;
-use crate::constants::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SHUF_3BYTE, SPACE, SUB};
+use crate::constants::transcode::PAYLOAD_MASK;
+use crate::constants::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB};
 
 /// What terminates the scan run.
 #[derive(Clone, Copy)]

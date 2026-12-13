@@ -21,10 +21,12 @@
 use fearless_simd::prelude::*;
 use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
-use crate::constants::{
-    BLOCK_DECODE_LEN, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, DEL, LEAD_IDX, PAYLOAD_MASK, SHUF_3BYTE,
-    SPACE, TAIL_IDX, WINDOW_LEN,
+use crate::constants::simd::SHUF_3BYTE;
+use crate::constants::transcode::{
+    BLOCK_DECODE_LEN, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, LEAD_IDX, PAYLOAD_MASK, TAIL_IDX,
+    WINDOW_LEN,
 };
+use crate::constants::{DEL, SPACE};
 use crate::simd::{decode_3byte, finish_u32x4_3byte};
 use crate::utf8::decode_utf8_n;
 

@@ -39,45 +39,45 @@ pub(crate) const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
 /// Byte `0x80` in every lane of a 64-bit word.
 pub(crate) const SPLAT_80: u64 = 0x8080_8080_8080_8080;
 
-/// Minimum run length that pays for the SIMD dispatch; below it the SWAR path
-/// is faster, and ANSI-dense input produces runs this short.
 #[cfg(feature = "simd")]
-pub(crate) const SIMD_MIN_RUN: usize = 16;
+pub(crate) mod simd {
+    /// Minimum run length that pays for the SIMD dispatch; below it the SWAR
+    /// path is faster, and ANSI-dense input produces runs this short.
+    pub(crate) const SIMD_MIN_RUN: usize = 16;
 
-/// One UTF-8 byte's seven payload bits.
-///
-/// The lead and continuation markers sit above them.
+    /// Packs four consecutive 3-byte code points into four little-endian `u32`
+    /// lanes: lane `i` holds `[b2, b1, b0, 0]` of code point `i`.
+    pub(crate) const SHUF_3BYTE: [u8; 16] = [2, 1, 0, 0, 5, 4, 3, 0, 8, 7, 6, 0, 11, 10, 9, 0];
+}
+
 #[cfg(feature = "transcode")]
-pub(crate) const PAYLOAD_MASK: u32 = 0x7f;
+pub(crate) mod transcode {
+    /// One UTF-8 byte's seven payload bits.
+    ///
+    /// The lead and continuation markers sit above them.
+    pub(crate) const PAYLOAD_MASK: u32 = 0x7f;
 
-/// Packs four consecutive 3-byte code points into four little-endian `u32`
-/// lanes: lane `i` holds `[b2, b1, b0, 0]` of code point `i`.
-#[cfg(feature = "simd")]
-pub(crate) const SHUF_3BYTE: [u8; 16] = [2, 1, 0, 0, 5, 4, 3, 0, 8, 7, 6, 0, 11, 10, 9, 0];
+    /// Even byte indices of a 32-byte span: the two-byte lead bytes.
+    pub(crate) const LEAD_IDX: [u8; 16] =
+        [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
 
-/// Even byte indices of a 32-byte span: the two-byte lead bytes.
-#[cfg(feature = "transcode")]
-pub(crate) const LEAD_IDX: [u8; 16] = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
+    /// Odd byte indices of a 32-byte span: the two-byte tail bytes.
+    pub(crate) const TAIL_IDX: [u8; 16] =
+        [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31];
 
-/// Odd byte indices of a 32-byte span: the two-byte tail bytes.
-#[cfg(feature = "transcode")]
-pub(crate) const TAIL_IDX: [u8; 16] = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31];
+    /// Maximum code points emitted by one `transcode_block` pass; three
+    /// 16-byte ASCII `widen` steps plus one 6-byte `decode_utf8_12` step.
+    pub(crate) const BLOCK_MAX_OUTPUT: usize = 54;
 
-/// Maximum code points emitted by one `transcode_block` pass; three 16-byte
-/// ASCII `widen` steps plus one 6-byte `decode_utf8_12` step.
-#[cfg(feature = "transcode")]
-pub(crate) const BLOCK_MAX_OUTPUT: usize = 54;
+    /// Lookahead window required by `transcode_block`; 64 bytes for the
+    /// bitmask window plus 12 bytes of tail overlap for the final 16-byte
+    /// load.
+    pub(crate) const BLOCK_WINDOW_LEN: usize = 76;
 
-/// Lookahead window required by `transcode_block`; 64 bytes for the bitmask
-/// window plus 12 bytes of tail overlap for the final 16-byte load.
-#[cfg(feature = "transcode")]
-pub(crate) const BLOCK_WINDOW_LEN: usize = 76;
+    /// Bytes decoded per block: the 64-byte bitmask window.
+    pub(crate) const BLOCK_DECODE_LEN: usize = 64;
 
-/// Bytes decoded per block: the 64-byte bitmask window.
-#[cfg(feature = "transcode")]
-pub(crate) const BLOCK_DECODE_LEN: usize = 64;
-
-/// [`BLOCK_DECODE_LEN`] plus one lookahead byte to resolve the last end bit:
-/// `block[0..65]`.
-#[cfg(feature = "transcode")]
-pub(crate) const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
+    /// [`BLOCK_DECODE_LEN`] plus one lookahead byte to resolve the last end
+    /// bit: `block[0..65]`.
+    pub(crate) const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
+}
