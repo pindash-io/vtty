@@ -92,6 +92,18 @@ macro_rules! __dispatch_with_token {
     }};
 }
 
+/// Runs a scan kernel on the scalar `Fallback` backend, outlined so the scalar
+/// kernel never inlines into a SIMD dispatch site and bloats its hot path.
+#[cold]
+#[inline(never)]
+pub(crate) fn fallback_scan<S: Simd>(
+    simd: S,
+    bytes: &[u8],
+    f: impl Fn(S, &[u8]) -> usize,
+) -> usize {
+    f(simd, bytes)
+}
+
 /// Returns the index of the first byte outside printable ASCII (`0x20..=0x7e`;
 /// `0x7f` DEL is dispatched via `execute`), or `bytes.len()` if every byte is
 /// printable.

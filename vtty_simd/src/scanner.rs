@@ -25,6 +25,13 @@ macro_rules! scan_with_level {
                     if let Some(n) = first_stop_in_word::<SIMD_MIN_RUN>($bytes, $swar_mask) {
                         return n;
                     }
+                    if $level.is_fallback() {
+                        return crate::simd::fallback_scan(
+                            crate::fearless_simd::Fallback::new(),
+                            $bytes,
+                            $simd_fn,
+                        );
+                    }
                     return crate::dispatch!($level, simd => $simd_fn(simd, $bytes));
                 }
             }
