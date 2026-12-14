@@ -233,7 +233,8 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
     while out.len().saturating_sub(written) >= BLOCK_MAX_OUTPUT
         && let Some(block) = bytes.get(pos..).and_then(|s| s.first_chunk::<BLOCK_WINDOW_LEN>())
         && let Some(window) = block.first_chunk::<WINDOW_LEN>()
-        && let Some(rem_out) = out.get_mut(written..)
+        && let Some(rem_out) =
+            out.get_mut(written..).and_then(|s| s.first_chunk_mut::<BLOCK_MAX_OUTPUT>())
     {
         let (cps, step) = transcode_block(simd, block, window, rem_out);
         if cps == 0 {
@@ -448,7 +449,7 @@ fn transcode_block<S: Simd>(
     simd: S,
     block: &[u8; BLOCK_WINDOW_LEN],
     window: &[u8; WINDOW_LEN],
-    out: &mut [u32],
+    out: &mut [u32; BLOCK_MAX_OUTPUT],
 ) -> (usize, usize) {
     // `window` is `block[0..WINDOW_LEN]`: `block[0..BLOCK_DECODE_LEN]` is the
     // decode window and `block[BLOCK_DECODE_LEN]` resolves the last end bit.
@@ -564,18 +565,8 @@ fn transcode_block<S: Simd>(
                 consumed += 16;
                 end_mask >>= 16;
             }
-            // Eight-plus ASCII bytes but too few free slots to widen: the
-            // table still decodes a 6-code-point window, or breaks below six.
-            _ if let Some(rem_out) = out.get_mut(written..) => {
-                let (cps, step) = decode_utf8_12(simd, win16, end_mask, rem_out);
-                if cps == 0 {
-                    break;
-                }
-                written += cps;
-                consumed += step;
-                end_mask >>= step;
-            }
-            // No output slots left.
+            // Unreachable: `trailing_ones() < 8` is gated above, and the widen
+            // guards always have `BLOCK_MAX_OUTPUT` free slots.
             _ => break,
         }
     }
