@@ -224,10 +224,15 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
     let mut written = 0;
     let mut pos = 0;
 
-    ascii_streak(simd, bytes, out, &mut pos, &mut written);
-    two_byte_streak(simd, bytes, out, &mut pos, &mut written);
-    three_byte_streak(simd, bytes, out, &mut pos, &mut written);
-    four_byte_streak(simd, bytes, out, &mut pos, &mut written);
+    // Dispatch the streak for the leading run; the block loop then handles the
+    // mixed remainder.
+    match bytes.first() {
+        Some(0x00..=0x7f) => ascii_streak(simd, bytes, out, &mut pos, &mut written),
+        Some(0xc2..=0xdf) => two_byte_streak(simd, bytes, out, &mut pos, &mut written),
+        Some(0xe0..=0xef) => three_byte_streak(simd, bytes, out, &mut pos, &mut written),
+        Some(0xf0..=0xf4) => four_byte_streak(simd, bytes, out, &mut pos, &mut written),
+        _ => {}
+    }
 
     // 76-byte lookahead vector loop, then the scalar tail.
     while let Some(rem_out) =
