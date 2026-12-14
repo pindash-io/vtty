@@ -246,7 +246,10 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
     if let Some(rem_bytes) = bytes.get(pos..)
         && let Some(rem_out) = out.get_mut(written..)
     {
-        let (tail_written, tail_consumed) = transcode_scalar(rem_bytes, rem_out);
+        let (w, c) = ascii_tail(simd, rem_bytes, rem_out);
+        written += w;
+        pos += c;
+        let (tail_written, tail_consumed) = transcode_scalar(&rem_bytes[c..], &mut rem_out[w..]);
         written += tail_written;
         pos += tail_consumed;
     }
@@ -721,6 +724,31 @@ fn widen_ascii16<S: Simd>(v: u8x16<S>, out: &mut [u32; 16]) {
     chunks[1] = q1.into();
     chunks[2] = q2.into();
     chunks[3] = q3.into();
+}
+
+/// Widens the leading run of ASCII bytes in the final tail with SIMD
+/// (16-byte chunks), so `transcode_scalar` only handles the non-ASCII and
+/// sub-16-byte remainder. Returns `(code_points_written, bytes_consumed)`.
+#[inline(always)]
+fn ascii_tail<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+    let seven_f = simd.splat_u8x16(0x7f);
+    let mut written = 0;
+    let mut pos = 0;
+    while out.len().saturating_sub(written) >= 16
+        && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<16>())
+    {
+        let v = u8x16::load_array_ref(simd, chunk);
+        if simd.any_true_mask8x16(simd.simd_gt_u8x16(v, seven_f)) {
+            break;
+        }
+        let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>()) else {
+            break;
+        };
+        widen_ascii16(v, dst);
+        written += 16;
+        pos += 16;
+    }
+    (written, pos)
 }
 
 /// Transcodes validated UTF-8 to UTF-32 one code point at a time, returning
