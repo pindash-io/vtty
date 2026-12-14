@@ -42,6 +42,10 @@ pub(crate) const SPLAT_80: u64 = 0x8080_8080_8080_8080;
 /// A continuation byte's six payload bits.
 pub(crate) const CONT_PAYLOAD: u32 = 0x3f;
 
+/// One UTF-8 byte's seven payload bits: the ASCII range, or a continuation
+/// byte's low six bits (bit 6 is always clear on a continuation).
+pub(crate) const PAYLOAD_MASK: u32 = 0x7f;
+
 /// A 2-byte lead's five payload bits.
 pub(crate) const LEAD2_PAYLOAD: u32 = 0x1f;
 
@@ -64,11 +68,6 @@ pub(crate) mod simd {
 
 #[cfg(feature = "transcode")]
 pub(crate) mod transcode {
-    /// One UTF-8 byte's seven payload bits.
-    ///
-    /// The lead and continuation markers sit above them.
-    pub(crate) const PAYLOAD_MASK: u32 = 0x7f;
-
     /// Even byte indices of a 32-byte span: the two-byte lead bytes.
     pub(crate) const LEAD_IDX: [u8; 16] =
         [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];

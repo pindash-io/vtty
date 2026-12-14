@@ -24,9 +24,9 @@ use fearless_simd::{Simd, i8x16, u8x16, u16x8, u32x4};
 use crate::constants::simd::SHUF_3BYTE;
 use crate::constants::transcode::{
     BLOCK_DECODE_LEN, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, END_MASK_2BYTE, END_MASK_4BYTE, LEAD_IDX,
-    PAYLOAD_MASK, TAIL_IDX, WINDOW_LEN,
+    TAIL_IDX, WINDOW_LEN,
 };
-use crate::constants::{CONT_PAYLOAD, DEL, LEAD2_PAYLOAD, LEAD4_PAYLOAD, SPACE};
+use crate::constants::{CONT_PAYLOAD, DEL, LEAD2_PAYLOAD, LEAD4_PAYLOAD, PAYLOAD_MASK, SPACE};
 use crate::simd::{decode_3byte, finish_u32x4_3byte};
 use crate::utf8::decode_utf8_n;
 

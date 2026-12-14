@@ -8,9 +8,7 @@ use fearless_simd::{Simd, mask8x16, u8x16, u32x4};
 
 use crate::byte::{is_dcs_boundary, is_esc, is_non_ascii, is_non_printable, is_osc_boundary};
 use crate::constants::simd::SHUF_3BYTE;
-#[cfg(feature = "transcode")]
-use crate::constants::transcode::PAYLOAD_MASK;
-use crate::constants::{C0_C1_MASK, CAN, CONT_PAYLOAD, DEL, ESC, SEMICOLON, SPACE, SUB};
+use crate::constants::{C0_C1_MASK, CAN, DEL, ESC, PAYLOAD_MASK, SEMICOLON, SPACE, SUB};
 
 /// What terminates the scan run.
 #[derive(Clone, Copy)]
@@ -285,11 +283,7 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
     let mut written = 0;
     let mut pos = 0;
 
-    // Hoist constants outside the loop so LLVM keeps them in vector registers.
     let sh = u8x16::load_array(simd, SHUF_3BYTE);
-    let ascii_mask = simd.splat_u32x4(CONT_PAYLOAD);
-    let mid_mask = simd.splat_u32x4(0x3f00);
-    let high_mask = simd.splat_u32x4(0x0f0000);
 
     while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>())
         && let Some(chunk @ [b0, _, _, b3, _, _, b6, _, _, b9, ..]) =
@@ -298,14 +292,7 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
     {
         let v = u8x16::load_array_ref(simd, chunk);
         let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast::<u32x4<S>>();
-
-        // Inline 3-byte unpacking using hoisted vector masks.
-        let low = perm & ascii_mask;
-        let mid = simd.shr_u32x4(perm & mid_mask, 2);
-        let high = simd.shr_u32x4(perm & high_mask, 4);
-        let cps = low | mid | high;
-
-        *dst = cps.into();
+        *dst = finish_u32x4_3byte(simd, perm);
 
         written += 4;
         pos += 12;
@@ -326,8 +313,8 @@ pub(crate) fn decode_3byte<S: Simd>(simd: S, bytes: &[u8; 16]) -> [u32; 4] {
 }
 
 /// Mask + shift + or a shuffled `u32x4` (the 3-byte `0x924` layout) into four
-/// code points. Used by the 2/3-byte-mix table path.
-#[cfg(feature = "transcode")]
+/// code points. Used by the 2/3-byte-mix table path and the 3-byte run/stalk
+/// fast paths.
 #[inline(always)]
 pub(super) fn finish_u32x4_3byte<S: Simd>(simd: S, p: u32x4<S>) -> [u32; 4] {
     let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
