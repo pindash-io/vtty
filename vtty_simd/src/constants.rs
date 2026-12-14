@@ -88,9 +88,9 @@ pub(crate) mod transcode {
     /// bit: `block[0..65]`.
     pub(crate) const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
 
-    /// Maximum code points emitted by one `transcode_block` pass; three
-    /// 16-byte ASCII `widen` steps plus one 6-byte `decode_utf8_12` step.
-    pub(crate) const BLOCK_MAX_OUTPUT: usize = 54;
+    /// Maximum code points emitted by one `transcode_block` pass: the 64-byte
+    /// decode window (four 16-byte ASCII `widen` steps).
+    pub(crate) const BLOCK_MAX_OUTPUT: usize = BLOCK_DECODE_LEN;
 
     /// Maximum bytes the block loop consumes per pass: [`BLOCK_DECODE_LEN`]
     /// (64) minus the 12-byte tail overlap, so the final 16-byte load

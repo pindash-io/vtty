@@ -198,8 +198,8 @@ const fn build_utf8bigindex() -> [[u8; 2]; 4096] {
 
 /// Transcodes validated UTF-8 to UTF-32 in 64-byte blocks (one end-of-code-
 /// point mask per block, then a 12-byte chunk loop). A full block consumes
-/// 52..=63 bytes (the trailing ≤12 overlap into the next block); the scalar
-/// tail finishes once fewer than 76 input bytes or 54 output slots remain.
+/// up to 64 bytes (the trailing ≤12 overlap into the next block); the scalar
+/// tail finishes once fewer than 76 input bytes or 64 output slots remain.
 ///
 /// Returns `(code_points_written, bytes_consumed)`; the caller advances by the
 /// byte count and passes the unconsumed remainder (plus any further input) to
@@ -435,7 +435,7 @@ fn transcode_block<S: Simd>(
     simd: S,
     block: &[u8; BLOCK_WINDOW_LEN],
     window: &[u8; WINDOW_LEN],
-    out: &mut [u32],
+    out: &mut [u32; BLOCK_MAX_OUTPUT],
 ) -> (usize, usize) {
     // `window` is `block[0..WINDOW_LEN]`: `block[0..BLOCK_DECODE_LEN]` is the
     // decode window and `block[BLOCK_DECODE_LEN]` resolves the last end bit.
@@ -461,9 +461,7 @@ fn transcode_block<S: Simd>(
     // Sixteen consecutive 4-byte code points (64 bytes) decode via word-based
     // masks/shifts: a 4-byte code point is a little-endian u32 word, the same
     // arithmetic as `decode_utf8_n`.
-    if end_mask == END_MASK_4BYTE
-        && let Some(dst) = out.first_chunk_mut::<16>()
-    {
+    if end_mask == END_MASK_4BYTE {
         let chunks = window[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
         let ws = [
             u8x16::load_array(simd, chunks[0]).bitcast(),
@@ -471,15 +469,14 @@ fn transcode_block<S: Simd>(
             u8x16::load_array(simd, chunks[2]).bitcast(),
             u8x16::load_array(simd, chunks[3]).bitcast(),
         ];
-        decode_4byte16(simd, ws, dst);
+        let dchunks = out.as_chunks_mut::<16>().0;
+        decode_4byte16(simd, ws, &mut dchunks[0]);
         return (16, 64);
     }
 
     // Thirty-two consecutive 2-byte code points (64 bytes) decode via lead/
     // tail deinterleave, the same masks/shifts as `decode_utf8_n`.
-    if end_mask == END_MASK_2BYTE
-        && let Some(dst) = out.first_chunk_mut::<32>()
-    {
+    if end_mask == END_MASK_2BYTE {
         let chunks = window[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
         let a = u8x16::load_array(simd, chunks[0]);
         let b = u8x16::load_array(simd, chunks[1]);
@@ -491,7 +488,7 @@ fn transcode_block<S: Simd>(
         let tails0 = simd.concat_swizzle_dyn_u8x16(a, b, tail_sh);
         let leads1 = simd.concat_swizzle_dyn_u8x16(c, d, lead_sh);
         let tails1 = simd.concat_swizzle_dyn_u8x16(c, d, tail_sh);
-        let dchunks = dst.as_chunks_mut::<16>().0;
+        let dchunks = out.as_chunks_mut::<16>().0;
         decode_2byte16(simd, leads0, tails0, &mut dchunks[0]);
         decode_2byte16(simd, leads1, tails1, &mut dchunks[1]);
         return (32, 64);
@@ -551,18 +548,8 @@ fn transcode_block<S: Simd>(
                 consumed += 16;
                 end_mask >>= 16;
             }
-            // Eight-plus ASCII bytes but too few free slots to widen: the
-            // table still decodes a 6-code-point window, or breaks below six.
-            _ if let Some(rem_out) = out.get_mut(written..) => {
-                let (cps, step) = decode_utf8_12(simd, win16, end_mask, rem_out);
-                if cps == 0 {
-                    break;
-                }
-                written += cps;
-                consumed += step;
-                end_mask >>= step;
-            }
-            // No output slots left.
+            // Unreachable: `trailing_ones() < 8` is gated above, and the widen
+            // guards always have `BLOCK_MAX_OUTPUT` free slots.
             _ => break,
         }
     }
