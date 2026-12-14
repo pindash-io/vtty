@@ -692,7 +692,7 @@ fn decode_4byte16<S: Simd>(simd: S, ws: [u32x4<S>; 4], out: &mut [u32; 16]) {
 }
 
 /// Widens 8 ASCII bytes to 8 `u32` code points.
-#[inline(never)]
+#[inline(always)]
 fn widen_ascii8<S: Simd>(v: u8x16<S>, out: &mut [u32; 8]) {
     let (lo, _) = v.widen();
     let (q0, q1) = lo.widen();
