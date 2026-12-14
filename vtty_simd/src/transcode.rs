@@ -1002,6 +1002,8 @@ mod tests {
         s
     }
 
+    /// Prints the block-loop path distribution for the gap corpora. Run with
+    /// `cargo test -p vtty_simd --all-features -- profile_block_loop_paths -- --nocapture`.
     #[test]
     fn profile_block_loop_paths() {
         let seeds: &[(&str, &str)] = &[
@@ -1027,22 +1029,22 @@ mod tests {
                 + s.fast4
                 + s.fast2
                 + s.scalar;
-            std::eprintln!("=== {name}: {} bytes, {} cps ===", bytes.len(), s.cps);
-            std::eprintln!(
+            std::println!("=== {name}: {} bytes, {} cps ===", bytes.len(), s.cps);
+            std::println!(
                 "  blocks: {}, decode_utf8_12 calls: {}, early breaks: {}",
                 s.blocks,
                 s.decode12,
                 s.early_breaks
             );
-            std::eprintln!("  widen8: {}, widen16: {}", s.widen8, s.widen16);
-            std::eprintln!(
+            std::println!("  widen8: {}, widen16: {}", s.widen8, s.widen16);
+            std::println!(
                 "  case12: {}, case123: {}, case1234: {}",
                 s.case12,
                 s.case123,
                 s.case1234
             );
-            std::eprintln!("  fast 0x924: {}, fast4: {}, fast2: {}", s.fast924, s.fast4, s.fast2);
-            std::eprintln!("  scalar: {}", s.scalar);
+            std::println!("  fast 0x924: {}, fast4: {}, fast2: {}", s.fast924, s.fast4, s.fast2);
+            std::println!("  scalar: {}", s.scalar);
             assert_eq!(accounted, s.cps, "{name}: simulation must account for every code point");
         }
     }
