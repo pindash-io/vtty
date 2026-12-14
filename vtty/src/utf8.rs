@@ -323,6 +323,7 @@ fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &m
 /// Returns the SIMD decode window's bytes consumed, or `None` to fall through
 /// to the scalar path (invalid UTF-8).
 #[cfg(feature = "simd")]
+#[inline(always)]
 fn decode_utf8_simd<S: Simd, P: Perform>(
     simd: S,
     p: &mut P,
