@@ -153,7 +153,9 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
                 simd.splat_u8x16(DEL - SPACE - 1),
             )
         }
-        ScanKind::NonAscii => simd.simd_ge_u8x16(v, simd.splat_u8x16(0x80)),
+        // High bit set is non-ASCII; signed `< 0` is one compare (NEON `cmlt #0`)
+        // with no mask-and or 0x80 splat.
+        ScanKind::NonAscii => simd.simd_lt_i8x16(v.bitcast(), simd.splat_i8x16(0)),
         ScanKind::Esc => simd.simd_eq_u8x16(v, simd.splat_u8x16(ESC)),
         ScanKind::OscBoundary => {
             // (b & C0_C1_MASK) == 0 means C0 or C1; or b == ';'.
@@ -161,25 +163,24 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
                 | simd.simd_eq_u8x16(v, simd.splat_u8x16(SEMICOLON))
         }
         ScanKind::DcsBoundary => {
-            // b >= DEL (DEL itself and every high-bit byte), or CAN/SUB/ESC.
+            // b >= DEL (0x7f..=0xff), CAN (0x18), or SUB/ESC (0x1a..=0x1b,
+            // `(b & 0xfe) == 0x1a`).
             simd.simd_ge_u8x16(v, simd.splat_u8x16(DEL))
                 | simd.simd_eq_u8x16(v, simd.splat_u8x16(CAN))
-                | simd.simd_eq_u8x16(v, simd.splat_u8x16(SUB))
-                | simd.simd_eq_u8x16(v, simd.splat_u8x16(ESC))
+                | simd.simd_eq_u8x16(v & simd.splat_u8x16(0xfe), simd.splat_u8x16(SUB))
         }
     }
 }
 
 /// Returns the index of the first byte matching `kind`, or `bytes.len()` if
 /// none. Scans 64-byte chunks for the DCS passthrough (Sixel raster is long),
-/// 32-byte for the OSC payload, and 16-byte for the short printable/ESC runs.
+/// 32-byte for the printable and OSC runs, and 16-byte for the short
+/// non-ASCII/ESC runs.
 #[inline(always)]
 fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     match kind {
-        ScanKind::NonPrintable | ScanKind::NonAscii | ScanKind::Esc => {
-            first_matching_16(simd, bytes, kind)
-        }
-        ScanKind::OscBoundary => first_matching_32(simd, bytes, kind),
+        ScanKind::NonAscii | ScanKind::Esc => first_matching_16(simd, bytes, kind),
+        ScanKind::NonPrintable | ScanKind::OscBoundary => first_matching_32(simd, bytes, kind),
         ScanKind::DcsBoundary => first_matching_64(simd, bytes, kind),
     }
 }
@@ -283,21 +284,24 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
     let mut written = 0;
     let mut pos = 0;
 
-    // Hoist the unpack masks so LLVM keeps them in vector registers; the
-    // parser's CJK runs are long enough that per-iteration re-splatting
-    // matters here even though finish_u32x4_3byte is fine for the block loop.
+    // Hoist the splats so LLVM keeps them in vector registers; the parser's
+    // CJK runs are long enough that per-iteration re-splatting matters here.
     let sh = u8x16::load_array(simd, SHUF_3BYTE);
+    let lead_hi = simd.splat_u32x4(0x00f0_0000);
+    let lead_e = simd.splat_u32x4(0x00e0_0000);
     let low = simd.splat_u32x4(PAYLOAD_MASK);
     let mid = simd.splat_u32x4(0x3f00);
     let high = simd.splat_u32x4(0x0f0000);
 
     while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>())
-        && let Some(chunk @ [b0, _, _, b3, _, _, b6, _, _, b9, ..]) =
-            bytes.get(pos..).and_then(|rem| rem.first_chunk::<16>())
-        && (u32::from_ne_bytes([*b0, *b3, *b6, *b9]) & 0xf0f0_f0f0) == 0xe0e0_e0e0
+        && let Some(chunk) = bytes.get(pos..).and_then(|rem| rem.first_chunk::<16>())
     {
         let v = u8x16::load_array_ref(simd, chunk);
         let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast();
+        // `SHUF_3BYTE` puts each lead at byte 2; its top nibble must be `0xe`.
+        if simd.any_true_mask32x4(simd.simd_ne_u32x4(perm & lead_hi, lead_e)) {
+            break;
+        }
         *dst = finish_3byte(simd, perm, low, mid, high);
 
         written += 4;

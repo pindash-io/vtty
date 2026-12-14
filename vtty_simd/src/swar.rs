@@ -5,9 +5,7 @@
 //!
 //! Eight bytes per iteration, `no_std`, no allocation.
 
-use crate::constants::{
-    CAN, DEL, ESC, SEMICOLON, SPLAT_01, SPLAT_80, SPLAT_C0_C1, SPLAT_SPACE, SUB,
-};
+use crate::constants::{CAN, SEMICOLON, SPLAT_01, SPLAT_80, SPLAT_C0_C1, SPLAT_SPACE, SUB};
 
 /// SWAR scan over whole words.
 ///
@@ -41,9 +39,13 @@ pub(crate) fn first_where(
 /// SWAR mask for non-printable bytes (`b < 0x20 || b >= DEL`).
 #[inline(always)]
 pub(crate) const fn non_printable_mask(w: u64) -> u64 {
-    let lt_20 = w.wrapping_sub(SPLAT_SPACE) & !w & SPLAT_80; // b < 0x20
-    let ge_7f = (w & SPLAT_80) | swar_byte_eq(w, DEL); // b >= DEL
-    lt_20 | ge_7f
+    // Clear the high bits so the arithmetic can't cross bytes.
+    let low = w & !SPLAT_80;
+    // `b - 0x20` underflows exactly for `b < 0x20`.
+    let lt_20 = low.wrapping_sub(SPLAT_SPACE);
+    // `b + 1` sets the high bit exactly for `b == 0x7f`.
+    let eq_7f = low.wrapping_add(SPLAT_01);
+    (w | lt_20 | eq_7f) & SPLAT_80
 }
 
 /// SWAR mask for non-ASCII bytes (`b >= 0x80`).
@@ -89,11 +91,14 @@ pub(crate) const fn osc_stop_mask(w: u64) -> u64 {
 /// `b >= DEL`, or `CAN`/`SUB`/`ESC`.
 #[inline(always)]
 pub(crate) const fn dcs_stop_mask(w: u64) -> u64 {
-    (w & SPLAT_80)
+    // `b >= DEL` splits into `b >= 0x80` (w's high bit) and `b == 0x7f`
+    // (`low + 1` sets the high bit exactly for 0x7f).
+    let low = w & !SPLAT_80;
+    let eq_7f = low.wrapping_add(SPLAT_01);
+    ((w | eq_7f) & SPLAT_80)
         | swar_byte_eq(w, CAN)
-        | swar_byte_eq(w, SUB)
-        | swar_byte_eq(w, ESC)
-        | swar_byte_eq(w, DEL)
+        // SUB (0x1a) and ESC (0x1b) differ only in the low bit.
+        | swar_byte_eq(w & !SPLAT_01, SUB)
 }
 
 /// SWAR byte-equality mask.
