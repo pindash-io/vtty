@@ -234,7 +234,7 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
         let b = u8x16::load_array(simd, chunks[1]);
         let c = u8x16::load_array(simd, chunks[2]);
         let d = u8x16::load_array(simd, chunks[3]);
-        if simd.to_bitmask_mask8x16(simd.simd_gt_u8x16((a | b) | (c | d), seven_f)) != 0 {
+        if simd.any_true_mask8x16(simd.simd_gt_u8x16((a | b) | (c | d), seven_f)) {
             break;
         }
         let Some(dst) =
@@ -271,7 +271,7 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
         // Every lead in `0xc2..=0xdf` (`lead - 0x80 <= 0x5f`); on validated
         // UTF-8 that is exactly 32 consecutive 2-byte code points.
         let range = simd.sub_u8x16(leads0, eighty) | simd.sub_u8x16(leads1, eighty);
-        if simd.to_bitmask_mask8x16(simd.simd_gt_u8x16(range, five_f)) != 0 {
+        if simd.any_true_mask8x16(simd.simd_gt_u8x16(range, five_f)) {
             break;
         }
         let tails0 = simd.concat_swizzle_dyn_u8x16(a, b, tail_sh);
@@ -296,7 +296,7 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
         let v = u8x16::load_array_ref(simd, chunk);
         let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast::<u32x4<S>>();
         // `SHUF_3BYTE` puts each lead at byte 2; its top nibble must be `0xe`.
-        if simd.to_bitmask_mask32x4(simd.simd_ne_u32x4(perm & lead_hi, lead_e)) != 0 {
+        if simd.any_true_mask32x4(simd.simd_ne_u32x4(perm & lead_hi, lead_e)) {
             break;
         }
         let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>()) else {
