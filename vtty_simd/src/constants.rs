@@ -92,6 +92,13 @@ pub(crate) mod transcode {
     /// 16-byte ASCII `widen` steps plus one 6-byte `decode_utf8_12` step.
     pub(crate) const BLOCK_MAX_OUTPUT: usize = 54;
 
+    /// Maximum bytes the block loop consumes per pass: [`BLOCK_DECODE_LEN`]
+    /// (64) minus the 12-byte tail overlap, so the final 16-byte load
+    /// (`consumed + 16 <= 68`) fits inside [`BLOCK_WINDOW_LEN`] (76) and
+    /// `end_mask` keeps its 12 overlap bits for `decode_utf8_12`.
+    pub(crate) const BLOCK_MAX_CONSUMED: usize =
+        BLOCK_DECODE_LEN - (BLOCK_WINDOW_LEN - BLOCK_DECODE_LEN);
+
     /// `end_mask` for a 64-byte window of thirty-two 2-byte code points.
     pub(crate) const END_MASK_2BYTE: u64 = 0xaaaa_aaaa_aaaa_aaaa;
 

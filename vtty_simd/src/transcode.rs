@@ -23,8 +23,8 @@ use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
 use crate::constants::simd::SHUF_3BYTE;
 use crate::constants::transcode::{
-    BLOCK_DECODE_LEN, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, END_MASK_2BYTE, END_MASK_4BYTE, LEAD_IDX,
-    TAIL_IDX, WINDOW_LEN,
+    BLOCK_DECODE_LEN, BLOCK_MAX_CONSUMED, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, END_MASK_2BYTE,
+    END_MASK_4BYTE, LEAD_IDX, TAIL_IDX, WINDOW_LEN,
 };
 use crate::constants::{CONT_PAYLOAD, DEL, LEAD2_PAYLOAD, LEAD4_PAYLOAD, PAYLOAD_MASK, SPACE};
 use crate::simd::{decode_3byte, finish_u32x4_3byte};
@@ -513,9 +513,9 @@ fn transcode_block<S: Simd>(
     let mut written = 0;
     let mut consumed = 0;
 
-    // Up to 52 bytes per window, so `consumed + 16 <= 68 < 76` and the 12-byte
-    // tail overlap stays inside `end_mask`.
-    while consumed <= 52
+    // Up to `BLOCK_MAX_CONSUMED` bytes per window, so `consumed + 16 <= 68 <
+    // 76` and the 12-byte tail overlap stays inside `end_mask`.
+    while consumed <= BLOCK_MAX_CONSUMED
         && let Some(win16) = block.get(consumed..).and_then(|s| s.first_chunk::<16>())
     {
         // Fewer than eight ASCII bytes: go straight to the table and skip
@@ -957,7 +957,7 @@ mod tests {
             }
             let mut consumed = 0_usize;
             loop {
-                if consumed > 52 {
+                if consumed > BLOCK_MAX_CONSUMED {
                     break;
                 }
                 let t = end_mask.trailing_ones() as usize;
