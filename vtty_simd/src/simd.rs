@@ -297,7 +297,7 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
         && (u32::from_ne_bytes([*b0, *b3, *b6, *b9]) & 0xf0f0_f0f0) == 0xe0e0_e0e0
     {
         let v = u8x16::load_array_ref(simd, chunk);
-        let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast::<u32x4<S>>();
+        let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast();
         *dst = finish_3byte(simd, perm, low, mid, high);
 
         written += 4;

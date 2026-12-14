@@ -19,12 +19,12 @@
 //! [xutf]: <https://github.com/can1357/xutf>
 
 use fearless_simd::prelude::*;
-use fearless_simd::{Simd, i8x16, u8x16, u16x8, u32x4};
+use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
 use crate::constants::simd::SHUF_3BYTE;
 use crate::constants::transcode::{
-    BLOCK_DECODE_LEN, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, END_MASK_2BYTE, END_MASK_4BYTE, LEAD_IDX,
-    TAIL_IDX, WINDOW_LEN,
+    BLOCK_DECODE_LEN, BLOCK_MAX_CONSUMED, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, END_MASK_2BYTE,
+    END_MASK_4BYTE, LEAD_IDX, TAIL_IDX, WINDOW_LEN,
 };
 use crate::constants::{CONT_PAYLOAD, DEL, LEAD2_PAYLOAD, LEAD4_PAYLOAD, PAYLOAD_MASK, SPACE};
 use crate::simd::{decode_3byte, finish_u32x4_3byte};
@@ -355,7 +355,7 @@ fn three_byte_streak<S: Simd>(
         && let Some(chunk) = bytes.get(*pos..).and_then(|s| s.first_chunk::<16>())
     {
         let v = u8x16::load_array_ref(simd, chunk);
-        let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast::<u32x4<S>>();
+        let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast();
         // `SHUF_3BYTE` puts each lead at byte 2; its top nibble must be `0xe`.
         if simd.any_true_mask32x4(simd.simd_ne_u32x4(perm & lead_hi, lead_e)) {
             break;
@@ -384,10 +384,10 @@ fn four_byte_streak<S: Simd>(
         && let Some(chunk) = bytes.get(*pos..).and_then(|s| s.first_chunk::<BLOCK_DECODE_LEN>())
     {
         let chunks = chunk.as_chunks::<16>().0;
-        let a = u8x16::load_array(simd, chunks[0]).bitcast::<u32x4<S>>();
-        let b = u8x16::load_array(simd, chunks[1]).bitcast::<u32x4<S>>();
-        let c = u8x16::load_array(simd, chunks[2]).bitcast::<u32x4<S>>();
-        let d = u8x16::load_array(simd, chunks[3]).bitcast::<u32x4<S>>();
+        let a = u8x16::load_array(simd, chunks[0]).bitcast();
+        let b = u8x16::load_array(simd, chunks[1]).bitcast();
+        let c = u8x16::load_array(simd, chunks[2]).bitcast();
+        let d = u8x16::load_array(simd, chunks[3]).bitcast();
         // Every lead (the low byte of each word) has top nibble `0xf`.
         let bad = simd.simd_ne_u32x4(a & f0, f0)
             | simd.simd_ne_u32x4(b & f0, f0)
@@ -462,7 +462,7 @@ fn transcode_block<S: Simd>(
     let not_cont_tag = simd.splat_i8x16(-64);
     let not_cont = |arr: [u8; 16]| {
         let v = u8x16::load_array(simd, arr);
-        simd.simd_ge_i8x16(v.bitcast::<i8x16<S>>(), not_cont_tag)
+        simd.simd_ge_i8x16(v.bitcast(), not_cont_tag)
     };
 
     let m0 = simd.to_bitmask_mask8x16(not_cont(chunks[0]));
@@ -479,10 +479,10 @@ fn transcode_block<S: Simd>(
     {
         let chunks = window[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
         let ws = [
-            u8x16::load_array(simd, chunks[0]).bitcast::<u32x4<S>>(),
-            u8x16::load_array(simd, chunks[1]).bitcast::<u32x4<S>>(),
-            u8x16::load_array(simd, chunks[2]).bitcast::<u32x4<S>>(),
-            u8x16::load_array(simd, chunks[3]).bitcast::<u32x4<S>>(),
+            u8x16::load_array(simd, chunks[0]).bitcast(),
+            u8x16::load_array(simd, chunks[1]).bitcast(),
+            u8x16::load_array(simd, chunks[2]).bitcast(),
+            u8x16::load_array(simd, chunks[3]).bitcast(),
         ];
         decode_4byte16(simd, ws, dst);
         return (16, 64);
@@ -513,15 +513,15 @@ fn transcode_block<S: Simd>(
     let mut written = 0;
     let mut consumed = 0;
 
-    // Up to 52 bytes per window, so `consumed + 16 <= 68 < 76` and the 12-byte
-    // tail overlap stays inside `end_mask`.
-    while consumed <= 52
+    // Up to `BLOCK_MAX_CONSUMED` bytes per window, so `consumed + 16 <= 68 <
+    // 76` and the 12-byte tail overlap stays inside `end_mask`.
+    while consumed <= BLOCK_MAX_CONSUMED
         && let Some(win16) = block.get(consumed..).and_then(|s| s.first_chunk::<16>())
     {
-        // When the first byte is a multi-byte lead (bit 0 clear) there is no
-        // leading ASCII run: skip the `cttz` + widen dispatch and go straight
-        // to the table. This is the common case for 2-byte text (Cyrillic).
-        if end_mask & 1 == 0 {
+        // Fewer than eight ASCII bytes: go straight to the table and skip
+        // the `cttz` + widen dispatch. Short runs dominate mixed text, so
+        // this gate keeps the common case to one AND plus one compare.
+        if (end_mask & 0xff) != 0xff {
             let Some(rem_out) = out.get_mut(written..) else { break };
             let (cps, step) = decode_utf8_12(simd, win16, end_mask, rem_out);
             if cps == 0 {
@@ -533,7 +533,7 @@ fn transcode_block<S: Simd>(
             continue;
         }
 
-        // A leading run of ASCII bytes widens directly.
+        // A leading run of eight or more ASCII bytes widens directly.
         match end_mask.trailing_ones() {
             // Eight to eleven ASCII bytes widen to eight code points.
             8..=11
@@ -564,8 +564,8 @@ fn transcode_block<S: Simd>(
                 consumed += 16;
                 end_mask >>= 16;
             }
-            // Fewer than eight ASCII bytes: the 3-byte fast path plus the
-            // `UTF8BIGINDEX` table.
+            // Eight-plus ASCII bytes but too few free slots to widen: the
+            // table still decodes a 6-code-point window, or breaks below six.
             _ if let Some(rem_out) = out.get_mut(written..) => {
                 let (cps, step) = decode_utf8_12(simd, win16, end_mask, rem_out);
                 if cps == 0 {
@@ -957,7 +957,7 @@ mod tests {
             }
             let mut consumed = 0_usize;
             loop {
-                if consumed > 52 {
+                if consumed > BLOCK_MAX_CONSUMED {
                     break;
                 }
                 let t = end_mask.trailing_ones() as usize;
