@@ -377,8 +377,6 @@ fn four_byte_streak<S: Simd>(
     written: &mut usize,
 ) {
     let f0 = simd.splat_u32x4(0xf0);
-    let f7 = simd.splat_u32x4(LEAD4_PAYLOAD);
-    let f3f = simd.splat_u32x4(CONT_PAYLOAD);
     while out.len().saturating_sub(*written) >= 16
         && let Some(chunk) = bytes.get(*pos..).and_then(|s| s.first_chunk::<BLOCK_DECODE_LEN>())
     {
@@ -395,21 +393,10 @@ fn four_byte_streak<S: Simd>(
         if simd.any_true_mask32x4(bad) {
             break;
         }
-        let decode_le = |w: u32x4<S>| {
-            let x = simd.shl_u32x4(w & f7, 18);
-            let y = simd.shl_u32x4(simd.shr_u32x4(w, 8) & f3f, 12);
-            let z = simd.shl_u32x4(simd.shr_u32x4(w, 16) & f3f, 6);
-            let t = simd.shr_u32x4(w, 24) & f3f;
-            ((x | y) | (z | t)).into()
-        };
         let Some(dst) = out.get_mut(*written..).and_then(|s| s.first_chunk_mut::<16>()) else {
             break;
         };
-        let dchunks = dst.as_chunks_mut::<4>().0;
-        dchunks[0] = decode_le(a);
-        dchunks[1] = decode_le(b);
-        dchunks[2] = decode_le(c);
-        dchunks[3] = decode_le(d);
+        decode_4byte16(simd, [a, b, c, d], dst);
         *written += 16;
         *pos += BLOCK_DECODE_LEN;
     }
@@ -487,22 +474,14 @@ fn transcode_block<S: Simd>(
     if end_mask == END_MASK_4BYTE
         && let Some(dst) = out.first_chunk_mut::<16>()
     {
-        let f7 = simd.splat_u32x4(LEAD4_PAYLOAD);
-        let f3f = simd.splat_u32x4(CONT_PAYLOAD);
-        let decode_le = |bytes: [u8; 16]| {
-            let w = u8x16::load_array(simd, bytes).bitcast::<u32x4<S>>();
-            let a = simd.shl_u32x4(w & f7, 18);
-            let b = simd.shl_u32x4(simd.shr_u32x4(w, 8) & f3f, 12);
-            let c = simd.shl_u32x4(simd.shr_u32x4(w, 16) & f3f, 6);
-            let d = simd.shr_u32x4(w, 24) & f3f;
-            ((a | b) | (c | d)).into()
-        };
         let chunks = window[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
-        let dchunks = dst.as_chunks_mut::<4>().0;
-        dchunks[0] = decode_le(chunks[0]);
-        dchunks[1] = decode_le(chunks[1]);
-        dchunks[2] = decode_le(chunks[2]);
-        dchunks[3] = decode_le(chunks[3]);
+        let ws = [
+            u8x16::load_array(simd, chunks[0]).bitcast::<u32x4<S>>(),
+            u8x16::load_array(simd, chunks[1]).bitcast::<u32x4<S>>(),
+            u8x16::load_array(simd, chunks[2]).bitcast::<u32x4<S>>(),
+            u8x16::load_array(simd, chunks[3]).bitcast::<u32x4<S>>(),
+        ];
+        decode_4byte16(simd, ws, dst);
         return (16, 64);
     }
 
@@ -691,6 +670,22 @@ fn decode_2byte16<S: Simd>(simd: S, leads: u8x16<S>, tails: u8x16<S>, out: &mut 
     chunks[1] = w1.into();
     chunks[2] = w2.into();
     chunks[3] = w3.into();
+}
+
+/// Decodes 16 consecutive four-byte code points from four little-endian u32
+/// word vectors, the same masks/shifts as `decode_utf8_n`.
+#[inline(always)]
+fn decode_4byte16<S: Simd>(simd: S, ws: [u32x4<S>; 4], out: &mut [u32; 16]) {
+    let f7 = simd.splat_u32x4(LEAD4_PAYLOAD);
+    let f3f = simd.splat_u32x4(CONT_PAYLOAD);
+    let chunks = out.as_chunks_mut::<4>().0;
+    for (i, w) in ws.into_iter().enumerate() {
+        let a = simd.shl_u32x4(w & f7, 18);
+        let b = simd.shl_u32x4(simd.shr_u32x4(w, 8) & f3f, 12);
+        let c = simd.shl_u32x4(simd.shr_u32x4(w, 16) & f3f, 6);
+        let d = simd.shr_u32x4(w, 24) & f3f;
+        chunks[i] = ((a | b) | (c | d)).into();
+    }
 }
 
 /// Widens 8 ASCII bytes to 8 `u32` code points.
