@@ -639,7 +639,7 @@ fn decode_utf8_12<S: Simd>(
             (4, consumed)
         }
         // Three code points (4-byte involved, 145 <= idx < 209).
-        _ if let Some(dst) = out.first_chunk_mut::<3>() => {
+        145.. if let Some(dst) = out.first_chunk_mut::<3>() => {
             let p = perm.bitcast::<u32x4<S>>();
             let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
             let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
@@ -1066,5 +1066,23 @@ mod tests {
             let expected: Vec<u32> = s.chars().map(|c| c as u32).collect();
             assert_eq!(decoded, expected, "round-trip for {s:?}");
         }
+    }
+
+    // Regression: `decode_utf8_12` must not fall through to the 3-code-point
+    // arm when a 6-code-point window meets fewer than six free output slots.
+    // The old catch-all `_` arm decoded it with the 4-byte arithmetic and
+    // reported three code points, silently corrupting the buffer.
+    #[test]
+    fn decode_utf8_12_refuses_a_partial_six_cp_window() {
+        // Six ASCII code points: `end_mask` bits 0..=5 set, `classify` ranks it
+        // into the 6-cp (idx < 64) case.
+        let bytes = *b"abcdefghijklmnop";
+        let mut out = [0_u32; 5];
+        let (cps, consumed) = crate::dispatch!(
+            fearless_simd::Level::baseline(),
+            simd => decode_utf8_12(simd, &bytes, 0b111_111, &mut out)
+        );
+        assert_eq!((cps, consumed), (0, 0), "must not emit partial output");
+        assert_eq!(out, [0; 5], "buffer must stay untouched");
     }
 }
