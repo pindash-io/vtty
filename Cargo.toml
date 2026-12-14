@@ -26,7 +26,7 @@ rust-version = "1.100"
 
 [workspace.dependencies]
 vtty = { path = "vtty", version = "0.3.0", default-features = false }
-vtty_simd = { path = "vtty_simd", version = "0.3.0" }
+vtty_simd = { path = "vtty_simd", version = "0.3.1" }
 vtty_core = { path = "vtty_core", version = "0.3.0", default-features = false }
 vtty_status = { path = "vtty_status", version = "0.3.0" }
 vtty_width = { path = "vtty_width", version = "0.3.0" }

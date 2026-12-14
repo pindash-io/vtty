@@ -335,8 +335,9 @@ fn finish_3byte<S: Simd>(
 }
 
 /// Mask + shift + or a shuffled `u32x4` (the 3-byte `0x924` layout) into four
-/// code points, with fresh mask splats. Used by the 2/3-byte-mix table path
-/// and the 3-byte run/stalk fast paths.
+/// code points, with fresh mask splats. Used by the `transcode` block kernel
+/// and `decode_3byte`.
+#[cfg(feature = "transcode")]
 #[inline(always)]
 pub(super) fn finish_u32x4_3byte<S: Simd>(simd: S, p: u32x4<S>) -> [u32; 4] {
     finish_3byte(
