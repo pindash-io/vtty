@@ -283,7 +283,13 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
     let mut written = 0;
     let mut pos = 0;
 
+    // Hoist the unpack masks so LLVM keeps them in vector registers; the
+    // parser's CJK runs are long enough that per-iteration re-splatting
+    // matters here even though finish_u32x4_3byte is fine for the block loop.
     let sh = u8x16::load_array(simd, SHUF_3BYTE);
+    let low = simd.splat_u32x4(PAYLOAD_MASK);
+    let mid = simd.splat_u32x4(0x3f00);
+    let high = simd.splat_u32x4(0x0f0000);
 
     while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>())
         && let Some(chunk @ [b0, _, _, b3, _, _, b6, _, _, b9, ..]) =
@@ -292,7 +298,7 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
     {
         let v = u8x16::load_array_ref(simd, chunk);
         let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast::<u32x4<S>>();
-        *dst = finish_u32x4_3byte(simd, perm);
+        *dst = finish_3byte(simd, perm, low, mid, high);
 
         written += 4;
         pos += 12;
@@ -312,15 +318,34 @@ pub(crate) fn decode_3byte<S: Simd>(simd: S, bytes: &[u8; 16]) -> [u32; 4] {
     finish_u32x4_3byte(simd, perm.bitcast())
 }
 
+/// Mask + shift + or a shuffled `u32x4` into four code points, using the
+/// caller's hoisted masks.
+#[inline(always)]
+fn finish_3byte<S: Simd>(
+    simd: S,
+    p: u32x4<S>,
+    low: u32x4<S>,
+    mid: u32x4<S>,
+    high: u32x4<S>,
+) -> [u32; 4] {
+    let lo = p & low;
+    let m = simd.shr_u32x4(p & mid, 2);
+    let h = simd.shr_u32x4(p & high, 4);
+    ((lo | m) | h).into()
+}
+
 /// Mask + shift + or a shuffled `u32x4` (the 3-byte `0x924` layout) into four
-/// code points. Used by the 2/3-byte-mix table path and the 3-byte run/stalk
-/// fast paths.
+/// code points, with fresh mask splats. Used by the 2/3-byte-mix table path
+/// and the 3-byte run/stalk fast paths.
 #[inline(always)]
 pub(super) fn finish_u32x4_3byte<S: Simd>(simd: S, p: u32x4<S>) -> [u32; 4] {
-    let ascii = p & simd.splat_u32x4(PAYLOAD_MASK);
-    let middle = simd.shr_u32x4(p & simd.splat_u32x4(0x3f00), 2);
-    let high = simd.shr_u32x4(p & simd.splat_u32x4(0x0f0000), 4);
-    ((ascii | middle) | high).into()
+    finish_3byte(
+        simd,
+        p,
+        simd.splat_u32x4(PAYLOAD_MASK),
+        simd.splat_u32x4(0x3f00),
+        simd.splat_u32x4(0x0f0000),
+    )
 }
 
 #[cfg(test)]
