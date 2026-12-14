@@ -456,8 +456,8 @@ fn transcode_block<S: Simd>(
         // A leading run of ASCII bytes widens directly; otherwise the 3-byte
         // fast path and the `UTF8BIGINDEX` table.
         match end_mask.trailing_ones() {
-            // Eight to fifteen ASCII bytes widen to eight code points.
-            8..=15
+            // Eight to eleven ASCII bytes widen to eight code points.
+            8..=11
                 if let Some(dst8) =
                     out.get_mut(written..).and_then(|s| s.first_chunk_mut::<8>()) =>
             {
@@ -465,6 +465,16 @@ fn transcode_block<S: Simd>(
                 written += 8;
                 consumed += 8;
                 end_mask >>= 8;
+            }
+            // Twelve to fifteen ASCII bytes widen to twelve code points.
+            12..=15
+                if let Some(dst12) =
+                    out.get_mut(written..).and_then(|s| s.first_chunk_mut::<12>()) =>
+            {
+                widen_ascii12(u8x16::load_array_ref(simd, win16), dst12);
+                written += 12;
+                consumed += 12;
+                end_mask >>= 12;
             }
             // Sixteen or more ASCII bytes widen to sixteen code points.
             16.. if let Some(dst16) =
@@ -594,6 +604,18 @@ fn widen_ascii8<S: Simd>(v: u8x16<S>, out: &mut [u32; 8]) {
     let chunks = out.as_chunks_mut::<4>().0;
     chunks[0] = q0.into();
     chunks[1] = q1.into();
+}
+
+/// Widens 12 ASCII bytes to 12 `u32` code points.
+#[inline(always)]
+fn widen_ascii12<S: Simd>(v: u8x16<S>, out: &mut [u32; 12]) {
+    let (lo, hi) = v.widen();
+    let (q0, q1) = lo.widen();
+    let (q2, _) = hi.widen();
+    let chunks = out.as_chunks_mut::<4>().0;
+    chunks[0] = q0.into();
+    chunks[1] = q1.into();
+    chunks[2] = q2.into();
 }
 
 /// Widens 16 ASCII bytes to 16 `u32` code points.
@@ -751,5 +773,163 @@ mod tests {
         let decoded: Vec<u32> = cps.into_iter().take_while(|&cp| cp != b' ' as u32).collect();
         let expected: [u32; 5] = ['a', '水', '🚀', 'e', '水'].map(|c| c as u32);
         assert_eq!(decoded.as_slice(), expected.as_slice());
+    }
+
+    /// Simulates `transcode_block`'s decision logic on the cyrillic-2b corpus
+    /// and reports where every code point is decoded, without running the
+    /// SIMD kernels. Validates the simulation by summing to the real code
+    /// point count.
+    struct PathStats {
+        cps: u64,
+        blocks: u64,
+        decode12: u64,
+        early_breaks: u64,
+        widen8: u64,
+        widen16: u64,
+        case12: u64,
+        case123: u64,
+        case1234: u64,
+        fast924: u64,
+        fast4: u64,
+        fast2: u64,
+        scalar: u64,
+    }
+
+    /// Simulates `transcode_block`'s decision logic (no SIMD kernels), valid
+    /// for inputs that reach the block loop rather than a 64-byte pure streak.
+    fn simulate_block_loop(bytes: &[u8]) -> PathStats {
+        let cp_start = |b: u8| b < 0x80 || b >= 0xc0;
+        let mut s = PathStats {
+            cps: bytes.iter().filter(|&&b| cp_start(b)).count() as u64,
+            blocks: 0,
+            decode12: 0,
+            early_breaks: 0,
+            widen8: 0,
+            widen16: 0,
+            case12: 0,
+            case123: 0,
+            case1234: 0,
+            fast924: 0,
+            fast4: 0,
+            fast2: 0,
+            scalar: 0,
+        };
+        let mut pos = 0usize;
+        while pos + BLOCK_WINDOW_LEN <= bytes.len() {
+            let block = &bytes[pos..pos + BLOCK_WINDOW_LEN];
+            s.blocks += 1;
+            // `end_mask` bit `i` is set when `block[i + 1]` is not a continuation.
+            let mut end_mask = 0u64;
+            for i in 0..BLOCK_DECODE_LEN {
+                if cp_start(block[i + 1]) {
+                    end_mask |= 1 << i;
+                }
+            }
+            if end_mask == END_MASK_4BYTE {
+                s.fast4 += 16;
+                pos += 64;
+                continue;
+            }
+            if end_mask == END_MASK_2BYTE {
+                s.fast2 += 32;
+                pos += 64;
+                continue;
+            }
+            let mut consumed = 0usize;
+            loop {
+                if consumed > 52 {
+                    break;
+                }
+                let t = end_mask.trailing_ones() as usize;
+                if t >= 16 {
+                    s.widen16 += 16;
+                    consumed += 16;
+                    end_mask >>= 16;
+                } else if t >= 8 {
+                    s.widen8 += 8;
+                    consumed += 8;
+                    end_mask >>= 8;
+                } else {
+                    s.decode12 += 1;
+                    let m12 = (end_mask & 0xfff) as u32;
+                    if m12 == 0x924 {
+                        s.fast924 += 4;
+                        consumed += 12;
+                        end_mask >>= 12;
+                        continue;
+                    }
+                    let (idx, step) = classify(m12);
+                    let idx = idx as usize;
+                    let step = step as usize;
+                    if idx >= 209 {
+                        s.early_breaks += 1;
+                        break;
+                    }
+                    if idx < 64 {
+                        s.case12 += 6;
+                    } else if idx < 145 {
+                        s.case123 += 4;
+                    } else {
+                        s.case1234 += 3;
+                    }
+                    consumed += step;
+                    end_mask >>= step;
+                }
+            }
+            pos += consumed;
+        }
+        s.scalar += bytes[pos..].iter().filter(|&&b| cp_start(b)).count() as u64;
+        s
+    }
+
+    #[test]
+    fn profile_block_loop_paths() {
+        let seeds: &[(&str, &str)] = &[
+            ("cyrillic-2b", "Съешь же ещё этих мягких французских булок да выпей чаю. "),
+            ("syn-m12", "aaaaaaaaaaaaaaaé"),
+            ("syn-m3", "aaaaaaaaaaaaaaa—"),
+            ("syn-alt", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé"),
+            ("mixed", "Cafe patrons enjoy a naïve résumé of 42 items — mostly plain text. "),
+        ];
+        for &(name, seed) in seeds {
+            let mut bytes = Vec::new();
+            while bytes.len() < 256 * 1024 {
+                bytes.extend_from_slice(seed.as_bytes());
+            }
+            bytes.truncate(256 * 1024);
+            let s = simulate_block_loop(&bytes);
+            let accounted =
+                s.widen8 + s.widen16 + s.case12 + s.case123 + s.case1234 + s.fast924 + s.fast4
+                    + s.fast2 + s.scalar;
+            std::eprintln!("=== {name}: {} bytes, {} cps ===", bytes.len(), s.cps);
+            std::eprintln!(
+                "  blocks: {}, decode_utf8_12 calls: {}, early breaks: {}",
+                s.blocks, s.decode12, s.early_breaks
+            );
+            std::eprintln!("  widen8: {}, widen16: {}", s.widen8, s.widen16);
+            std::eprintln!("  case12: {}, case123: {}, case1234: {}", s.case12, s.case123, s.case1234);
+            std::eprintln!("  fast 0x924: {}, fast4: {}, fast2: {}", s.fast924, s.fast4, s.fast2);
+            std::eprintln!("  scalar: {}", s.scalar);
+            assert_eq!(accounted, s.cps, "{name}: simulation must account for every code point");
+        }
+    }
+
+    #[test]
+    fn transcode_widens_short_ascii_runs() {
+        // A run of 8..=15 ASCII bytes followed by a multi-byte code point
+        // exercises the widened ASCII path in the block loop.
+        for s in ["aaaaaaaaaaaaaaaé", "aaaaaaaaaaaaaaa—", "aaaaaaaé"] {
+            let mut bytes = s.as_bytes().to_vec();
+            bytes.resize(128, b' ');
+            let mut out = [0_u32; 96];
+            let (c, _k) = crate::dispatch!(
+                fearless_simd::Level::baseline(),
+                simd => transcode_utf8(simd, &bytes, &mut out)
+            );
+            let decoded: Vec<u32> =
+                out[..c].iter().copied().take_while(|&cp| cp != b' ' as u32).collect();
+            let expected: Vec<u32> = s.chars().map(|c| c as u32).collect();
+            assert_eq!(decoded, expected, "round-trip for {s:?}");
+        }
     }
 }
