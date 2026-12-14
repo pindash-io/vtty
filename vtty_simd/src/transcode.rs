@@ -307,6 +307,46 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
         pos += 12;
     }
 
+    // Pure 4-byte streak: decode sixteen 4-byte code points (64 bytes) per
+    // step via the little-endian u32 word layout.
+    let f0 = simd.splat_u32x4(0xf0);
+    let f7 = simd.splat_u32x4(LEAD4_PAYLOAD);
+    let f3f = simd.splat_u32x4(CONT_PAYLOAD);
+    while out.len().saturating_sub(written) >= 16
+        && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<BLOCK_DECODE_LEN>())
+    {
+        let chunks = chunk.as_chunks::<16>().0;
+        let a = u8x16::load_array(simd, chunks[0]).bitcast::<u32x4<S>>();
+        let b = u8x16::load_array(simd, chunks[1]).bitcast::<u32x4<S>>();
+        let c = u8x16::load_array(simd, chunks[2]).bitcast::<u32x4<S>>();
+        let d = u8x16::load_array(simd, chunks[3]).bitcast::<u32x4<S>>();
+        // Every lead (the low byte of each word) has top nibble `0xf`.
+        let bad = simd.simd_ne_u32x4(a & f0, f0)
+            | simd.simd_ne_u32x4(b & f0, f0)
+            | simd.simd_ne_u32x4(c & f0, f0)
+            | simd.simd_ne_u32x4(d & f0, f0);
+        if simd.any_true_mask32x4(bad) {
+            break;
+        }
+        let decode_le = |w: u32x4<S>| {
+            let x = simd.shl_u32x4(w & f7, 18);
+            let y = simd.shl_u32x4(simd.shr_u32x4(w, 8) & f3f, 12);
+            let z = simd.shl_u32x4(simd.shr_u32x4(w, 16) & f3f, 6);
+            let t = simd.shr_u32x4(w, 24) & f3f;
+            ((x | y) | (z | t)).into()
+        };
+        let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>()) else {
+            break;
+        };
+        let dchunks = dst.as_chunks_mut::<4>().0;
+        dchunks[0] = decode_le(a);
+        dchunks[1] = decode_le(b);
+        dchunks[2] = decode_le(c);
+        dchunks[3] = decode_le(d);
+        written += 16;
+        pos += BLOCK_DECODE_LEN;
+    }
+
     // 76-byte lookahead vector loop, then the scalar tail.
     while out.len().saturating_sub(written) >= BLOCK_MAX_OUTPUT
         && let Some(block) = bytes.get(pos..).and_then(|s| s.first_chunk::<BLOCK_WINDOW_LEN>())
@@ -812,7 +852,7 @@ mod tests {
     /// Simulates `transcode_block`'s decision logic (no SIMD kernels), valid
     /// for inputs that reach the block loop rather than a 64-byte pure streak.
     fn simulate_block_loop(bytes: &[u8]) -> PathStats {
-        let cp_start = |b: u8| b < 0x80 || b >= 0xc0;
+        let cp_start = |b: u8| !(0x80..0xc0).contains(&b);
         let mut s = PathStats {
             cps: bytes.iter().filter(|&&b| cp_start(b)).count() as u64,
             blocks: 0,
@@ -828,12 +868,12 @@ mod tests {
             fast2: 0,
             scalar: 0,
         };
-        let mut pos = 0usize;
+        let mut pos = 0_usize;
         while pos + BLOCK_WINDOW_LEN <= bytes.len() {
             let block = &bytes[pos..pos + BLOCK_WINDOW_LEN];
             s.blocks += 1;
             // `end_mask` bit `i` is set when `block[i + 1]` is not a continuation.
-            let mut end_mask = 0u64;
+            let mut end_mask = 0_u64;
             for i in 0..BLOCK_DECODE_LEN {
                 if cp_start(block[i + 1]) {
                     end_mask |= 1 << i;
@@ -849,7 +889,7 @@ mod tests {
                 pos += 64;
                 continue;
             }
-            let mut consumed = 0usize;
+            let mut consumed = 0_usize;
             loop {
                 if consumed > 52 {
                     break;
@@ -912,16 +952,29 @@ mod tests {
             }
             bytes.truncate(256 * 1024);
             let s = simulate_block_loop(&bytes);
-            let accounted =
-                s.widen8 + s.widen16 + s.case12 + s.case123 + s.case1234 + s.fast924 + s.fast4
-                    + s.fast2 + s.scalar;
+            let accounted = s.widen8
+                + s.widen16
+                + s.case12
+                + s.case123
+                + s.case1234
+                + s.fast924
+                + s.fast4
+                + s.fast2
+                + s.scalar;
             std::eprintln!("=== {name}: {} bytes, {} cps ===", bytes.len(), s.cps);
             std::eprintln!(
                 "  blocks: {}, decode_utf8_12 calls: {}, early breaks: {}",
-                s.blocks, s.decode12, s.early_breaks
+                s.blocks,
+                s.decode12,
+                s.early_breaks
             );
             std::eprintln!("  widen8: {}, widen16: {}", s.widen8, s.widen16);
-            std::eprintln!("  case12: {}, case123: {}, case1234: {}", s.case12, s.case123, s.case1234);
+            std::eprintln!(
+                "  case12: {}, case123: {}, case1234: {}",
+                s.case12,
+                s.case123,
+                s.case1234
+            );
             std::eprintln!("  fast 0x924: {}, fast4: {}, fast2: {}", s.fast924, s.fast4, s.fast2);
             std::eprintln!("  scalar: {}", s.scalar);
             assert_eq!(accounted, s.cps, "{name}: simulation must account for every code point");
