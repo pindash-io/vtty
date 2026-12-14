@@ -453,8 +453,22 @@ fn transcode_block<S: Simd>(
     while consumed <= 52
         && let Some(win16) = block.get(consumed..).and_then(|s| s.first_chunk::<16>())
     {
-        // A leading run of ASCII bytes widens directly; otherwise the 3-byte
-        // fast path and the `UTF8BIGINDEX` table.
+        // When the first byte is a multi-byte lead (bit 0 clear) there is no
+        // leading ASCII run: skip the `cttz` + widen dispatch and go straight
+        // to the table. This is the common case for 2-byte text (Cyrillic).
+        if end_mask & 1 == 0 {
+            let Some(rem_out) = out.get_mut(written..) else { break };
+            let (cps, step) = decode_utf8_12(simd, win16, end_mask, rem_out);
+            if cps == 0 {
+                break;
+            }
+            written += cps;
+            consumed += step;
+            end_mask >>= step;
+            continue;
+        }
+
+        // A leading run of ASCII bytes widens directly.
         match end_mask.trailing_ones() {
             // Eight to eleven ASCII bytes widen to eight code points.
             8..=11
