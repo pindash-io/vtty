@@ -7,7 +7,7 @@ use crate::byte::{
     first_stop_01, is_dcs_boundary, is_non_ascii, is_non_printable, is_osc_boundary,
 };
 #[cfg(feature = "simd")]
-use crate::simd::SIMD_MIN_RUN;
+use crate::constants::simd::SIMD_MIN_RUN;
 #[cfg(feature = "simd")]
 use crate::swar::first_stop_in_word;
 use crate::swar::{dcs_stop_mask, first_where, non_ascii_mask, non_printable_mask, osc_stop_mask};

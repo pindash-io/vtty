@@ -5,30 +5,9 @@
 //!
 //! Eight bytes per iteration, `no_std`, no allocation.
 
-use crate::byte::{CAN, DEL, ESC, SEMICOLON, SUB};
-
-/// Byte-splat constants.
-///
-/// Byte `xx` repeated in every lane of a 64-bit word.
-const SPLAT_01: u64 = 0x0101_0101_0101_0101;
-const SPLAT_SPACE: u64 = 0x2020_2020_2020_2020;
-const SPLAT_C0_C1: u64 = 0x6060_6060_6060_6060;
-const SPLAT_80: u64 = 0x8080_8080_8080_8080;
-
-/// SWAR byte-equality mask.
-///
-/// Bits set where the little-endian word `w` holds `b`. The classic zero-byte
-/// detector (`x.wrapping_sub(SPLAT_01) & !x & SPLAT_80`) applied to the
-/// byte's splat.
-///
-/// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
-/// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
-/// truncates the `+7`).
-#[inline(always)]
-const fn swar_byte_eq(w: u64, b: u8) -> u64 {
-    let x = w ^ (SPLAT_01 * (b as u64));
-    x.wrapping_sub(SPLAT_01) & !x & SPLAT_80
-}
+use crate::constants::{
+    CAN, DEL, ESC, SEMICOLON, SPLAT_01, SPLAT_80, SPLAT_C0_C1, SPLAT_SPACE, SUB,
+};
 
 /// SWAR scan over whole words.
 ///
@@ -115,6 +94,21 @@ pub(crate) const fn dcs_stop_mask(w: u64) -> u64 {
         | swar_byte_eq(w, SUB)
         | swar_byte_eq(w, ESC)
         | swar_byte_eq(w, DEL)
+}
+
+/// SWAR byte-equality mask.
+///
+/// Bits set where the little-endian word `w` holds `b`. The classic zero-byte
+/// detector (`x.wrapping_sub(SPLAT_01) & !x & SPLAT_80`) applied to the
+/// byte's splat.
+///
+/// A set bit always lands on a byte's high bit, i.e. position `8*n + 7`, so
+/// `trailing_zeros() / 8` recovers the byte index `n` exactly (the `/8`
+/// truncates the `+7`).
+#[inline(always)]
+const fn swar_byte_eq(w: u64, b: u8) -> u64 {
+    let x = w ^ (SPLAT_01 * (b as u64));
+    x.wrapping_sub(SPLAT_01) & !x & SPLAT_80
 }
 
 #[cfg(all(test, feature = "simd"))]
