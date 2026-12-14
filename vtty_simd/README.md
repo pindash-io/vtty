@@ -24,8 +24,10 @@ in `byte`, so the two paths cannot drift.
 The vectorized backend runs on
 [fearless_simd](https://docs.rs/fearless_simd), re-exported for callers
 that need a `Simd` token. The `transcode` feature adds SIMD UTF-8 to UTF-32
-transcoding with compile-time lookup tables adapted from
-[simdutf](https://github.com/simdutf/simdutf).
+transcoding: the ASCII, 2-byte, and 4-byte fast paths adapt
+[xutf](https://github.com/can1357/xutf)'s kernels, and the 3-byte path
+with its compile-time lookup tables reimplements
+[simdutf](https://github.com/simdutf/simdutf)'s.
 
 ## Features
 
@@ -41,7 +43,7 @@ transcoding with compile-time lookup tables adapted from
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](../../LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](../../LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
