@@ -546,6 +546,7 @@ fn widen_ascii16<S: Simd>(v: u8x16<S>, out: &mut [u32; 16]) {
 fn ascii_tail<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
+
     while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>())
         && let Some(&chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<16>())
     {
@@ -558,6 +559,7 @@ fn ascii_tail<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize)
         written += 16;
         pos += 16;
     }
+
     (written, pos)
 }
 
