@@ -66,8 +66,9 @@ impl State {
     /// 0-based byte column within the line, not a cell column. Clamps to `0` when
     /// the fields are inconsistent, mirroring [`Self::cursor_row`].
     #[must_use]
-    pub fn cursor_col(&self) -> usize {
-        self.cursor.min(self.text.len()).saturating_sub(self.line_start)
+    pub const fn cursor_col(&self) -> usize {
+        let cursor = if self.cursor < self.text.len() { self.cursor } else { self.text.len() };
+        cursor.saturating_sub(self.line_start)
     }
 
     /// Byte range `[start, end)` of line `line`; `end` points at its `\n`. `None`

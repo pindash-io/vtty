@@ -420,9 +420,12 @@ fn encode_kitty_text(
 
     // report_text (flag 16); `;<codepoints>`.
     if embed_text && let Some(text) = text {
-        for (i, c) in text.chars().enumerate() {
-            b.push(if i == 0 { ';' } else { ':' });
-            let _ = write!(b, "{}", c as u32);
+        let mut chars = text.chars();
+        if let Some(first) = chars.next() {
+            let _ = write!(b, ";{}", first as u32);
+            for c in chars {
+                let _ = write!(b, ":{}", c as u32);
+            }
         }
     }
 

@@ -109,7 +109,7 @@ impl PartialEq<u16> for ColorId {
     }
 }
 
-/// Deref to the `u16` index so `id < 8`-style comparisons read naturally.
+/// Dereferences to the `u16` index so `id < 8`-style comparisons read naturally.
 impl core::ops::Deref for ColorId {
     type Target = u16;
 
@@ -119,7 +119,7 @@ impl core::ops::Deref for ColorId {
     }
 }
 
-/// Pack three 0..255 channels into opaque RGBA8 (`0xRRGGBBFF`).
+/// Packs three 0..255 channels into opaque RGBA8 (`0xRRGGBBFF`).
 #[inline]
 #[must_use]
 pub const fn rgb_to_u32(r: i32, g: i32, b: i32) -> u32 {
@@ -127,7 +127,7 @@ pub const fn rgb_to_u32(r: i32, g: i32, b: i32) -> u32 {
     u32::from_be_bytes([clamp_channel(r), clamp_channel(g), clamp_channel(b), 0xff])
 }
 
-/// Unpack `0xRRGGBBAA` into `[R, G, B]`, dropping alpha (the integer
+/// Unpacks `0xRRGGBBAA` into `[R, G, B]`, dropping alpha (the integer
 /// counterpart of [`u32_to_rgba`], for luma and table math).
 #[inline]
 #[must_use]
@@ -136,7 +136,7 @@ pub const fn u32_to_array(c: u32) -> [u8; 3] {
     [r, g, b]
 }
 
-/// Pack `[R, G, B, A]` (0..1 floats) into `0xRRGGBBAA`.
+/// Packs `[R, G, B, A]` (0..1 floats) into `0xRRGGBBAA`.
 #[inline]
 #[must_use]
 pub const fn rgba_to_u32(c: [f32; 4]) -> u32 {
@@ -147,7 +147,7 @@ pub const fn rgba_to_u32(c: [f32; 4]) -> u32 {
     u32::from_be_bytes([r, g, b, a])
 }
 
-/// Unpack `0xRRGGBBAA` into `[R, G, B, A]`.
+/// Unpacks `0xRRGGBBAA` into `[R, G, B, A]`.
 #[inline]
 #[must_use]
 pub const fn u32_to_rgba(c: u32) -> [f32; 4] {
@@ -155,22 +155,22 @@ pub const fn u32_to_rgba(c: u32) -> [f32; 4] {
     [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0]
 }
 
-/// Blend RGB `a` 50% toward RGB `b` per channel (the SGR 2 faint/dim effect).
+/// Blends RGB `a` 50% toward RGB `b` per channel (the SGR 2 faint/dim effect).
 #[inline]
 #[must_use]
 pub const fn blend_faint(a: u32, b: u32) -> u32 {
-    let [ar, ag, ab] = u32_to_array(a);
-    let [br, bg, bb] = u32_to_array(b);
-    rgb_to_u32(
-        (ar as i32 + br as i32) / 2,
-        (ag as i32 + bg as i32) / 2,
-        (ab as i32 + bb as i32) / 2,
-    )
+    // Per-byte average `(a & b) + ((a ^ b) >> 1)`, masked so the shifted term
+    // never carries across a byte lane; alpha is set opaque.
+    let rgb = (((a ^ b) & 0xfefe_fe00) >> 1) + (a & b & 0xffff_ff00);
+    rgb | 0xff
 }
 
 /// Resolves an xterm 256-color index to packed `0xRRGGBBAA`.
 ///
-/// ANSI, cube, ramp.
+/// `0..=15` ANSI, `16..=231` the 6×6×6 cube, `232..=255` the grayscale ramp
+/// ([xterm control sequences]).
+///
+/// [xterm control sequences]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html
 #[inline]
 #[must_use]
 pub const fn indexed_rgb(n: u8) -> u32 {
@@ -196,20 +196,25 @@ pub const fn indexed_rgb(n: u8) -> u32 {
             let r = v / 36;
             let g = (v % 36) / 6;
             let b = v % 6;
-            rgb_to_u32(cube_level(r) as i32, cube_level(g) as i32, cube_level(b) as i32)
+            u32::from_be_bytes([cube_level(r), cube_level(g), cube_level(b), 0xff])
         }
         232..=255 => {
             let v = 8 + (n - 232) * 10;
-            rgb_to_u32(v as i32, v as i32, v as i32)
+            u32::from_be_bytes([v, v, v, 0xff])
         }
     }
 }
 
 /// Parses a CSS hex color into `[R, G, B, A]` bytes.
 ///
-/// `RGB`, `RGBA`, `RRGGBB` or `RRGGBBAA`, with or without `#`, shorthand
-/// repeating each nibble.
+/// Accepted shapes, with or without `#`:
+///
+/// - `RGB` / `RGBA`: shorthand, each nibble repeated.
+/// - `RRGGBB` / `RRGGBBAA`: full width.
+///
+/// A missing alpha is `ff`.
 #[inline]
+#[must_use]
 pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
     let hex = match s.as_bytes() {
         [b'#', rest @ ..] => rest,
@@ -217,22 +222,16 @@ pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
     };
     // Shorthand repeats each nibble; 3/6-digit alpha stays `ff`.
     let mut color = [b'f'; 8];
-    let mut i = 0;
-    match hex.len() {
-        3 | 4 => {
-            while i < hex.len() {
-                color[i * 2] = hex[i];
-                color[i * 2 + 1] = hex[i];
-                i += 1;
-            }
-        }
-        6 | 8 => {
-            while i < hex.len() {
-                color[i] = hex[i];
-                i += 1;
-            }
-        }
+    let step = match hex.len() {
+        3 | 4 => 2,
+        6 | 8 => 1,
         _ => return None,
+    };
+    let mut i = 0;
+    while i < hex.len() {
+        color[i * step] = hex[i];
+        color[i * step + step - 1] = hex[i];
+        i += 1;
     }
     let Ok(rgba) = const_hex::const_decode_to_array(&color) else {
         return None;
@@ -244,6 +243,7 @@ pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
 ///
 /// The shapes are those of [`hex_to_rgba_array`].
 #[inline]
+#[must_use]
 pub const fn hex_to_rgb_array(s: &str) -> Option<[u8; 3]> {
     let Some([r, g, b, _]) = hex_to_rgba_array(s) else {
         return None;
@@ -262,6 +262,7 @@ pub const fn hex_to_rgb_array(s: &str) -> Option<[u8; 3]> {
 /// assert_eq!(hex_to_rgba_u32("#ff"), None);
 /// ```
 #[inline]
+#[must_use]
 pub const fn hex_to_rgba_u32(s: &str) -> Option<u32> {
     let Some(rgba) = hex_to_rgba_array(s) else {
         return None;
@@ -270,8 +271,9 @@ pub const fn hex_to_rgba_u32(s: &str) -> Option<u32> {
 }
 
 /// Parses a CSS hex color into `[R, G, B, A]`; the shapes are those of
-/// [`hex_to_rgba_u32`].
+/// [`hex_to_rgba_array`].
 #[inline]
+#[must_use]
 pub const fn hex_to_rgba(s: &str) -> Option<[f32; 4]> {
     let Some(color) = hex_to_rgba_u32(s) else {
         return None;
@@ -283,6 +285,8 @@ pub const fn hex_to_rgba(s: &str) -> Option<[f32; 4]> {
 ///
 /// Accepts the X11 `rgb:R/G/B` form, whose channels of 1..4 hex digits are
 /// scaled to 8 bits, and the CSS hex forms of [`hex_to_rgba_u32`].
+#[inline]
+#[must_use]
 pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
     // `rgb:RR/GG/BB` and `rgb:RRRR/GGGG/BBBB`: exactly three `/`-separated
     // channels, each scaled by [`scale_channel`].
@@ -294,18 +298,14 @@ pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
             return None;
         };
         // A fourth channel is not an X11 color.
-        let mut i = 0;
-        while i < c.len() {
-            if c[i] == b'/' {
-                return None;
-            }
-            i += 1;
+        if split_channel(c).is_some() {
+            return None;
         }
         let (Some(a), Some(b), Some(c)) = (scale_channel(a), scale_channel(b), scale_channel(c))
         else {
             return None;
         };
-        return Some(rgb_to_u32(a as i32, b as i32, c as i32));
+        return Some(u32::from_be_bytes([a, b, c, 0xff]));
     }
     // A hex color is the same text CSS accepts.
     let Ok(hex) = core::str::from_utf8(s) else {
@@ -341,9 +341,7 @@ pub fn format_osc_palette_reply(index: usize, rgb: u32) -> CompactString {
 #[inline]
 #[must_use]
 pub const fn format_osc_background(c: [f32; 4]) -> [u8; 25] {
-    let r = round_channel(c[0].clamp(0.0, 1.0) * 255.0);
-    let g = round_channel(c[1].clamp(0.0, 1.0) * 255.0);
-    let b = round_channel(c[2].clamp(0.0, 1.0) * 255.0);
+    let [r, g, b, _] = rgba_to_u32(c).to_be_bytes();
     let [rh, rl, gh, gl, bh, bl] =
         *const_hex::const_encode::<3, false>(&[r, g, b]).as_byte_array::<6>();
     [
@@ -364,7 +362,7 @@ const fn clamp_channel(v: i32) -> u8 {
     }
 }
 
-/// Round a 0..255 float channel to its byte. `f32::round` is `std`-only, so
+/// Rounds a 0..255 float channel to its byte. `f32::round` is `std`-only, so
 /// the `no_std` crate rounds with `+0.5` before the truncating cast.
 #[inline]
 const fn round_channel(v: f32) -> u8 {
@@ -381,12 +379,11 @@ const fn cube_level(v: u8) -> u8 {
 }
 
 /// Splits a byte slice at its first `/`, returning the two halves.
+#[inline]
 const fn split_channel(part: &[u8]) -> Option<(&[u8], &[u8])> {
     let mut i = 0;
     while i < part.len() {
-        if part[i] == b'/' {
-            let (head, tail) = part.split_at(i);
-            let (_, rest) = tail.split_at(1);
+        if let (head, [b'/', rest @ ..]) = part.split_at(i) {
             return Some((head, rest));
         }
         i += 1;
@@ -394,7 +391,8 @@ const fn split_channel(part: &[u8]) -> Option<(&[u8], &[u8])> {
     None
 }
 
-/// Scale one `rgb:` channel of 1..=4 hex digits to 8 bits (`XParseColor`).
+/// Scales one `rgb:` channel of 1..=4 hex digits to 8 bits (`XParseColor`).
+#[inline]
 const fn scale_channel(part: &[u8]) -> Option<u8> {
     let len = part.len();
     if !matches!(len, 1..=4) {

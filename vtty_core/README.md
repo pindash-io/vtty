@@ -2,7 +2,7 @@
 
 # vtty_core
 
-**Terminal model types**
+**Perform contract and terminal model types**
 
 [![crates.io](https://img.shields.io/crates/v/vtty_core.svg)](https://crates.io/crates/vtty_core)
 [![docs.rs](https://docs.rs/vtty_core/badge.svg)](https://docs.rs/vtty_core)

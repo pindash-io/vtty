@@ -100,18 +100,21 @@ impl Reply {
     /// Builds an SGR reply (`m…`) from a pen's palette ids + style flags.
     #[must_use]
     pub fn sgr(fg: ColorId, bg: ColorId, flags: SgrFlags, palette: &[u32]) -> CompactString {
-        let mut buf = CompactString::default();
-        buf.push_str("0");
-        for (_, code) in [
+        let mut buf = CompactString::new("0");
+        for (flag, code) in [
             (SgrFlags::BOLD, ";1"),
+            (SgrFlags::FAINT, ";2"),
             (SgrFlags::ITALIC, ";3"),
             (SgrFlags::UNDERLINE, ";4"),
+            (SgrFlags::BLINK, ";5"),
             (SgrFlags::INVERSE, ";7"),
-        ]
-        .into_iter()
-        .filter(|(flag, _)| flags.contains(*flag))
-        {
-            buf.push_str(code);
+            (SgrFlags::INVISIBLE, ";8"),
+            (SgrFlags::STRIKETHROUGH, ";9"),
+            (SgrFlags::OVERLINE, ";53"),
+        ] {
+            if flags.contains(flag) {
+                buf.push_str(code);
+            }
         }
         push_sgr_color(&mut buf, 3, fg, DEFAULT_FG_ID, palette);
         push_sgr_color(&mut buf, 4, bg, DEFAULT_BG_ID, palette);
@@ -150,7 +153,7 @@ impl Reply {
     }
 }
 
-/// Terminate a DCS/OSC string with `ST`.
+/// Terminates a DCS/OSC string with `ST`.
 #[inline]
 fn terminate(buf: &mut CompactString) {
     buf.push_str(ST);
@@ -197,22 +200,21 @@ fn push_sgr_color(
     default_id: ColorId,
     palette: &[u32],
 ) {
+    let _ = write!(s, ";{base}");
     match id.0 {
         n if n == default_id.0 => {
-            let _ = write!(s, ";{base}9");
+            let _ = write!(s, "9");
         }
         0..=255 => {
-            let _ = write!(s, ";{base}8;5;{id}");
+            let _ = write!(s, "8;5;{id}");
         }
-        n => match palette.get(n as usize) {
-            Some(&rgb) => {
-                let [r, g, b] = u32_to_array(rgb);
-                let _ = write!(s, ";{base}8;2;{r};{g};{b}");
-            }
-            None => {
-                let _ = write!(s, ";{base}9");
-            }
-        },
+        n if let Some(&rgb) = palette.get(n as usize) => {
+            let [r, g, b] = u32_to_array(rgb);
+            let _ = write!(s, "8;2;{r};{g};{b}");
+        }
+        _ => {
+            let _ = write!(s, "9");
+        }
     }
 }
 
@@ -239,6 +241,20 @@ mod tests {
         let pal = [0_u32; 256];
         assert_eq!(Reply::sgr(DEFAULT_FG_ID, DEFAULT_BG_ID, SgrFlags::DEFAULT, &pal), "0;39;49");
         assert_eq!(Reply::sgr(DEFAULT_FG_ID, DEFAULT_BG_ID, SgrFlags::BOLD, &pal), "0;1;39;49");
+        // Every settable attribute is emitted, in SGR-code order.
+        let all = SgrFlags::BOLD
+            .union(SgrFlags::FAINT)
+            .union(SgrFlags::ITALIC)
+            .union(SgrFlags::UNDERLINE)
+            .union(SgrFlags::BLINK)
+            .union(SgrFlags::INVERSE)
+            .union(SgrFlags::INVISIBLE)
+            .union(SgrFlags::STRIKETHROUGH)
+            .union(SgrFlags::OVERLINE);
+        assert_eq!(
+            Reply::sgr(DEFAULT_FG_ID, DEFAULT_BG_ID, all, &pal),
+            "0;1;2;3;4;5;7;8;9;53;39;49"
+        );
         // 5 = indexed, 258 = an RGB id (0x112233ff) in the palette.
         let mut pal = [0_u32; 259];
         pal[258] = 0x112233ff;

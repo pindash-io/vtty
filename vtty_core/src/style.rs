@@ -6,7 +6,7 @@
 
 use smallvec::SmallVec;
 
-use crate::event::param_colon_sep;
+use crate::event::{param_colon_sep, push_params};
 
 bitflags::bitflags! {
     /// SGR attribute flags, the stored ones in SGR-code order.
@@ -79,6 +79,7 @@ impl SgrFlags {
     /// The flags an SGR code affects; "reset" codes carry [`SgrFlags::RESET`]
     /// so the caller can tell clear from set.
     #[inline]
+    #[must_use]
     pub const fn from_code(code: i32) -> Self {
         match code {
             1 => Self::BOLD,
@@ -153,6 +154,7 @@ impl From<u8> for UnderlineStyle {
 impl UnderlineStyle {
     /// SGR `4:<n>` decoder; unknown is [`Self::Single`].
     #[inline]
+    #[must_use]
     pub const fn from_sgr(v: u8) -> Self {
         match v {
             0 => Self::None,
@@ -166,6 +168,7 @@ impl UnderlineStyle {
 
     /// Stored-byte decoder; out-of-range is [`Self::None`].
     #[inline]
+    #[must_use]
     pub const fn from_stored(v: u8) -> Self {
         match v {
             1 => Self::Single,
@@ -197,6 +200,7 @@ pub enum CursorStyle {
 impl CursorStyle {
     /// Parses a cursor-style name ("block"/"bar"/"underline"/"none"). Unknown
     /// maps to `Bar`.
+    #[must_use]
     pub fn parse(name: &str) -> Self {
         let s = name.trim();
         if s.eq_ignore_ascii_case("block") {
@@ -218,6 +222,7 @@ impl CursorStyle {
     /// Maps a DECSCUSR parameter to a shape; unsupported codes map to
     /// [`Self::None`] (the caller leaves the cursor style unchanged).
     #[inline]
+    #[must_use]
     pub const fn from_decscusr(param: i32) -> Self {
         match param {
             0..=2 => Self::Block,
@@ -230,6 +235,7 @@ impl CursorStyle {
     /// Maps an `OSC 50` `CursorShape=N` parameter (0 = block, 1 = beam,
     /// 2 = underline); unsupported codes map to `None`.
     #[inline]
+    #[must_use]
     pub const fn from_osc(param: i32) -> Self {
         match param {
             0 => Self::Block,
@@ -258,6 +264,7 @@ impl CursorStyle {
     /// The DECSCUSR blink flag implied by a shape parameter; unsupported codes
     /// are `None`.
     #[inline]
+    #[must_use]
     pub const fn decscusr_blink(param: i32) -> Option<bool> {
         Some(match param {
             1 | 3 | 5 => true,
@@ -283,14 +290,16 @@ pub enum ColorSpec {
 }
 
 impl ColorSpec {
-    /// Pack a truecolor triplet into an opaque RGB color (`0xRRGGBBFF`).
+    /// Packs a truecolor triplet into an opaque RGB color (`0xRRGGBBFF`).
     #[inline]
+    #[must_use]
     pub const fn rgb(r: i32, g: i32, b: i32) -> Self {
         Self::Rgb(crate::rgb_to_u32(r, g, b))
     }
 
     /// Clamps an indexed color to the 256-color table.
     #[inline]
+    #[must_use]
     pub const fn indexed(n: i32) -> Self {
         Self::Indexed(crate::ColorId::from_index(n).index())
     }
@@ -359,13 +368,7 @@ impl Sgr {
     /// colon-separator bitfield.
     pub fn write_bytes<const N: usize>(&self, out: &mut SmallVec<u8, N>) {
         out.extend_from_slice_copy(b"\x1b[");
-        for (i, p) in self.params.iter().enumerate() {
-            if i > 0 {
-                let colon = i - 1 < 16 && self.sep & (1_u16 << (i - 1)) != 0;
-                out.push(if colon { b':' } else { b';' });
-            }
-            crate::event::push_param(out, *p);
-        }
+        push_params(out, &self.params, self.sep);
         out.push(b'm');
     }
 }
@@ -456,6 +459,7 @@ impl Iterator for Effects<'_> {
 /// The common single-color / single-attribute forms, avoiding the effects
 /// `SmallVec`; `None` falls back to [`parse_effects`].
 #[inline]
+#[must_use]
 pub const fn single_effect(params: &[i32], sep: u16) -> Option<SgrEffect> {
     if sep == 0 {
         let effect = match *params {
@@ -468,8 +472,7 @@ pub const fn single_effect(params: &[i32], sep: u16) -> Option<SgrEffect> {
         return Some(effect);
     }
 
-    // Colon-separated subparameters (ITU T.416 / Kitty): `4:3`, `38:5:n`,
-    // `38:2:r:g:b`, `38:2::r:g:b`.
+    // Colon-separated subparameters (ITU T.416 / Kitty).
     let effect = match *params {
         [4, style] => SgrEffect::Underline(UnderlineStyle::from_sgr(style as u8)),
         [code @ (38 | 48 | 58), 5, n] => extended_effect(code, ColorSpec::indexed(n)),
@@ -484,6 +487,7 @@ pub const fn single_effect(params: &[i32], sep: u16) -> Option<SgrEffect> {
 /// The two-parameter form (`1;31`, `0;39`, `7;44`) where neither code is an
 /// extended color: `None` falls back to [`Effects`].
 #[inline]
+#[must_use]
 pub const fn two_simple_effects(params: &[i32], sep: u16) -> Option<(SgrEffect, SgrEffect)> {
     if sep != 0 {
         return None;
@@ -508,10 +512,10 @@ const fn extended_effect(code: i32, spec: ColorSpec) -> SgrEffect {
 
 /// The effect of a single SGR attribute code.
 #[inline]
+#[must_use]
 pub const fn single_code(code: i32) -> Option<SgrEffect> {
     let value = match code {
-        // `-2` (a `;`-empty) and `0` are resets in SGR; `-1` (trailing or colon
-        // empty) is not, and the callers ignore it.
+        // `0` resets; the `;`-empty `-2` does too. `-1` is ignored.
         0 | -2 => SgrEffect::Reset,
         4 => SgrEffect::Underline(UnderlineStyle::Single),
         21 => SgrEffect::Underline(UnderlineStyle::Double),
@@ -538,28 +542,28 @@ pub const fn single_code(code: i32) -> Option<SgrEffect> {
     Some(value)
 }
 
-/// Parses an extended color (38/48/58).
+/// Parses an extended color (`38`/`48`/`58`).
 ///
-/// `X;5;n` / `X;2;r;g;b` and the colon forms `X:5:n`, `X:2:r:g:b`,
-/// `X:2:cs:r:g:b` / `X:2::r:g:b` (the colorspace is skipped, since xterm
-/// reads the triplet as RGB rather than CMY). Returns `(spec, skip)` where
-/// `skip` is the number of params AFTER `i` consumed (so the caller does `i
-/// += skip`).
+/// Accepted forms (`X` is `38`/`48`/`58`):
+///
+/// - `X;5;n` / `X:5:n`: indexed color.
+/// - `X;2;r;g;b` / `X:2:r:g:b`: truecolor.
+/// - `X:2:cs:r:g:b` / `X:2::r:g:b`: truecolor with a colorspace slot (skipped;
+///   xterm reads the triplet as RGB, not CMY).
+///
+/// Returns `(spec, skip)`; the caller advances by `skip` params after `i`.
 #[inline]
+#[must_use]
 pub const fn parse_extended(params: &[i32], sep: u16, i: usize) -> Option<(ColorSpec, usize)> {
     let Some((_, tail)) = params.split_at_checked(i + 1) else {
         return None;
     };
     let colon = param_colon_sep(sep, i);
-    // A colon after the `g` slot (`i + 4`) marks the 6-param colorspace form (`X:2:cs:r:g:b`).
+    // A colon after `g` (`i + 4`) marks the 6-param colorspace form.
     let has_cs = colon && param_colon_sep(sep, i + 4);
     match *tail {
-        // `X;5;n` / `X:5:n`: indexed color, clamped to the 256-color table.
         [5, n, ..] => Some((ColorSpec::indexed(n), 2)),
-        // `X:2:cs:r:g:b` / `X:2::r:g:b`: truecolor with a colorspace slot;
-        // the colorspace is skipped (xterm reads the triplet as RGB).
         [2, _cs, r, g, b, ..] if has_cs => Some((ColorSpec::rgb(r, g, b), 5)),
-        // `X;2;r;g;b` / `X:2:r:g:b`: plain truecolor.
         [2, r, g, b, ..] if !has_cs => Some((ColorSpec::rgb(r, g, b), 4)),
         _ => None,
     }
