@@ -379,11 +379,7 @@ const fn is_plain_ascii(cp: u32) -> bool {
 /// Number of leading printable-ASCII bytes that are not keycap bases.
 #[inline]
 fn plain_ascii_run(bytes: &[u8]) -> usize {
-    let mut n = 0;
-    while bytes.get(n).is_some_and(|&b| is_plain_ascii(b as u32)) {
-        n += 1;
-    }
-    n
+    Scanner::new().first_non_plain_ascii(bytes)
 }
 
 /// Decodes one UTF-8 char at `pos` into `(char, byte_len)`. The input is a
@@ -391,8 +387,12 @@ fn plain_ascii_run(bytes: &[u8]) -> usize {
 #[inline]
 fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
     let chunk = bytes.get(pos..)?;
-    let (cp, len) = match chunk.first()? {
-        b @ ..0x80 => (*b as u32, 1),
+    let first = *chunk.first()?;
+    if first < 0x80 {
+        return Some((first as char, 1));
+    }
+    core::hint::cold_path();
+    let (cp, len) = match first {
         0x80..0xe0 => (decode_utf8_n(chunk.first_chunk::<2>()?), 2),
         0xe0..0xf0 => (decode_utf8_n(chunk.first_chunk::<3>()?), 3),
         _ => (decode_utf8_n(chunk.first_chunk::<4>()?), 4),

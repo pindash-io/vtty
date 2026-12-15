@@ -34,6 +34,16 @@ pub const fn is_non_ascii(b: u8) -> bool {
     b >= 0x80
 }
 
+/// Whether the byte is outside the printable-ASCII width fast path.
+///
+/// Non-printable, or a keycap base (`0-9`, `#`, `*`) that a following VS16
+/// may turn into a keycap emoji.
+#[inline(always)]
+#[must_use]
+pub const fn is_non_plain_ascii(b: u8) -> bool {
+    is_non_printable(b) || matches!(b, b'0'..=b'9' | b'#' | b'*')
+}
+
 /// Whether the byte is C0 (`0x00..=0x1f`) or C1 (`0x80..=0x9f`).
 ///
 /// Exactly the bytes with bits 5 and 6 both clear, so one mask covers both

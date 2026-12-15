@@ -4,13 +4,17 @@
 //! Byte scanners bound to a SIMD dispatch level.
 
 use crate::byte::{
-    first_stop_01, is_dcs_boundary, is_non_ascii, is_non_printable, is_osc_boundary,
+    first_stop_01, is_dcs_boundary, is_non_ascii, is_non_plain_ascii, is_non_printable,
+    is_osc_boundary,
 };
 #[cfg(feature = "simd")]
 use crate::constants::simd::SIMD_MIN_RUN;
 #[cfg(feature = "simd")]
 use crate::swar::first_stop_in_word;
-use crate::swar::{dcs_stop_mask, first_where, non_ascii_mask, non_printable_mask, osc_stop_mask};
+use crate::swar::{
+    dcs_stop_mask, first_where, non_ascii_mask, non_plain_ascii_mask, non_printable_mask,
+    osc_stop_mask,
+};
 
 /// The mixed scan gate: 0/1-byte fast path, SWAR probe, then SIMD dispatch or
 /// the scalar tail.
@@ -127,6 +131,21 @@ impl Scanner {
         )
     }
 
+    /// Returns the index of the first byte outside the printable-ASCII width
+    /// fast path (non-printable, or a keycap base `0-9`, `#`, `*`),
+    /// or `bytes.len()`.
+    #[inline]
+    #[must_use]
+    pub fn first_non_plain_ascii(self, bytes: &[u8]) -> usize {
+        scan_with_level!(
+            self.level,
+            bytes,
+            is_non_plain_ascii,
+            non_plain_ascii_mask,
+            crate::simd::first_non_plain_ascii
+        )
+    }
+
     /// Returns the index of the first byte that ends an OSC payload run.
     #[inline]
     #[must_use]
@@ -165,7 +184,7 @@ impl Scanner {
 
 #[cfg(test)]
 mod tests {
-    use std::vec::Vec;
+    use alloc::vec::Vec;
 
     use super::*;
 
@@ -178,7 +197,7 @@ mod tests {
     /// A buffer of `len` printable ASCII bytes with the class's stop byte at
     /// `stop`, or none.
     fn probe(len: usize, stop: Option<usize>, byte: u8) -> Vec<u8> {
-        let mut bytes = std::vec![b'a'; len];
+        let mut bytes = alloc::vec![b'a'; len];
         if let Some(at) = stop {
             bytes[at] = byte;
         }
@@ -191,9 +210,10 @@ mod tests {
     #[test]
     fn scanners_find_the_first_stop_at_every_offset() {
         let scanner = Scanner::DEFAULT;
-        let probes: [Probe; 4] = [
+        let probes: [Probe; 5] = [
             ("non-printable", 0x01, Scanner::first_non_printable_ascii),
             ("non-ASCII", 0xc3, Scanner::first_non_ascii),
+            ("non-plain-ASCII", b'1', Scanner::first_non_plain_ascii),
             ("OSC boundary", b';', Scanner::first_osc_boundary),
             ("DCS boundary", 0x18, Scanner::first_dcs_boundary),
         ];
@@ -240,6 +260,13 @@ mod tests {
             assert_eq!(scan(scanner, &bytes), expected, "byte {byte:#04x}");
         }
         let (pred, scan): (fn(u8) -> bool, Scan) = (is_dcs_boundary, Scanner::first_dcs_boundary);
+        for byte in 0..=u8::MAX {
+            let bytes = [b'a', byte, b'a'];
+            let expected = if pred(byte) { 1 } else { 3 };
+            assert_eq!(scan(scanner, &bytes), expected, "byte {byte:#04x}");
+        }
+        let (pred, scan): (fn(u8) -> bool, Scan) =
+            (is_non_plain_ascii, Scanner::first_non_plain_ascii);
         for byte in 0..=u8::MAX {
             let bytes = [b'a', byte, b'a'];
             let expected = if pred(byte) { 1 } else { 3 };

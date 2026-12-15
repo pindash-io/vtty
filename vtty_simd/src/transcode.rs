@@ -42,6 +42,17 @@ use crate::utf8_helpers::decode_utf8_n;
 /// byte count and passes the unconsumed remainder (plus any further input) to
 /// the next call.
 ///
+/// # Validated-UTF-8 Contract
+///
+/// The caller must guarantee that `bytes` is valid UTF-8, optionally ending with
+/// an incomplete (truncated) multi-byte code point prefix (1–3 trailing bytes),
+/// which is left unconsumed for the next chunk.
+///
+/// Because the SIMD kernels omit continuation-byte and overlong checks for
+/// throughput, passing malformed UTF-8 is completely memory-safe
+/// (`#![forbid(unsafe_code)]`) and will never panic, but produces unspecified
+/// code point values.
+///
 /// # Examples
 ///
 /// ```
@@ -579,7 +590,7 @@ fn transcode_scalar(bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
 
 #[cfg(test)]
 mod tests {
-    use std::vec::Vec;
+    use alloc::vec::Vec;
 
     use super::*;
     use crate::utf8::classify;
@@ -607,15 +618,11 @@ mod tests {
         assert_eq!(decoded.as_slice(), expected.as_slice());
     }
 
-    /// Simulates `transcode_block`'s decision logic on the cyrillic-2b corpus
-    /// and reports where every code point is decoded, without running the
-    /// SIMD kernels. Validates the simulation by summing to the real code
-    /// point count.
+    /// Where the simulated block loop decodes each code point, without running
+    /// the SIMD kernels; summing every path must equal the code point count.
     struct PathStats {
         cps: u64,
         blocks: u64,
-        decode12: u64,
-        early_breaks: u64,
         widen8: u64,
         widen16: u64,
         case12: u64,
@@ -634,8 +641,6 @@ mod tests {
         let mut s = PathStats {
             cps: bytes.iter().filter(|&&b| cp_start(b)).count() as u64,
             blocks: 0,
-            decode12: 0,
-            early_breaks: 0,
             widen8: 0,
             widen16: 0,
             case12: 0,
@@ -682,7 +687,6 @@ mod tests {
                     consumed += 8;
                     end_mask >>= 8;
                 } else {
-                    s.decode12 += 1;
                     let m12 = (end_mask & 0xfff) as u32;
                     if m12 == 0x924 {
                         s.fast924 += 4;
@@ -694,7 +698,6 @@ mod tests {
                     let idx = idx as usize;
                     let step = step as usize;
                     if idx >= 209 {
-                        s.early_breaks += 1;
                         break;
                     }
                     if idx < 64 {
@@ -714,18 +717,18 @@ mod tests {
         s
     }
 
-    /// Prints the block-loop path distribution for the gap corpora. Run with
-    /// `cargo test -p vtty_simd --all-features -- profile_block_loop_paths -- --nocapture`.
+    /// The block-loop simulation accounts for every code point in the gap
+    /// corpora, and the block loop runs.
     #[test]
-    fn profile_block_loop_paths() {
-        let seeds: &[(&str, &str)] = &[
-            ("cyrillic-2b", "Съешь же ещё этих мягких французских булок да выпей чаю. "),
-            ("syn-m12", "aaaaaaaaaaaaaaaé"),
-            ("syn-m3", "aaaaaaaaaaaaaaa—"),
-            ("syn-alt", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé"),
-            ("mixed", "Cafe patrons enjoy a naïve résumé of 42 items — mostly plain text. "),
+    fn block_loop_simulation_accounts_for_every_code_point() {
+        let seeds: &[&str] = &[
+            "Съешь же ещё этих мягких французских булок да выпей чаю. ",
+            "aaaaaaaaaaaaaaaé",
+            "aaaaaaaaaaaaaaa—",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé",
+            "Cafe patrons enjoy a naïve résumé of 42 items — mostly plain text. ",
         ];
-        for &(name, seed) in seeds {
+        for &seed in seeds {
             let mut bytes = Vec::new();
             while bytes.len() < 256 * 1024 {
                 bytes.extend_from_slice(seed.as_bytes());
@@ -741,23 +744,8 @@ mod tests {
                 + s.fast4
                 + s.fast2
                 + s.scalar;
-            std::println!("=== {name}: {} bytes, {} cps ===", bytes.len(), s.cps);
-            std::println!(
-                "  blocks: {}, decode_utf8_12 calls: {}, early breaks: {}",
-                s.blocks,
-                s.decode12,
-                s.early_breaks
-            );
-            std::println!("  widen8: {}, widen16: {}", s.widen8, s.widen16);
-            std::println!(
-                "  case12: {}, case123: {}, case1234: {}",
-                s.case12,
-                s.case123,
-                s.case1234
-            );
-            std::println!("  fast 0x924: {}, fast4: {}, fast2: {}", s.fast924, s.fast4, s.fast2);
-            std::println!("  scalar: {}", s.scalar);
-            assert_eq!(accounted, s.cps, "{name}: simulation must account for every code point");
+            assert!(s.blocks > 0, "{seed:?}: the block loop must run");
+            assert_eq!(accounted, s.cps, "{seed:?}: every code point must be accounted for");
         }
     }
 
@@ -796,5 +784,236 @@ mod tests {
         );
         assert_eq!((cps, consumed), (0, 0), "must not emit partial output");
         assert_eq!(out, [0; 5], "buffer must stay untouched");
+    }
+
+    /// Every C0, DEL, and C1 control at every offset and tail alignment, plus
+    /// the control-free boundary case.
+    #[test]
+    fn first_control_finds_every_control_at_every_offset() {
+        // Control-free code points at the control-range edges: `0x20` just
+        // above C0, `0x7e` just below DEL, `0xa0` just above C1, plus a CJK
+        // and an emoji for the non-ASCII lanes.
+        let safe_cps: [u32; 5] = [0x20, 0x7e, 0xa0, 0x4e2d, 0x1f680];
+        crate::for_each_level(|label, level| {
+            for control in (0x00..=0x1f).chain(0x7f..=0x9f) {
+                for offset in 0..=67 {
+                    for len in (offset + 1)..=(offset + 5).min(68) {
+                        let mut cps = alloc::vec![0x41_u32; len];
+                        cps[offset] = control;
+                        assert_eq!(
+                            crate::dispatch!(level, simd => first_control(simd, &cps)),
+                            Some(offset),
+                            "{label}: {control:#x} at {offset}/{len}"
+                        );
+                    }
+                }
+            }
+            for len in 0..=68 {
+                let cps: Vec<u32> = (0..len).map(|i| safe_cps[i % safe_cps.len()]).collect();
+                assert_eq!(
+                    crate::dispatch!(level, simd => first_control(simd, &cps)),
+                    None,
+                    "{label}: control-free len {len}"
+                );
+            }
+        });
+    }
+
+    /// Random buffers with several controls: the earliest one wins.
+    #[test]
+    fn first_control_finds_the_earliest_control() {
+        let mut seed = 0xc0de_c0de_c0de_c0de_u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        crate::for_each_level(|label, level| {
+            for _ in 0..2000 {
+                let len = 1 + (next() as usize % 68);
+                let mut cps = alloc::vec![0_u32; len];
+                for cp in &mut cps {
+                    let r = next();
+                    *cp = match r % 4 {
+                        0 => (r >> 2) as u32 % 0x20,
+                        1 => 0x7f + (r >> 2) as u32 % 0x21,
+                        _ => b'a' as u32 + (r >> 2) as u32 % 26,
+                    };
+                }
+                let expected = cps.iter().position(|&cp| cp < 0x20 || (0x7f..=0x9f).contains(&cp));
+                assert_eq!(
+                    crate::dispatch!(level, simd => first_control(simd, &cps)),
+                    expected,
+                    "{label}: {cps:?}"
+                );
+            }
+        });
+    }
+}
+
+/// Streaming and backend coverage: every dispatch level, every output-buffer
+/// size, straddling and truncated tails, and randomized round-trips.
+#[cfg(test)]
+mod streaming_tests {
+    use alloc::vec::Vec;
+
+    use super::*;
+
+    /// The reference decoder for every round-trip.
+    fn reference(bytes: &[u8]) -> Vec<u32> {
+        let Ok(s) = core::str::from_utf8(bytes) else {
+            return Vec::new(); // unreachable: every test input is valid UTF-8
+        };
+        s.chars().map(|c| c as u32).collect()
+    }
+
+    /// Streams `bytes` through `transcode_utf8` with an `out_len`-slot output
+    /// buffer, asserting forward progress on every call and returning the
+    /// decoded code points.
+    fn stream(level: fearless_simd::Level, bytes: &[u8], out_len: usize) -> Vec<u32> {
+        let mut out = alloc::vec![0_u32; out_len];
+        let mut cps = Vec::new();
+        let mut pos = 0;
+        while pos < bytes.len() {
+            let (written, consumed) =
+                crate::dispatch!(level, simd => transcode_utf8(simd, &bytes[pos..], &mut out));
+            assert!(consumed > 0, "no progress at pos {pos} (out_len {out_len})");
+            assert!(written <= out_len, "wrote past the {out_len}-slot buffer");
+            cps.extend_from_slice(&out[..written]);
+            pos += consumed;
+        }
+        cps
+    }
+
+    #[test]
+    fn streams_round_trip_on_all_levels() {
+        // Every code point width, so each streak and the block/scalar paths
+        // all run.
+        let corpus = "aZ0- 水中€ 🚀👍 éüñø — … naïve résumé 42";
+        let bytes = corpus.as_bytes();
+        let expected = reference(bytes);
+        crate::for_each_level(|label, level| {
+            assert_eq!(stream(level, bytes, 4096), expected, "{label}");
+        });
+    }
+
+    #[test]
+    fn streams_with_every_output_buffer_size() {
+        let corpus = "a水🚀e水 naïve résumé 42 — …";
+        let bytes = corpus.as_bytes();
+        let expected = reference(bytes);
+        crate::for_each_level(|label, level| {
+            // Generous, exact-fit, and every small chunk size 1..=65, so a code
+            // point is never split or dropped when the buffer runs out.
+            let mut sizes = alloc::vec![expected.len() * 4, expected.len()];
+            sizes.extend(1..=65);
+            for &out_len in &sizes {
+                assert_eq!(stream(level, bytes, out_len), expected, "{label}, out_len {out_len}");
+            }
+        });
+    }
+
+    #[test]
+    fn code_points_slide_across_every_boundary() {
+        // A 2-, 3-, and 4-byte code point starting at every byte offset
+        // 0..=80, so each straddles the 16-byte ascii-tail, the 64-byte block
+        // decode, and the 76-byte block-window boundaries in turn.
+        for &s in &["é", "水", "🚀"] {
+            for offset in 0..=80 {
+                let mut bytes = alloc::vec![b'a'; 160];
+                bytes.splice(offset..offset, s.as_bytes().iter().copied());
+                bytes.truncate(160);
+                let expected = reference(&bytes);
+                crate::for_each_level(|label, level| {
+                    // A whole-buffer pass exercises the block loop; a tiny
+                    // buffer forces chunking, so the code point is also split
+                    // across output-buffer boundaries.
+                    assert_eq!(
+                        stream(level, &bytes, 256),
+                        expected,
+                        "{label} (block): {s:?} at {offset}"
+                    );
+                    assert_eq!(
+                        stream(level, &bytes, 3),
+                        expected,
+                        "{label} (small): {s:?} at {offset}"
+                    );
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn truncated_multibyte_tails_stop_cleanly() {
+        // A 2/3/4-byte lead with its continuation bytes dropped, at every
+        // block-boundary-adjacent offset, must decode the ASCII prefix and
+        // stop cleanly before the truncated tail (no partial write, no panic).
+        let tails: &[&[u8]] = &[&[0xc3], &[0xe6, 0xb0], &[0xf0, 0x9f, 0x9a]];
+        for prefix_len in [0, 15, 16, 52, 63, 64, 75, 76] {
+            for &tail in tails {
+                let mut input = alloc::vec![b'a'; prefix_len];
+                input.extend_from_slice(tail);
+                let expected = reference(&input[..prefix_len]);
+                crate::for_each_level(|label, level| {
+                    let mut out = alloc::vec![0_u32; prefix_len + 8];
+                    let (written, consumed) =
+                        crate::dispatch!(level, simd => transcode_utf8(simd, &input, &mut out));
+                    assert_eq!(
+                        (written, consumed),
+                        (prefix_len, prefix_len),
+                        "{label}: prefix={prefix_len}, tail={tail:?}"
+                    );
+                    assert_eq!(&out[..written], expected.as_slice());
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn randomized_sequences_round_trip() {
+        // A pool spanning all four widths. Long same-width bursts exercise the
+        // `*_streak` paths; mixed segments exercise transcode_block,
+        // decode_utf8_12 (all 209 SHUFUTF8 entries), ascii_tail, and
+        // transcode_scalar.
+        let widths: &[&str] = &[
+            "a", "Z", " ", "\n", "0", "#", "*", // 1-byte
+            "é", "ñ", "ü", "Я", "ж", "α", "Ω", // 2-byte
+            "中", "文", "泳", "咏", "あ", "한", "—", "…", // 3-byte
+            "🚀", "🦀", "🎉", "🔥", "😀", "🏳", "🌈", // 4-byte
+        ];
+        let mut seed = 0xdead_beef_cafe_f00d_u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        crate::for_each_level(|label, level| {
+            for _ in 0..3000 {
+                let mut bytes = Vec::new();
+                while bytes.len() < 160 {
+                    if next() & 1 == 0 {
+                        // A 64..=96-byte run of one width, long enough to enter
+                        // the streak paths.
+                        let s = widths[(next() as usize) % widths.len()];
+                        let target = bytes.len() + 64 + (next() as usize % 33);
+                        while bytes.len() < target {
+                            bytes.extend_from_slice(s.as_bytes());
+                        }
+                    } else {
+                        // A short mixed segment.
+                        let n = 8 + (next() as usize % 24);
+                        for _ in 0..n {
+                            let s = widths[(next() as usize) % widths.len()];
+                            bytes.extend_from_slice(s.as_bytes());
+                        }
+                    }
+                }
+                let expected = reference(&bytes);
+                assert_eq!(stream(level, &bytes, 512), expected, "{label}");
+                assert_eq!(stream(level, &bytes, 5), expected, "{label} (chunked)");
+            }
+        });
     }
 }
