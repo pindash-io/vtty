@@ -62,11 +62,14 @@ pub(crate) const fn non_plain_ascii_mask(w: u64) -> u64 {
     non_printable_mask(w) | keycap_base_mask(w)
 }
 
-/// SWAR mask for bytes `>= K`. The forced high bit (`| SPLAT_80`) keeps the
-/// per-byte subtraction positive, so no borrow crosses a byte boundary.
+/// SWAR mask for bytes `>= K`.
+///
+/// Forces high bits so the subtraction never borrows; low bytes then read
+/// `>= K` from the high bit of `(0x80 | b) - K`, and native high-bit bytes
+/// (`b >= 0x80`) are already `>= K` for `K < 0x80`.
 #[inline(always)]
 const fn ge_mask(w: u64, k: u8) -> u64 {
-    (w | SPLAT_80).wrapping_sub(SPLAT_01 * (k as u64)) & SPLAT_80
+    (w & SPLAT_80) | ((w | SPLAT_80).wrapping_sub(SPLAT_01 * (k as u64)) & SPLAT_80)
 }
 
 /// SWAR mask for keycap bases: digits `0-9`, `#`, `*`.
@@ -220,5 +223,23 @@ mod tests {
             2,
             "stops at the digit `1`"
         );
+    }
+
+    /// Every byte value at every lane must agree with the scalar predicate;
+    /// the neighboring `a`s catch cross-byte borrows in the SWAR subtraction.
+    #[test]
+    fn non_plain_ascii_mask_matches_scalar_per_lane() {
+        for byte in 0_u8..=255 {
+            for lane in 0..8 {
+                let mut bytes = [b'a'; 8];
+                bytes[lane] = byte;
+                let mask = non_plain_ascii_mask(u64::from_le_bytes(bytes));
+                for (i, &b) in bytes.iter().enumerate() {
+                    let want = if is_non_plain_ascii(b) { 0x80_u64 << (i * 8) } else { 0 };
+                    let got = mask & (0x80_u64 << (i * 8));
+                    assert_eq!(got, want, "byte {b:#04x} at lane {i}");
+                }
+            }
+        }
     }
 }
