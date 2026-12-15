@@ -187,11 +187,10 @@ impl crate::Reply {
         use crate::reply::{xtgettcap, xtgettcap_num_append};
 
         let mut buf = CompactString::default();
-        for part in cap.split(|&b| b == b';') {
-            if part.is_empty() {
-                continue;
-            }
-            let (key, value) = Cap::parse(part);
+        for (key, value) in cap
+            .split(|&b| b == b';')
+            .filter_map(|part| (!part.is_empty()).then_some(Cap::parse(part)))
+        {
             match value {
                 CapValue::None => {
                     xtgettcap(&mut buf, false, Cap::UNSUPPORTED, None);

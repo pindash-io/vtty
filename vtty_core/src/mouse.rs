@@ -47,11 +47,11 @@ impl MouseTracking {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MouseButton {
-    /// Button 0.
+    /// Left button (code 0).
     Left = 0,
-    /// Button 1.
+    /// Middle button (code 1).
     Middle = 1,
-    /// Button 2.
+    /// Right button (code 2).
     Right = 2,
     /// Release, code plus 3.
     Release = 3,

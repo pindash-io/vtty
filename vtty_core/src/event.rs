@@ -105,7 +105,7 @@ impl Event {
                 out.push(*final_byte);
             }
             Self::EscDispatch { intermediates, byte } => {
-                out.extend_from_slice_copy(b"\x1b");
+                out.push(0x1b);
                 out.extend_from_slice_copy(intermediates);
                 out.push(*byte);
             }
@@ -121,11 +121,12 @@ impl Event {
             Self::DcsUnhook => out.extend_from_slice_copy(b"\x1b\\"),
             Self::OscDispatch { params, bell_terminated } => {
                 out.extend_from_slice_copy(b"\x1b]");
-                for (i, p) in params.iter().enumerate() {
-                    if i > 0 {
+                if let Some((first, tail)) = params.split_first() {
+                    out.extend_from_slice_copy(first);
+                    for p in tail {
                         out.push(b';');
+                        out.extend_from_slice_copy(p);
                     }
-                    out.extend_from_slice_copy(p);
                 }
                 if *bell_terminated {
                     out.push(0x07);
@@ -196,7 +197,7 @@ impl Recording {
         self.events.iter()
     }
 
-    /// Drain the recorded events (in recording order), leaving the log empty.
+    /// Drains the recorded events (in recording order), leaving the log empty.
     pub fn drain(&mut self) -> alloc::vec::Drain<'_, Event> {
         self.events.drain(..)
     }
@@ -264,7 +265,7 @@ impl Recording {
         })
     }
 
-    /// Replay every recorded event onto `target` in order, leaving the log
+    /// Replays every recorded event onto `target` in order, leaving the log
     /// intact so the same recording can be replayed onto multiple sinks.
     pub fn replay<P: Perform>(&self, target: &mut P) {
         for event in &self.events {
@@ -324,11 +325,13 @@ impl Perform for Recording {
 
 /// Splits CSI/DCS intermediates into the prefix markers (`? > = <`, emitted
 /// before the params) and the suffix bytes (`0x20..0x2f`, emitted after).
-fn split_intermediates(ints: &[u8]) -> (&[u8], &[u8]) {
+const fn split_intermediates(ints: &[u8]) -> (&[u8], &[u8]) {
     // Markers (`? > = <`) lead; the `0x20..=0x2f` bytes trail.
-    let split =
-        ints.iter().position(|b| !matches!(b, b'?' | b'>' | b'=' | b'<')).unwrap_or(ints.len());
-    ints.split_at(split)
+    let mut i = 0;
+    while i < ints.len() && matches!(ints[i], b'?' | b'>' | b'=' | b'<') {
+        i += 1;
+    }
+    ints.split_at(i)
 }
 
 /// Bit `i` is set when parameter `i` was colon-separated; 16 parameters only.
@@ -348,15 +351,18 @@ pub const fn set_param_colon_sep(sep: &mut u16, i: usize) {
     *sep |= 1 << i;
 }
 
-fn push_params<const N: usize>(out: &mut SmallVec<u8, N>, params: &[i32], sep: u16) {
-    for (i, p) in params.iter().enumerate() {
-        if i > 0 {
-            // The separator before param `i` is "param `i - 1` followed by
-            // colon": bit `i - 1` of the bitfield.
-            let colon = param_colon_sep(sep, i - 1);
-            out.push(if colon { b':' } else { b';' });
-        }
-        push_param(out, *p);
+/// Appends `params` to `out`, separating them per the `sep` colon bitfield.
+pub(crate) fn push_params<const N: usize>(out: &mut SmallVec<u8, N>, params: &[i32], sep: u16) {
+    let Some((&first, tail)) = params.split_first() else {
+        return;
+    };
+    push_param(out, first);
+    for (i, &p) in tail.iter().enumerate() {
+        // The separator before `params[i + 1]` is whether `params[i]` was
+        // colon-separated: bit `i` of the bitfield.
+        let colon = param_colon_sep(sep, i);
+        out.push(if colon { b':' } else { b';' });
+        push_param(out, p);
     }
 }
 

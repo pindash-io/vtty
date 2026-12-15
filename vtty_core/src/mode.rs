@@ -10,7 +10,7 @@
 //! [DECronomicon mode table]: https://vt100.net/emu/dec_private_modes.html
 //! [xterm control sequences]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html
 
-/// Define the DEC private-mode mapping from `Flag => number` pairs, together
+/// Defines the DEC private-mode mapping from `Flag => number` pairs, together
 /// with both lookups.
 macro_rules! private_modes {
     ($($flag:ident => $param:literal),+ $(,)?) => {
@@ -28,6 +28,7 @@ macro_rules! private_modes {
         /// Reverse lookup for DECRQM's numeric parameter; unknown maps to
         /// [`TermFlags::NONE`].
         #[inline]
+        #[must_use]
         pub const fn from_private_param(param: i32) -> Self {
             match param {
                 $($param => Self::$flag,)+
@@ -118,7 +119,7 @@ bitflags::bitflags! {
         const ALT_SCREEN_1047 = 1 << 31;
         /// DEC 1049.
         ///
-        /// Alternate screen that clears on entry and saves/ restores the
+        /// Alternate screen that clears on entry and saves/restores the
         /// main-screen cursor (1047 + 1048).
         const ALT_SCREEN_1049 = 1 << 15;
         /// XTPUSHKEYS (`CSI ?2004 h/l`).
@@ -214,6 +215,7 @@ impl TermFlags {
     /// Maps an ANSI or DEC private mode number to its flag; `private` selects
     /// the table (ANSI covers IRM 4 and LNM 20).
     #[inline]
+    #[must_use]
     pub const fn from_mode_code(code: i32, private: bool) -> Self {
         if private {
             return Self::from_private_param(code);
@@ -229,6 +231,7 @@ impl TermFlags {
 
     /// The ANSI/DEC mode number and `?` form; `None` for [`Self::NONE`].
     #[inline]
+    #[must_use]
     pub const fn mode_code(self) -> Option<(i32, bool)> {
         Some(match self {
             Self::KEYBOARD_ACTION => (2, false),
@@ -250,6 +253,7 @@ impl TermFlags {
     /// wins when a code is ambiguous (e.g. 4 = IRM and DECSCLM, 12 = SRM
     /// and cursor blink).
     #[inline]
+    #[must_use]
     pub const fn from_any_mode_code(code: i32) -> Self {
         let dec = Self::from_mode_code(code, true);
         if !dec.is_empty() {

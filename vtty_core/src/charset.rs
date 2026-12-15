@@ -26,7 +26,9 @@ pub enum Charset {
 impl Charset {
     /// The designation byte (`ESC ( F`).
     ///
-    /// `B` ASCII, `0` DEC, `A` British.
+    /// - `B`: ASCII.
+    /// - `0`: DEC Special Graphics.
+    /// - `A`: British.
     #[inline]
     #[must_use]
     pub const fn to_u8(self) -> u8 {
@@ -37,7 +39,7 @@ impl Charset {
         }
     }
 
-    /// Translate a char through the designated charset.
+    /// Translates a char through the designated charset.
     #[inline]
     #[must_use]
     pub const fn map(self, c: char) -> char {
@@ -251,7 +253,7 @@ impl Scs {
         self.charsets.get(self.gl as usize)
     }
 
-    /// Translate a char through the active charset. An `SS2`/`SS3` single
+    /// Translates a char through the active charset. An `SS2`/`SS3` single
     /// shift is consumed here, so it affects only this one char.
     #[must_use]
     pub const fn map(&mut self, c: char) -> char {
@@ -261,7 +263,7 @@ impl Scs {
         charset.map(c)
     }
 
-    /// Translate a char through the locked charset only.
+    /// Translates a char through the locked charset only.
     ///
     /// The bulk path, where the caller already checked `single_shift` is
     /// `None`.

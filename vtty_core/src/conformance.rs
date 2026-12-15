@@ -60,6 +60,7 @@ impl ConformanceLevel {
     /// Parses a DECSCL `Ps1` parameter. Returns `None` for `0` (DECSCL no-op)
     /// or any value outside `61..=65`.
     #[inline]
+    #[must_use]
     pub const fn from_param(p: i32) -> Option<Self> {
         Some(match p {
             61 => Self::Vt100,
@@ -187,7 +188,7 @@ fn join_display<T: Display>(buf: &mut CompactString, items: &[T], sep: char) {
     }
 }
 
-/// Scale an 8-bit RGB channel (0-255) to the DEC 0-100 coordinate range used
+/// Scales an 8-bit RGB channel (0-255) to the DEC 0-100 coordinate range used
 /// by DECCTR / DECAC / DECATC, rounding to nearest.
 #[cfg(feature = "reply")]
 #[inline]
