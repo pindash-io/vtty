@@ -165,10 +165,14 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
         ScanKind::NonAscii => simd.simd_lt_i8x16(v.bitcast(), simd.splat_i8x16(0)),
         ScanKind::NonPlainAscii => {
             // Non-printable, plus the keycap bases: a digit is `b - b'0' < 10`.
+            // Inlined (not a `classify_scan` call): self-recursion would stop
+            // the inliner and regress every scan kind.
             let digits =
                 simd.simd_lt_u8x16(simd.sub_u8x16(v, simd.splat_u8x16(b'0')), simd.splat_u8x16(10));
-            classify_scan(simd, v, ScanKind::NonPrintable)
-                | digits
+            simd.simd_gt_u8x16(
+                simd.sub_u8x16(v, simd.splat_u8x16(SPACE)),
+                simd.splat_u8x16(DEL - SPACE - 1),
+            ) | digits
                 | simd.simd_eq_u8x16(v, simd.splat_u8x16(b'#'))
                 | simd.simd_eq_u8x16(v, simd.splat_u8x16(b'*'))
         }
