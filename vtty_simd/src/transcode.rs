@@ -710,14 +710,14 @@ fn widen_ascii16<S: Simd>(v: u8x16<S>, out: &mut [u32; 16]) {
 /// sub-16-byte remainder. Returns `(code_points_written, bytes_consumed)`.
 #[inline(always)]
 fn ascii_tail<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
-    let seven_f = simd.splat_u8x16(0x7f);
     let mut written = 0;
     let mut pos = 0;
     while out.len().saturating_sub(written) >= 16
         && let Some(chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<16>())
     {
         let v = u8x16::load_array_ref(simd, chunk);
-        if simd.any_true_mask8x16(simd.simd_gt_u8x16(v, seven_f)) {
+        // Non-ASCII is bit 7 set: signed `< 0` tests it in one compare.
+        if simd.any_true_mask8x16(simd.simd_lt_i8x16(v.bitcast(), simd.splat_i8x16(0))) {
             break;
         }
         let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>()) else {
