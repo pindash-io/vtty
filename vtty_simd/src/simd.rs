@@ -6,7 +6,9 @@
 use fearless_simd::prelude::*;
 use fearless_simd::{Simd, mask8x16, u8x16, u32x4};
 
-use crate::byte::{is_dcs_boundary, is_esc, is_non_ascii, is_non_printable, is_osc_boundary};
+use crate::byte::{
+    is_dcs_boundary, is_esc, is_non_ascii, is_non_plain_ascii, is_non_printable, is_osc_boundary,
+};
 use crate::constants::simd::SHUF_3BYTE;
 use crate::constants::{C0_C1_MASK, CAN, DEL, ESC, PAYLOAD_MASK, SEMICOLON, SPACE, SUB};
 
@@ -17,6 +19,9 @@ enum ScanKind {
     NonPrintable,
     /// A high-bit (`>= 0x80`) byte.
     NonAscii,
+    /// Outside the printable-ASCII width fast path: non-printable, or a
+    /// keycap base (`0-9`, `#`, `*`).
+    NonPlainAscii,
     /// The `ESC` byte.
     Esc,
     /// OSC payload boundary.
@@ -110,6 +115,13 @@ pub(crate) fn first_non_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::NonAscii)
 }
 
+/// Returns the index of the first byte outside the printable-ASCII width fast
+/// path (non-printable, or a keycap base), or `bytes.len()`.
+#[inline(always)]
+pub(crate) fn first_non_plain_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
+    first_matching(simd, bytes, ScanKind::NonPlainAscii)
+}
+
 /// Returns the index of the first byte that ends an OSC payload run; see
 /// [`is_osc_boundary`].
 #[inline(always)]
@@ -141,10 +153,8 @@ pub(crate) fn fallback_scan<S: Simd>(
 fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
     match kind {
         ScanKind::NonPrintable => {
-            // Printable ASCII is `0x20..=0x7e`; one wrapping subtract and one
-            // compare, `(b - SPACE) > DEL - SPACE - 1`, covers both edges (C0
-            // below wraps high, DEL/high-bit above). The subtract must wrap,
-            // not saturate.
+            // Outside `0x20..=0x7e`: one wrapping (not saturating) subtract and
+            // one compare, `(b - SPACE) > DEL - SPACE - 1`.
             simd.simd_gt_u8x16(
                 simd.sub_u8x16(v, simd.splat_u8x16(SPACE)),
                 simd.splat_u8x16(DEL - SPACE - 1),
@@ -153,6 +163,15 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
         // High bit set is non-ASCII; signed `< 0` is one compare (NEON `cmlt #0`)
         // with no mask-and or 0x80 splat.
         ScanKind::NonAscii => simd.simd_lt_i8x16(v.bitcast(), simd.splat_i8x16(0)),
+        ScanKind::NonPlainAscii => {
+            // Non-printable, or a keycap base: digits `0-9` (`b - b'0' < 10`), `#`, `*`.
+            let digits =
+                simd.simd_lt_u8x16(simd.sub_u8x16(v, simd.splat_u8x16(b'0')), simd.splat_u8x16(10));
+            classify_scan(simd, v, ScanKind::NonPrintable)
+                | digits
+                | simd.simd_eq_u8x16(v, simd.splat_u8x16(b'#'))
+                | simd.simd_eq_u8x16(v, simd.splat_u8x16(b'*'))
+        }
         ScanKind::Esc => simd.simd_eq_u8x16(v, simd.splat_u8x16(ESC)),
         ScanKind::OscBoundary => {
             // (b & C0_C1_MASK) == 0 means C0 or C1; or b == ';'.
@@ -177,7 +196,9 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
 fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     match kind {
         ScanKind::NonAscii | ScanKind::Esc => first_matching_16(simd, bytes, kind),
-        ScanKind::NonPrintable | ScanKind::OscBoundary => first_matching_32(simd, bytes, kind),
+        ScanKind::NonPrintable | ScanKind::NonPlainAscii | ScanKind::OscBoundary => {
+            first_matching_32(simd, bytes, kind)
+        }
         ScanKind::DcsBoundary => first_matching_64(simd, bytes, kind),
     }
 }
@@ -251,6 +272,7 @@ const fn matches_kind(b: u8, kind: ScanKind) -> bool {
     match kind {
         ScanKind::NonPrintable => is_non_printable(b),
         ScanKind::NonAscii => is_non_ascii(b),
+        ScanKind::NonPlainAscii => is_non_plain_ascii(b),
         ScanKind::Esc => is_esc(b),
         ScanKind::OscBoundary => is_osc_boundary(b),
         ScanKind::DcsBoundary => is_dcs_boundary(b),

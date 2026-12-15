@@ -54,6 +54,27 @@ pub(crate) const fn non_ascii_mask(w: u64) -> u64 {
     w & SPLAT_80
 }
 
+/// SWAR mask for bytes outside the printable-ASCII width fast path:
+/// non-printable, or a keycap base (`0-9`, `#`, `*`).
+#[inline(always)]
+pub(crate) const fn non_plain_ascii_mask(w: u64) -> u64 {
+    non_printable_mask(w) | keycap_base_mask(w)
+}
+
+/// SWAR mask for bytes `>= K`. The forced high bit (`| SPLAT_80`) keeps each
+/// byte's subtract positive, so no borrow crosses a byte boundary.
+#[inline(always)]
+const fn ge_mask(w: u64, k: u8) -> u64 {
+    (w | SPLAT_80).wrapping_sub(SPLAT_01 * (k as u64)) & SPLAT_80
+}
+
+/// SWAR mask for keycap bases: digits `0-9`, `#`, `*`.
+#[inline(always)]
+const fn keycap_base_mask(w: u64) -> u64 {
+    let digits = ge_mask(w, b'0') & !ge_mask(w, b'9' + 1);
+    digits | swar_byte_eq(w, b'#') | swar_byte_eq(w, b'*')
+}
+
 /// SWAR probe of the first `N` bytes (a multiple of 8).
 ///
 /// `Some(index)` of the first stop byte when the buffer holds all `N` bytes
@@ -119,7 +140,9 @@ const fn swar_byte_eq(w: u64, b: u8) -> u64 {
 #[cfg(all(test, feature = "simd"))]
 mod tests {
     use super::*;
-    use crate::byte::{is_dcs_boundary, is_non_ascii, is_non_printable, is_osc_boundary};
+    use crate::byte::{
+        is_dcs_boundary, is_non_ascii, is_non_plain_ascii, is_non_printable, is_osc_boundary,
+    };
 
     /// The SIMD scans must agree with the SWAR scans, which the parser and
     /// width fast paths both trust.
@@ -150,6 +173,11 @@ mod tests {
                 "non-ASCII at len {len}"
             );
             assert_eq!(
+                crate::dispatch!(fearless_simd::Level::baseline(), simd => crate::simd::first_non_plain_ascii(simd, bytes)),
+                first_where(bytes, non_plain_ascii_mask, is_non_plain_ascii),
+                "plain-ASCII at len {len}"
+            );
+            assert_eq!(
                 crate::dispatch!(fearless_simd::Level::baseline(), simd => crate::simd::first_osc_boundary(simd, bytes)),
                 first_where(bytes, osc_stop_mask, is_osc_boundary),
                 "OSC boundary at len {len}"
@@ -169,5 +197,25 @@ mod tests {
         let word = [0x19, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x13];
         let stop = dcs_stop_mask(u64::from_le_bytes(word));
         assert_eq!(stop.trailing_zeros() / 8, 1, "CAN after EM is a boundary");
+    }
+
+    /// The keycap-aware plain-ASCII SWAR mask must agree with the scalar
+    /// predicate byte-for-byte on every boundary (digit range, `#`/`*`,
+    /// controls, and high-bit bytes).
+    #[test]
+    fn non_plain_ascii_mask_matches_scalar() {
+        for b in 0u16..=255 {
+            let byte = b as u8;
+            let got = first_where(&[byte], non_plain_ascii_mask, is_non_plain_ascii);
+            let want = if is_non_plain_ascii(byte) { 0 } else { 1 };
+            assert_eq!(got, want, "byte {byte:#04x}");
+        }
+        // A mixed run: ASCII, keycap bases, a control, and a multibyte lead.
+        let s = b"ab1#*c\x1f\x80z";
+        assert_eq!(
+            first_where(s, non_plain_ascii_mask, is_non_plain_ascii),
+            2,
+            "stops at the digit `1`"
+        );
     }
 }
