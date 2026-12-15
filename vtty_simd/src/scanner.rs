@@ -153,8 +153,9 @@ impl Scanner {
         )
     }
 
-    /// Returns the index of the first non-printable byte within one 8-byte
-    /// word, or `None` when no full word is printable.
+    /// Returns the index of the first non-printable byte within the first
+    /// 8-byte word, or `None` when fewer than 8 bytes remain or the word is
+    /// printable.
     #[inline]
     #[must_use]
     pub fn first_non_printable_ascii_word(bytes: &[u8]) -> Option<usize> {

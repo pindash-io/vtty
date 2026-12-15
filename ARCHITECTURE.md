@@ -50,16 +50,17 @@ The parser is O(n) and bounds every buffer it owns:
 | `table.rs`  | compile-time DEC VT500 transition table                 |
 | `utf8.rs`   | incremental UTF-8 decoding                              |
 
-`vtty_simd` (byte scanning):
+`vtty_simd` (byte scanning & UTF-8 transcoding):
 
-| file           | role                                                  |
-| ---            | ---                                                   |
-| `byte.rs`      | byte classes: predicates and constants                |
-| `scanner.rs`   | `Scanner`: entry points bound to a SIMD level         |
-| `swar.rs`      | SWAR scanners and masks                               |
-| `simd.rs`      | SIMD scans, `first_set`, and the `dispatch!` macro    |
-| `utf8.rs`      | scalar UTF-8 decode helper                            |
-| `transcode.rs` | SIMD UTF-8 to UTF-32 transcode + tables (`transcode`) |
+| file              | role                                                   |
+| ---               | ---                                                    |
+| `byte.rs`         | byte classes: predicates and constants                 |
+| `scanner.rs`      | `Scanner`: entry points bound to a SIMD level          |
+| `swar.rs`         | SWAR scanners and masks                                |
+| `simd.rs`         | SIMD scans, `first_set`, and the `dispatch!` macro     |
+| `utf8_helpers.rs` | scalar UTF-8 decode helper                             |
+| `utf8.rs`         | compile-time lookup tables for transcode (`transcode`) |
+| `transcode.rs`    | SIMD UTF-8 to UTF-32 transcode (`transcode`)           |
 
 `vtty_core` (contract + model + wire):
 
@@ -98,7 +99,6 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 - Malformed input follows W3C "Substitution of Maximal Subparts": one `U+FFFD` per invalid maximal subpart; standalone C1 keeps `execute` semantics (same as `vte`, `rio-vt`, ghostty).
 - `simd`: `vtty_simd` provides the boundary scans; SWAR for short runs, `fearless_simd` runtime dispatch (SSE4.2 / SSE2 on x86, NEON on aarch64 — 128-bit lanes only; a `Fallback` level runs the scalar kernels; `with_baseline()` for `const` contexts) for long ones.
 - `simd_transcode`: `vtty_simd::transcode_utf8` transcodes a validated window in 76-byte lookahead blocks (64-byte end-of-code-point mask + 12-byte overlap) via a 16-byte ASCII `widen` fast path, the `0x924` 4×3-byte fast path, and `UTF8BIGINDEX`/`SHUFUTF8` shuffle tables computed by `const fn`.
-
 
 ## Public API
 

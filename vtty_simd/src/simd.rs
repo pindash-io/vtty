@@ -87,9 +87,8 @@ macro_rules! __dispatch_with_token {
     }};
 }
 
-/// Returns the index of the first byte outside printable ASCII (`0x20..=0x7e`;
-/// `0x7f` DEL is dispatched via `execute`), or `bytes.len()` if every byte is
-/// printable.
+/// Returns the index of the first byte outside printable ASCII
+/// (`0x20..=0x7e`), or `bytes.len()` if every byte is printable.
 #[inline(always)]
 #[must_use]
 pub fn first_non_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
@@ -111,14 +110,14 @@ pub(crate) fn first_non_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::NonAscii)
 }
 
-/// Returns the index of the first OSC payload boundary; see
+/// Returns the index of the first byte that ends an OSC payload run; see
 /// [`is_osc_boundary`].
 #[inline(always)]
 pub(crate) fn first_osc_boundary<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::OscBoundary)
 }
 
-/// Returns the index of the first DCS passthrough boundary; see
+/// Returns the index of the first byte that ends a DCS passthrough run; see
 /// [`is_dcs_boundary`].
 #[inline(always)]
 pub(crate) fn first_dcs_boundary<S: Simd>(simd: S, bytes: &[u8]) -> usize {
@@ -137,9 +136,7 @@ pub(crate) fn fallback_scan<S: Simd>(
     f(simd, bytes)
 }
 
-/// Classifies a 16-byte chunk.
-///
-/// The lanes where `kind`'s scan terminator appears.
+/// Returns the mask of lanes where `kind`'s scan terminator appears.
 #[inline(always)]
 fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
     match kind {
@@ -189,8 +186,8 @@ fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
 #[inline(always)]
 fn first_matching_16<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     let (chunks, remainder) = bytes.as_chunks::<16>();
-    for (i, chunk) in chunks.iter().enumerate() {
-        let m = classify_scan(simd, u8x16::load_array_ref(simd, chunk), kind);
+    for (i, &chunk) in chunks.iter().enumerate() {
+        let m = classify_scan(simd, u8x16::load_array(simd, chunk), kind);
         if simd.any_true_mask8x16(m) {
             return i * 16 + first_set(m);
         }
@@ -205,20 +202,18 @@ fn first_matching_16<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
 #[inline(always)]
 fn first_matching_32<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     let (chunks, remainder) = bytes.as_chunks::<32>();
-    let mut offset = 0;
-    for chunk in chunks {
+    for (i, chunk) in chunks.iter().enumerate() {
         let subs = chunk.as_chunks::<16>().0;
         let m0 = classify_scan(simd, u8x16::load_array(simd, subs[0]), kind);
         let m1 = classify_scan(simd, u8x16::load_array(simd, subs[1]), kind);
         if simd.any_true_mask8x16(m0 | m1) {
             if simd.any_true_mask8x16(m0) {
-                return offset + first_set(m0);
+                return i * 32 + first_set(m0);
             }
-            return offset + 16 + first_set(m1);
+            return i * 32 + 16 + first_set(m1);
         }
-        offset += 32;
     }
-    offset + first_matching_16(simd, remainder, kind)
+    chunks.len() * 32 + first_matching_16(simd, remainder, kind)
 }
 
 /// 64-byte chunks, four vectors per iteration. The DCS passthrough (Sixel
@@ -226,8 +221,7 @@ fn first_matching_32<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
 #[inline(always)]
 fn first_matching_64<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     let (chunks, remainder) = bytes.as_chunks::<64>();
-    let mut offset = 0;
-    for chunk in chunks {
+    for (i, chunk) in chunks.iter().enumerate() {
         let subs = chunk.as_chunks::<16>().0;
         let m0 = classify_scan(simd, u8x16::load_array(simd, subs[0]), kind);
         let m1 = classify_scan(simd, u8x16::load_array(simd, subs[1]), kind);
@@ -238,18 +232,17 @@ fn first_matching_64<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
         if simd.any_true_mask8x16(any01 | any23) {
             if simd.any_true_mask8x16(any01) {
                 if simd.any_true_mask8x16(m0) {
-                    return offset + first_set(m0);
+                    return i * 64 + first_set(m0);
                 }
-                return offset + 16 + first_set(m1);
+                return i * 64 + 16 + first_set(m1);
             }
             if simd.any_true_mask8x16(m2) {
-                return offset + 32 + first_set(m2);
+                return i * 64 + 32 + first_set(m2);
             }
-            return offset + 48 + first_set(m3);
+            return i * 64 + 48 + first_set(m3);
         }
-        offset += 64;
     }
-    offset + first_matching_32(simd, remainder, kind)
+    chunks.len() * 64 + first_matching_32(simd, remainder, kind)
 }
 
 /// The scalar predicate for one byte.
@@ -273,7 +266,7 @@ fn first_set<S: Simd>(mask: mask8x16<S>) -> usize {
 }
 
 /// Batch-decodes consecutive runs of four 3-byte UTF-8 code points (12 bytes
-/// each) into `out`, returning `(code_points_written, bytes_consumed)`.
+/// per run) into `out`, returning `(code_points_written, bytes_consumed)`.
 ///
 /// Stops cleanly as soon as any of the four lead bytes is outside `0xe0..=0xef`,
 /// fewer than 16 input bytes remain (needed for the 16-byte SIMD load), or
@@ -294,16 +287,15 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
     let high = simd.splat_u32x4(0x0f0000);
 
     while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>())
-        && let Some(chunk) = bytes.get(pos..).and_then(|rem| rem.first_chunk::<16>())
+        && let Some(&chunk) = bytes.get(pos..).and_then(|rem| rem.first_chunk::<16>())
     {
-        let v = u8x16::load_array_ref(simd, chunk);
+        let v = u8x16::load_array(simd, chunk);
         let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast();
         // `SHUF_3BYTE` puts each lead at byte 2; its top nibble must be `0xe`.
         if simd.any_true_mask32x4(simd.simd_ne_u32x4(perm & lead_hi, lead_e)) {
             break;
         }
         *dst = finish_3byte(simd, perm, low, mid, high);
-
         written += 4;
         pos += 12;
     }
@@ -315,8 +307,8 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
 /// ignored). The simdutf `0x924` fast path used by the block kernel.
 #[cfg(feature = "transcode")]
 #[inline(always)]
-pub(crate) fn decode_3byte<S: Simd>(simd: S, bytes: &[u8; 16]) -> [u32; 4] {
-    let v = u8x16::load_array_ref(simd, bytes);
+pub(crate) fn decode_3byte<S: Simd>(simd: S, bytes: [u8; 16]) -> [u32; 4] {
+    let v = u8x16::load_array(simd, bytes);
     let sh = u8x16::load_array(simd, SHUF_3BYTE);
     let perm = simd.swizzle_dyn_u8x16(v, sh);
     finish_u32x4_3byte(simd, perm.bitcast())
