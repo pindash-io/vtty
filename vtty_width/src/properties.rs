@@ -455,6 +455,9 @@ pub(crate) fn cell_width_from(p: Properties, c: char) -> Option<usize> {
         // Tag chars + cancel tag (U+E0020..=U+E007F): only appear inside a
         // tag-emoji sequence, so they contribute no cells.
         '\u{E0020}'..='\u{E007F}' => return Some(0),
+        // Supplemental Arrows-A: Neutral in Unicode, but the macOS fallback
+        // renders them ~2 cells wide.
+        '\u{27F0}'..='\u{27FF}' => return Some(2),
         _ => {}
     }
 
