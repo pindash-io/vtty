@@ -132,7 +132,7 @@ impl Scanner {
     }
 
     /// Returns the index of the first byte outside the printable-ASCII width
-    /// fast path (non-printable, or a keycap base `0-9`/`#`/`*`),
+    /// fast path (non-printable, or a keycap base `0-9`, `#`, `*`),
     /// or `bytes.len()`.
     #[inline]
     #[must_use]
@@ -184,7 +184,7 @@ impl Scanner {
 
 #[cfg(test)]
 mod tests {
-    use std::vec::Vec;
+    use alloc::vec::Vec;
 
     use super::*;
 
@@ -197,7 +197,7 @@ mod tests {
     /// A buffer of `len` printable ASCII bytes with the class's stop byte at
     /// `stop`, or none.
     fn probe(len: usize, stop: Option<usize>, byte: u8) -> Vec<u8> {
-        let mut bytes = std::vec![b'a'; len];
+        let mut bytes = alloc::vec![b'a'; len];
         if let Some(at) = stop {
             bytes[at] = byte;
         }
@@ -213,7 +213,7 @@ mod tests {
         let probes: [Probe; 5] = [
             ("non-printable", 0x01, Scanner::first_non_printable_ascii),
             ("non-ASCII", 0xc3, Scanner::first_non_ascii),
-            ("plain-ASCII", b'1', Scanner::first_non_plain_ascii),
+            ("non-plain-ASCII", b'1', Scanner::first_non_plain_ascii),
             ("OSC boundary", b';', Scanner::first_osc_boundary),
             ("DCS boundary", 0x18, Scanner::first_dcs_boundary),
         ];

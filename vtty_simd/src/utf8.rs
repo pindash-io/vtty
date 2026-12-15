@@ -178,7 +178,7 @@ const fn build_utf8bigindex() -> [[u8; 2]; 4096] {
 
 #[cfg(test)]
 mod tests {
-    use std::vec::Vec;
+    use alloc::vec::Vec;
 
     use super::*;
 
@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn tables_match_simdutf_reference() {
-        use std::collections::{BTreeSet, HashMap};
+        use alloc::collections::{BTreeMap, BTreeSet};
 
         let mut c12: BTreeSet<Vec<usize>> = BTreeSet::new();
         let mut c123: BTreeSet<Vec<usize>> = BTreeSet::new();
@@ -240,7 +240,7 @@ mod tests {
         let patterns: Vec<Vec<usize>> =
             c12.iter().chain(c123.iter()).chain(c1234.iter()).cloned().collect();
         assert_eq!(patterns.len(), 209, "three cases must total 209 patterns");
-        let index: HashMap<Vec<usize>, usize> =
+        let index: BTreeMap<Vec<usize>, usize> =
             patterns.iter().enumerate().map(|(i, p)| (p.clone(), i)).collect();
 
         for (i, p) in patterns.iter().enumerate() {

@@ -29,7 +29,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[cfg(test)]
-extern crate std;
+extern crate alloc;
 
 #[cfg(feature = "simd")]
 pub use fearless_simd;
@@ -54,3 +54,12 @@ pub use simd::{decode_3byte_run, first_esc, first_non_printable_ascii};
 #[cfg(feature = "transcode")]
 pub use transcode::{first_control, transcode_utf8};
 pub use utf8_helpers::decode_utf8_n;
+
+/// Runs `f` on the native, static-baseline, and scalar-fallback dispatch
+/// levels, so tests cover every SIMD backend and the scalar fallback.
+#[cfg(all(test, feature = "simd"))]
+pub(crate) fn for_each_level(mut f: impl FnMut(&'static str, fearless_simd::Level)) {
+    f("native", fearless_simd::Level::new());
+    f("baseline", fearless_simd::Level::baseline());
+    f("fallback", fearless_simd::Level::fallback());
+}

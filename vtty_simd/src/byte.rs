@@ -36,7 +36,7 @@ pub const fn is_non_ascii(b: u8) -> bool {
 
 /// Whether the byte is outside the printable-ASCII width fast path.
 ///
-/// Non-printable, or a keycap base (`0-9`, `#`, `*`), which a following VS16
+/// Non-printable, or a keycap base (`0-9`, `#`, `*`) that a following VS16
 /// may turn into a keycap emoji.
 #[inline(always)]
 #[must_use]

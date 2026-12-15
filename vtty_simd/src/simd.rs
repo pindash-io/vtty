@@ -164,7 +164,7 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
         // with no mask-and or 0x80 splat.
         ScanKind::NonAscii => simd.simd_lt_i8x16(v.bitcast(), simd.splat_i8x16(0)),
         ScanKind::NonPlainAscii => {
-            // Non-printable, or a keycap base: digits `0-9` (`b - b'0' < 10`), `#`, `*`.
+            // Non-printable, plus the keycap bases: a digit is `b - b'0' < 10`.
             let digits =
                 simd.simd_lt_u8x16(simd.sub_u8x16(v, simd.splat_u8x16(b'0')), simd.splat_u8x16(10));
             classify_scan(simd, v, ScanKind::NonPrintable)
@@ -369,6 +369,8 @@ pub(super) fn finish_u32x4_3byte<S: Simd>(simd: S, p: u32x4<S>) -> [u32; 4] {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec::Vec;
+
     use super::*;
 
     #[test]
@@ -396,5 +398,103 @@ mod tests {
         assert_eq!(written, 4);
         assert_eq!(consumed, 12);
         assert_eq!(out, [0x4e2d, 0x6587, 0x6cf3, 0x548f]);
+    }
+
+    /// The 3-byte UTF-8 encoding of a code point (U+0800..=U+FFFF).
+    fn encode3(cp: u32) -> [u8; 3] {
+        [
+            0xe0 | ((cp >> 12) & 0x0f) as u8,
+            0x80 | ((cp >> 6) & 0x3f) as u8,
+            0x80 | (cp & 0x3f) as u8,
+        ]
+    }
+
+    /// Every lead byte `0xe0..=0xef` decodes, and the run honors the 16-byte
+    /// lookahead and 4-slot output alignment.
+    #[test]
+    fn decode_3byte_run_covers_all_leads_and_lookahead() {
+        // One code point per lead block; the surrogate block `0xed` decodes as
+        // its raw value, since `decode_3byte_run` only extracts bits.
+        let cps: Vec<u32> = (0xe0..=0xef_u32).map(|lead| (lead - 0xe0) * 0x1000 + 0x0800).collect();
+        let mut bytes = Vec::new();
+        for &cp in &cps {
+            bytes.extend_from_slice(&encode3(cp));
+        }
+        crate::for_each_level(|label, level| {
+            // 48 bytes: the run consumes 12 * ((48 - 4) / 12) = 36 bytes, i.e.
+            // 12 code points, leaving the last 12-byte group as the lookahead.
+            let mut out = alloc::vec![0_u32; 16];
+            let (written, consumed) =
+                crate::dispatch!(level, simd => decode_3byte_run(simd, &bytes, &mut out));
+            assert_eq!((written, consumed), (12, 36), "{label}: lookahead");
+            assert_eq!(&out[..written], &cps[..written], "{label}: lead coverage");
+
+            // Four output slots stop the run after exactly one group.
+            let mut small = [0_u32; 4];
+            let (w, c) =
+                crate::dispatch!(level, simd => decode_3byte_run(simd, &bytes, &mut small));
+            assert_eq!((w, c), (4, 12), "{label}: output alignment");
+            assert_eq!(&small[..], &cps[..4], "{label}: first group");
+        });
+    }
+
+    /// A 1-, 2-, or 4-byte lead in any of the four lead positions stops the
+    /// run before that group.
+    #[test]
+    fn decode_3byte_run_stops_at_non_3byte_leads() {
+        let base = [encode3(0x0800), encode3(0x0801), encode3(0x0802), encode3(0x0803)].concat();
+        let non_3byte: [u8; 3] = [b'a', 0xc3, 0xf0];
+        crate::for_each_level(|label, level| {
+            for &lead in &non_3byte {
+                for &lane in &[0, 3, 6, 9] {
+                    let mut input = base.clone();
+                    input[lane] = lead;
+                    input.extend_from_slice(&[b'a'; 4]); // 16-byte load window
+                    let mut out = [0_u32; 4];
+                    let (written, consumed) =
+                        crate::dispatch!(level, simd => decode_3byte_run(simd, &input, &mut out));
+                    assert_eq!((written, consumed), (0, 0), "{label}: {lead:#x} at lane {lane}");
+                }
+            }
+        });
+    }
+
+    /// `first_non_plain_ascii` stops at every control, DEL, non-ASCII, and
+    /// keycap base (`0-9`, `#`, `*`) across all SIMD levels and offsets.
+    #[test]
+    fn non_plain_ascii_stops_at_keycap_bases_and_controls() {
+        let stop_bytes: Vec<u8> =
+            (0x00..=0x1f).chain(0x7f..=0xff).chain(b'0'..=b'9').chain(*b"#*").collect();
+
+        // Safe plain ASCII bytes (printable excluding `0-9`, `#`, `*`).
+        let plain_bytes: Vec<u8> =
+            (0x20..=0x7e).filter(|&b| !matches!(b, b'0'..=b'9' | b'#' | b'*')).collect();
+
+        crate::for_each_level(|label, level| {
+            // Clean buffers across lengths `0..=68` scan to the end.
+            for len in 0..=68 {
+                let buf: Vec<u8> = (0..len).map(|i| plain_bytes[i % plain_bytes.len()]).collect();
+                assert_eq!(
+                    crate::dispatch!(level, simd => first_non_plain_ascii(simd, &buf)),
+                    len,
+                    "{label}: false positive on plain ASCII len={len}"
+                );
+            }
+
+            // Every stop byte at every offset `0..=67`, straddling the 16-byte
+            // and 32-byte chunk boundaries.
+            for &stop in &stop_bytes {
+                for offset in 0..=67 {
+                    let len = offset + 5;
+                    let mut buf = alloc::vec![b'a'; len];
+                    buf[offset] = stop;
+                    assert_eq!(
+                        crate::dispatch!(level, simd => first_non_plain_ascii(simd, &buf)),
+                        offset,
+                        "{label}: stop={stop:#x} at offset={offset}"
+                    );
+                }
+            }
+        });
     }
 }
