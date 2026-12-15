@@ -44,6 +44,17 @@ fn cjk_width_makes_ambiguous_wide() {
     assert_eq!(cell_width('\u{2469}'), Some(1));
 }
 
+#[test]
+fn supplemental_arrows_are_wide() {
+    assert_eq!(cell_width('\u{27F0}'), Some(2)); // ⟰
+    assert_eq!(cell_width('\u{27F7}'), Some(2)); // ⟷
+    assert_eq!(cell_width('\u{27FA}'), Some(2)); // ⟺
+    assert_eq!(cell_width('\u{27FF}'), Some(2)); // ⟿
+    // The neighboring blocks stay narrow.
+    assert_eq!(cell_width('\u{27EF}'), Some(1)); // ⟯ (Misc Math Symbol A)
+    assert_eq!(cell_width('\u{2800}'), Some(1)); // ⠀ (Braille)
+}
+
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn is_zero_width_covers_continuations_and_controls() {
