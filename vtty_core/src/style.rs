@@ -146,6 +146,14 @@ impl From<u8> for UnderlineStyle {
     /// SGR `4:<n>` decoder; unknown is [`Self::Single`].
     #[inline]
     fn from(v: u8) -> Self {
+        Self::from_sgr(v)
+    }
+}
+
+impl UnderlineStyle {
+    /// SGR `4:<n>` decoder; unknown is [`Self::Single`].
+    #[inline]
+    pub const fn from_sgr(v: u8) -> Self {
         match v {
             0 => Self::None,
             2 => Self::Double,
@@ -155,9 +163,7 @@ impl From<u8> for UnderlineStyle {
             _ => Self::Single,
         }
     }
-}
 
-impl UnderlineStyle {
     /// Stored-byte decoder; out-of-range is [`Self::None`].
     #[inline]
     pub const fn from_stored(v: u8) -> Self {
@@ -426,7 +432,14 @@ impl Iterator for Effects<'_> {
                         self.i += skip;
                         return Some(extended_effect(code, c));
                     }
-                    None => continue,
+                    None => {
+                        // Skip any remaining colon-separated subparameters (e.g.
+                        // `38:3:...`) so they are not misinterpreted as standalone
+                        // SGR codes.
+                        while self.i < self.params.len() && param_colon_sep(self.sep, self.i - 1) {
+                            self.i += 1;
+                        }
+                    }
                 },
                 // Everything else uses the single-code mapping.
                 _ => {
@@ -444,14 +457,25 @@ impl Iterator for Effects<'_> {
 /// `SmallVec`; `None` falls back to [`parse_effects`].
 #[inline]
 pub const fn single_effect(params: &[i32], sep: u16) -> Option<SgrEffect> {
-    if sep != 0 {
-        return None;
+    if sep == 0 {
+        let effect = match *params {
+            [] => SgrEffect::Reset,
+            [code] => return single_code(code),
+            [code @ (38 | 48 | 58), 5, n] => extended_effect(code, ColorSpec::indexed(n)),
+            [code @ (38 | 48 | 58), 2, r, g, b] => extended_effect(code, ColorSpec::rgb(r, g, b)),
+            _ => return None,
+        };
+        return Some(effect);
     }
+
+    // Colon-separated subparameters (ITU T.416 / Kitty): `4:3`, `38:5:n`,
+    // `38:2:r:g:b`, `38:2::r:g:b`.
     let effect = match *params {
-        [] => SgrEffect::Reset,
-        [code] => return single_code(code),
+        [4, style] => SgrEffect::Underline(UnderlineStyle::from_sgr(style as u8)),
         [code @ (38 | 48 | 58), 5, n] => extended_effect(code, ColorSpec::indexed(n)),
-        [code @ (38 | 48 | 58), 2, r, g, b] => extended_effect(code, ColorSpec::rgb(r, g, b)),
+        [code @ (38 | 48 | 58), 2, _, r, g, b] | [code @ (38 | 48 | 58), 2, r, g, b] => {
+            extended_effect(code, ColorSpec::rgb(r, g, b))
+        }
         _ => return None,
     };
     Some(effect)
@@ -523,27 +547,20 @@ pub const fn single_code(code: i32) -> Option<SgrEffect> {
 /// += skip`).
 #[inline]
 pub const fn parse_extended(params: &[i32], sep: u16, i: usize) -> Option<(ColorSpec, usize)> {
-    let len = params.len();
-    if i + 1 >= len {
+    let Some((_, tail)) = params.split_at_checked(i + 1) else {
         return None;
-    }
+    };
     let colon = param_colon_sep(sep, i);
-    // A colon after the `g` slot (i + 4) marks the colorspace form.
-    let cs = colon && param_colon_sep(sep, i + 4);
-    match params[i + 1] {
-        // Indexed colors clamp to the 256-color table (xterm).
-        5 if len > i + 2 => Some((ColorSpec::indexed(params[i + 2]), 2)),
-        2 => {
-            // `cs` skips the colorspace param at `i+2`, shifting the triplet
-            // (and the required length) by one.
-            let off = cs as usize;
-            let need = i + 4 + off;
-            if len <= need {
-                return None;
-            }
-            let (r, g, b) = (params[i + 2 + off], params[i + 3 + off], params[i + 4 + off]);
-            Some((ColorSpec::rgb(r, g, b), 4 + off))
-        }
+    // A colon after the `g` slot (`i + 4`) marks the 6-param colorspace form (`X:2:cs:r:g:b`).
+    let has_cs = colon && param_colon_sep(sep, i + 4);
+    match *tail {
+        // `X;5;n` / `X:5:n`: indexed color, clamped to the 256-color table.
+        [5, n, ..] => Some((ColorSpec::indexed(n), 2)),
+        // `X:2:cs:r:g:b` / `X:2::r:g:b`: truecolor with a colorspace slot;
+        // the colorspace is skipped (xterm reads the triplet as RGB).
+        [2, _cs, r, g, b, ..] if has_cs => Some((ColorSpec::rgb(r, g, b), 5)),
+        // `X;2;r;g;b` / `X:2:r:g:b`: plain truecolor.
+        [2, r, g, b, ..] if !has_cs => Some((ColorSpec::rgb(r, g, b), 4)),
         _ => None,
     }
 }
@@ -552,8 +569,7 @@ pub const fn parse_extended(params: &[i32], sep: u16, i: usize) -> Option<(Color
 mod tests {
     use super::*;
 
-    /// The pre-cursor loop, kept verbatim as the parity oracle for
-    /// [`Effects`].
+    /// The pre-cursor loop, used as the parity oracle for [`Effects`].
     fn oracle(params: &[i32], sep: u16) -> SmallVec<SgrEffect, 8> {
         let mut out = SmallVec::new();
         match params {
@@ -567,7 +583,7 @@ mod tests {
             }
             _ => {}
         }
-        let mut iter = params.iter().enumerate();
+        let mut iter = params.iter().enumerate().peekable();
         while let Some((i, &code)) = iter.next() {
             match code {
                 4 => {
@@ -581,6 +597,10 @@ mod tests {
                 }
                 38 | 48 | 58 => {
                     let Some((c, skip)) = parse_extended(params, sep, i) else {
+                        // Skip colon-separated subparameters (matches the cursor).
+                        while iter.peek().is_some_and(|&(j, _)| param_colon_sep(sep, j - 1)) {
+                            iter.next();
+                        }
                         continue;
                     };
                     out.push(extended_effect(code, c));
