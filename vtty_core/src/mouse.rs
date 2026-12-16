@@ -105,8 +105,7 @@ impl MouseButton {
     #[must_use]
     pub fn encode_utf8(self, x: u16, y: u16) -> CompactString {
         let (cb, cx, cy) = self.x10_bytes(x, y);
-        let mut b = CompactString::default();
-        b.push_str("\x1b[M");
+        let mut b = CompactString::new("\x1b[M");
         b.push(cb as char);
         b.push(char::from_u32(cx as u32).unwrap_or(char::REPLACEMENT_CHARACTER));
         b.push(char::from_u32(cy as u32).unwrap_or(char::REPLACEMENT_CHARACTER));
