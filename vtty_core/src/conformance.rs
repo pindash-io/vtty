@@ -125,14 +125,18 @@ impl crate::reply::Reply {
     /// `(color, r, g, b)` entries with 8-bit RGB scaled to DEC's 0-100 range.
     #[must_use]
     pub fn decctr(entries: &[(u8, u8, u8, u8)]) -> CompactString {
-        let mut buf = CompactString::default();
-        buf.push_str(DECCTR_PREFIX);
-        for (i, &(idx, r, g, b)) in entries.iter().enumerate() {
-            if i > 0 {
-                buf.push('/');
+        let mut buf = CompactString::new(DECCTR_PREFIX);
+        if let Some((&(idx, r, g, b), tail)) = entries.split_first() {
+            let _ = write!(buf, "{idx};2;{};{};{}", dec_percent(r), dec_percent(g), dec_percent(b));
+            for &(idx, r, g, b) in tail {
+                let _ = write!(
+                    buf,
+                    "/{idx};2;{};{};{}",
+                    dec_percent(r),
+                    dec_percent(g),
+                    dec_percent(b),
+                );
             }
-            let _ =
-                write!(buf, "{idx};2;{};{};{}", dec_percent(r), dec_percent(g), dec_percent(b),);
         }
         buf.push_str(crate::reply::ST);
         buf
@@ -160,8 +164,7 @@ impl crate::reply::Reply {
 /// Builds `{prefix}{payload} ST` (a DCS/OSC string).
 #[cfg(feature = "reply")]
 fn dcs_string(prefix: &str, payload: &str) -> CompactString {
-    let mut buf = CompactString::default();
-    buf.push_str(prefix);
+    let mut buf = CompactString::new(prefix);
     buf.push_str(payload);
     buf.push_str(crate::reply::ST);
     buf
@@ -170,8 +173,7 @@ fn dcs_string(prefix: &str, payload: &str) -> CompactString {
 /// Builds `{prefix}{items joined by sep}{suffix}` in a fresh buffer.
 #[cfg(feature = "reply")]
 fn join_wrapped<T: Display>(prefix: &str, items: &[T], sep: char, suffix: &str) -> CompactString {
-    let mut buf = CompactString::default();
-    buf.push_str(prefix);
+    let mut buf = CompactString::new(prefix);
     join_display(&mut buf, items, sep);
     buf.push_str(suffix);
     buf
@@ -180,11 +182,12 @@ fn join_wrapped<T: Display>(prefix: &str, items: &[T], sep: char, suffix: &str) 
 /// Appends `items` to `buf`, separated by `sep`.
 #[cfg(feature = "reply")]
 fn join_display<T: Display>(buf: &mut CompactString, items: &[T], sep: char) {
-    for (i, item) in items.iter().enumerate() {
-        if i > 0 {
-            buf.push(sep);
-        }
-        let _ = write!(buf, "{item}");
+    let Some((first, tail)) = items.split_first() else {
+        return;
+    };
+    let _ = write!(buf, "{first}");
+    for item in tail {
+        let _ = write!(buf, "{sep}{item}");
     }
 }
 
