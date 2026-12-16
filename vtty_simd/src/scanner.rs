@@ -111,10 +111,31 @@ impl Scanner {
     }
 
     /// Whether every byte is printable ASCII (`0x20..=0x7e`).
+    ///
+    /// Evaluates the entire slice branchlessly. Prefer
+    /// [`first_non_printable_ascii`](Self::first_non_printable_ascii) if you
+    /// need the index of the first non-printable byte or expect an early hit.
     #[inline]
     #[must_use]
     pub fn is_printable_ascii(self, bytes: &[u8]) -> bool {
-        self.first_non_printable_ascii(bytes) == bytes.len()
+        cfg_select! {
+            feature = "simd" => {
+                if bytes.len() >= SIMD_MIN_RUN {
+                    if self.level.is_fallback() {
+                        return crate::simd::is_printable_ascii::<64, _>(
+                            fearless_simd::Fallback::new(),
+                            bytes,
+                        );
+                    }
+                    return crate::dispatch!(
+                        self.level,
+                        simd => crate::simd::is_printable_ascii::<64, _>(simd, bytes)
+                    );
+                }
+            }
+            _ => {}
+        }
+        crate::swar::is_printable_ascii(bytes)
     }
 
     /// Returns the index of the first high-bit (`>= 0x80`) byte, or

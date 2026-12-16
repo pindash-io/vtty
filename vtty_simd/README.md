@@ -29,12 +29,15 @@ they cannot drift.
     [xutf](https://github.com/can1357/xutf)'s kernels.
   - The 3-byte path reimplements
     [simdutf](https://github.com/simdutf/simdutf)'s compile-time tables.
+- [`Scanner::is_printable_ascii`](https://docs.rs/vtty_simd/latest/vtty_simd/scanner/struct.Scanner.html#method.is_printable_ascii) adapts the branchless OR-fold from
+  [UTF-8 vs. ASCII validation in Rust](https://gendx.dev/blog/2026/12/14/ascii-validation.html)
+  to printable ASCII (`0x20..=0x7e`).
 
 ## Features
 
-- `simd` (default): vectorized scans on the architecture baseline (SSE4.2
-  with an SSE2 fallback on x86, NEON on aarch64), plus scalar `Fallback`
-  kernels. Without it, the SWAR path still works.
+- `simd` (default): vectorized scans selected at runtime (SSE2/SSE4.2/AVX2/AVX-512
+  on x86, NEON on aarch64, SIMD128 on wasm32), plus scalar `Fallback` kernels.
+  Without it, the SWAR path still works.
 - `transcode`: SIMD UTF-8 to UTF-32 transcode. Implies `simd`.
 
 <!-- cargo-rdme end -->

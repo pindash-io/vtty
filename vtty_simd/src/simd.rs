@@ -100,6 +100,39 @@ pub fn first_non_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::NonPrintable)
 }
 
+/// Whether every byte is printable ASCII (`0x20..=0x7e`).
+///
+/// ORs the [`classify_scan`] masks across `N`-byte chunks (plus 16-byte tail
+/// vectors) and runs a single `any_true` at the end. `N` is the unroll width
+/// (`32`, `64`, or `128`).
+#[inline(always)]
+#[must_use]
+pub(crate) fn is_printable_ascii<const N: usize, S: Simd>(simd: S, bytes: &[u8]) -> bool {
+    const {
+        assert!(matches!(N, 32 | 64 | 128), "chunk size must be 32, 64, or 128");
+    }
+    let fold_16 = |slice: &[u8]| {
+        slice
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .map(|&sub| classify_scan(simd, u8x16::load_array(simd, sub), ScanKind::NonPrintable))
+            .reduce(|a, b| a | b)
+    };
+    let (chunks, remainder) = bytes.as_chunks::<N>();
+    let mut acc = simd.splat_mask8x16(false);
+    for chunk in chunks {
+        if let Some(m) = fold_16(chunk) {
+            acc |= m;
+        }
+    }
+    if let Some(m) = fold_16(remainder) {
+        acc |= m;
+    }
+    let tail = remainder.as_chunks::<16>().1;
+    !simd.any_true_mask8x16(acc) && tail.iter().all(|&b| !is_non_printable(b))
+}
+
 /// Returns the index of the first `ESC` byte (`0x1b`), or `bytes.len()` if
 /// none.
 #[inline(always)]
@@ -164,17 +197,18 @@ fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
         // with no mask-and or 0x80 splat.
         ScanKind::NonAscii => simd.simd_lt_i8x16(v.bitcast(), simd.splat_i8x16(0)),
         ScanKind::NonPlainAscii => {
-            // Non-printable, plus the keycap bases: a digit is `b - b'0' < 10`.
-            // Inlined (not a `classify_scan` call): self-recursion would stop
-            // the inliner and regress every scan kind.
-            let digits =
-                simd.simd_lt_u8x16(simd.sub_u8x16(v, simd.splat_u8x16(b'0')), simd.splat_u8x16(10));
-            simd.simd_gt_u8x16(
+            // Inlined (not a `classify_scan` call): self-recursion would stop the
+            // inliner and regress every scan kind.
+            let non_printable = simd.simd_gt_u8x16(
                 simd.sub_u8x16(v, simd.splat_u8x16(SPACE)),
                 simd.splat_u8x16(DEL - SPACE - 1),
-            ) | digits
-                | simd.simd_eq_u8x16(v, simd.splat_u8x16(b'#'))
-                | simd.simd_eq_u8x16(v, simd.splat_u8x16(b'*'))
+            );
+            // A digit is `b - b'0' < 10`.
+            let digits =
+                simd.simd_lt_u8x16(simd.sub_u8x16(v, simd.splat_u8x16(b'0')), simd.splat_u8x16(10));
+            let punct = simd.simd_eq_u8x16(v, simd.splat_u8x16(b'#'))
+                | simd.simd_eq_u8x16(v, simd.splat_u8x16(b'*'));
+            (non_printable | digits) | punct
         }
         ScanKind::Esc => simd.simd_eq_u8x16(v, simd.splat_u8x16(ESC)),
         ScanKind::OscBoundary => {

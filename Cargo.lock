@@ -1214,6 +1214,7 @@ dependencies = [
 name = "vtty_simd"
 version = "0.3.1"
 dependencies = [
+ "criterion",
  "fearless_simd",
 ]
 
