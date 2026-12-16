@@ -205,7 +205,7 @@ pub const fn indexed_rgb(n: u8) -> u32 {
     }
 }
 
-/// Parses a CSS hex color into `[R, G, B, A]` bytes.
+/// Parses CSS hex bytes into `[R, G, B, A]`.
 ///
 /// Accepted shapes, with or without `#`:
 ///
@@ -215,8 +215,8 @@ pub const fn indexed_rgb(n: u8) -> u32 {
 /// A missing alpha is `ff`.
 #[inline]
 #[must_use]
-pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
-    let hex = match s.as_bytes() {
+pub const fn parse_hex_to_rgba_array(bytes: &[u8]) -> Option<[u8; 4]> {
+    let hex = match bytes {
         [b'#', rest @ ..] => rest,
         bytes => bytes,
     };
@@ -237,6 +237,14 @@ pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
         return None;
     };
     Some(rgba)
+}
+
+/// Parses a CSS hex color into `[R, G, B, A]` bytes; the shapes are those of
+/// [`parse_hex_to_rgba_array`].
+#[inline]
+#[must_use]
+pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
+    parse_hex_to_rgba_array(s.as_bytes())
 }
 
 /// Parses a CSS hex color into `[R, G, B]`, dropping any alpha.
@@ -287,10 +295,10 @@ pub const fn hex_to_rgba(s: &str) -> Option<[f32; 4]> {
 /// scaled to 8 bits, and the CSS hex forms of [`hex_to_rgba_u32`].
 #[inline]
 #[must_use]
-pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
+pub const fn osc_to_rgba_u32(bytes: &[u8]) -> Option<u32> {
     // `rgb:RR/GG/BB` and `rgb:RRRR/GGGG/BBBB`: exactly three `/`-separated
     // channels, each scaled by [`scale_channel`].
-    match s {
+    let rgba = match bytes {
         [b'r', b'g', b'b', b':', rest @ ..] => {
             let Some((r, rest)) = split_channel(rest) else {
                 return None;
@@ -307,12 +315,13 @@ pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
             else {
                 return None;
             };
-            Some(u32::from_be_bytes([r, g, b, 0xff]))
+            [r, g, b, 0xff]
         }
         // A hex color is the same text CSS accepts.
-        _ if let Ok(hex) = core::str::from_utf8(s) => hex_to_rgba_u32(hex),
-        _ => None,
-    }
+        _ if let Some(rgba) = parse_hex_to_rgba_array(bytes) => rgba,
+        _ => return None,
+    };
+    Some(u32::from_be_bytes(rgba))
 }
 
 /// Formats a bare xterm `rgb:RRRR/GGGG/BBBB` spec from a packed `0xRRGGBBAA`
