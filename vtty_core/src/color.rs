@@ -301,11 +301,11 @@ pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
         if split_channel(c).is_some() {
             return None;
         }
-        let (Some(a), Some(b), Some(c)) = (scale_channel(a), scale_channel(b), scale_channel(c))
+        let (Some(r), Some(g), Some(b)) = (scale_channel(a), scale_channel(b), scale_channel(c))
         else {
             return None;
         };
-        return Some(u32::from_be_bytes([a, b, c, 0xff]));
+        return Some(u32::from_be_bytes([r, g, b, 0xff]));
     }
     // A hex color is the same text CSS accepts.
     let Ok(hex) = core::str::from_utf8(s) else {
