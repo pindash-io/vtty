@@ -220,13 +220,13 @@ pub const fn hex_to_rgba_array(s: &str) -> Option<[u8; 4]> {
         [b'#', rest @ ..] => rest,
         bytes => bytes,
     };
-    // Shorthand repeats each nibble; 3/6-digit alpha stays `ff`.
-    let mut color = [b'f'; 8];
     let step = match hex.len() {
         3 | 4 => 2,
         6 | 8 => 1,
         _ => return None,
     };
+    // Shorthand repeats each nibble; 3/6-digit alpha stays `ff`.
+    let mut color = [b'f'; 8];
     let mut i = 0;
     while i < hex.len() {
         color[i * step] = hex[i];
@@ -290,28 +290,29 @@ pub const fn hex_to_rgba(s: &str) -> Option<[f32; 4]> {
 pub const fn osc_to_rgba_u32(s: &[u8]) -> Option<u32> {
     // `rgb:RR/GG/BB` and `rgb:RRRR/GGGG/BBBB`: exactly three `/`-separated
     // channels, each scaled by [`scale_channel`].
-    if let [b'r', b'g', b'b', b':', rest @ ..] = s {
-        let Some((a, rest)) = split_channel(rest) else {
-            return None;
-        };
-        let Some((b, c)) = split_channel(rest) else {
-            return None;
-        };
-        // A fourth channel is not an X11 color.
-        if split_channel(c).is_some() {
-            return None;
+    match s {
+        [b'r', b'g', b'b', b':', rest @ ..] => {
+            let Some((r, rest)) = split_channel(rest) else {
+                return None;
+            };
+            let Some((g, b)) = split_channel(rest) else {
+                return None;
+            };
+            // A fourth channel is not an X11 color.
+            if split_channel(b).is_some() {
+                return None;
+            }
+            let (Some(r), Some(g), Some(b)) =
+                (scale_channel(r), scale_channel(g), scale_channel(b))
+            else {
+                return None;
+            };
+            Some(u32::from_be_bytes([r, g, b, 0xff]))
         }
-        let (Some(r), Some(g), Some(b)) = (scale_channel(a), scale_channel(b), scale_channel(c))
-        else {
-            return None;
-        };
-        return Some(u32::from_be_bytes([r, g, b, 0xff]));
+        // A hex color is the same text CSS accepts.
+        _ if let Ok(hex) = core::str::from_utf8(s) => hex_to_rgba_u32(hex),
+        _ => None,
     }
-    // A hex color is the same text CSS accepts.
-    let Ok(hex) = core::str::from_utf8(s) else {
-        return None;
-    };
-    hex_to_rgba_u32(hex)
 }
 
 /// Formats a bare xterm `rgb:RRRR/GGGG/BBBB` spec from a packed `0xRRGGBBAA`
