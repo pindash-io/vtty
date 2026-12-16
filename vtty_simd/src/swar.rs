@@ -5,6 +5,7 @@
 //!
 //! Eight bytes per iteration, `no_std`, no allocation.
 
+use crate::byte::is_non_printable;
 use crate::constants::{CAN, SEMICOLON, SPLAT_01, SPLAT_80, SPLAT_C0_C1, SPLAT_SPACE, SUB};
 
 /// SWAR scan over whole words.
@@ -47,6 +48,32 @@ pub(crate) const fn non_printable_mask(w: u64) -> u64 {
     // `b + 1` sets the high bit exactly for `b == 0x7f`.
     let eq_7f = low.wrapping_add(SPLAT_01);
     (w | lt_20 | eq_7f) & SPLAT_80
+}
+
+/// Whether every byte is printable ASCII (`0x20..=0x7e`).
+///
+/// ORs [`non_printable_mask`] across words and tests once. Adjacent borrow
+/// false positives are harmless, as they only occur next to an actual hit.
+#[inline(always)]
+pub(crate) const fn is_printable_ascii(bytes: &[u8]) -> bool {
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    let mut acc = 0_u64;
+    let mut i = 0;
+    while i < chunks.len() {
+        acc |= non_printable_mask(u64::from_le_bytes(chunks[i]));
+        i += 1;
+    }
+    if acc != 0 {
+        return false;
+    }
+    let mut i = 0;
+    while i < remainder.len() {
+        if is_non_printable(remainder[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 /// SWAR mask for non-ASCII bytes (`b >= 0x80`).

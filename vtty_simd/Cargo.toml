@@ -24,5 +24,12 @@ transcode = ["simd"]
 [dependencies]
 fearless_simd = { workspace = true, optional = true }
 
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "ascii_fold"
+harness = false
+
 [lints]
 workspace = true
