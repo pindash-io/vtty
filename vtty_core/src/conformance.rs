@@ -182,7 +182,7 @@ fn join_wrapped<T: Display>(prefix: &str, items: &[T], sep: char, suffix: &str) 
 /// Appends `items` to `buf`, separated by `sep`.
 #[cfg(feature = "reply")]
 fn join_display<T: Display>(buf: &mut CompactString, items: &[T], sep: char) {
-    let Some((first, tail)) = items.split_first() else {
+    let [first, tail @ ..] = items else {
         return;
     };
     let _ = write!(buf, "{first}");

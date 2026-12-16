@@ -120,13 +120,14 @@ impl Event {
             Self::DcsPut(b) => out.push(*b),
             Self::DcsUnhook => out.extend_from_slice_copy(b"\x1b\\"),
             Self::OscDispatch { params, bell_terminated } => {
+                let [first, tail @ ..] = params.as_ref() else {
+                    return;
+                };
                 out.extend_from_slice_copy(b"\x1b]");
-                if let Some((first, tail)) = params.split_first() {
-                    out.extend_from_slice_copy(first);
-                    for p in tail {
-                        out.push(b';');
-                        out.extend_from_slice_copy(p);
-                    }
+                out.extend_from_slice_copy(first);
+                for p in tail {
+                    out.push(b';');
+                    out.extend_from_slice_copy(p);
                 }
                 if *bell_terminated {
                     out.push(0x07);
@@ -353,10 +354,10 @@ pub const fn set_param_colon_sep(sep: &mut u16, i: usize) {
 
 /// Appends `params` to `out`, separating them per the `sep` colon bitfield.
 pub(crate) fn push_params<const N: usize>(out: &mut SmallVec<u8, N>, params: &[i32], sep: u16) {
-    let Some((&first, tail)) = params.split_first() else {
+    let [first, tail @ ..] = params else {
         return;
     };
-    push_param(out, first);
+    push_param(out, *first);
     for (i, &p) in tail.iter().enumerate() {
         // The separator before `params[i + 1]` is whether `params[i]` was
         // colon-separated: bit `i` of the bitfield.
