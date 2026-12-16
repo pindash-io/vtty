@@ -277,7 +277,8 @@ pub(crate) fn override_flush_width<T: Copy + Into<usize>>(
 
 /// Splices the sorted offsets through a `[pos, end)` to `diff` byte edit.
 ///
-/// Keep `t < pos`, drop `[pos, end)`, shift the rest by `diff`.
+/// Offsets before `pos` are kept, `[pos, end)` is dropped, and later offsets
+/// shift by `diff`.
 #[inline]
 pub fn splice_offset(t: usize, pos: usize, end: usize, diff: isize) -> Option<usize> {
     if t < pos {

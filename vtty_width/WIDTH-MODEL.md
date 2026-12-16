@@ -69,7 +69,8 @@ Extracted from the design specification, trimmed to what this crate implements: 
 \mathsf{PRINT}   &= \{ c : \texttt{0x20} \le c \le \texttt{0x7e} \} \\
 \mathsf{SKIN}    &= [\texttt{U+1F3FB}, \texttt{U+1F3FF}] \\
 \mathsf{TAG}     &= [\texttt{U+E0020}, \texttt{U+E007F}] \\
-\mathsf{DAKUTEN} &= \{ \texttt{U+FF9E}, \texttt{U+FF9F} \}
+\mathsf{DAKUTEN} &= \{ \texttt{U+FF9E}, \texttt{U+FF9F} \} \\
+\mathsf{RI}      &= [\texttt{U+1F1E6}, \texttt{U+1F1FF}]
 \end{aligned}
 ```
 
@@ -80,6 +81,7 @@ w_1(c) =
 1    & c \in \mathsf{PRINT} \\
 0    & c \in \mathsf{SKIN} \cup \mathsf{TAG} \\
 1    & c \in \mathsf{DAKUTEN} \\
+2    & c \in \mathsf{RI} \\
 2    & wc(c) \le 1 \land EP(c) \\
 2    & wc(c) = 1 \land EAW(c) = \mathsf{Ambiguous} \land \mathsf{cjk} \\
 wc(c) & \text{otherwise}
@@ -87,6 +89,10 @@ wc(c) & \text{otherwise}
 ```
 
 $`wc`$ is wcwidth. $`EP`$ is `Emoji_Presentation`: a text-default emoji such as ❤ U+2764 (`Emoji=Yes`, `Emoji_Presentation=No`) is **one** cell alone; only a VS16 or a ZWJ-family membership widens it (Layer 2).
+
+Supplemental Arrows-A (`U+27F0..=U+27FF`) are `Neutral`, so they stay **one** cell, matching `wcwidth` and the apps' column model: the macOS fallback's ~2-cell ink is a rendering concern, not a width one.
+
+$`\mathsf{RI}`$ (regional indicators, `U+1F1E6..=U+1F1FF`) are **two** cells even isolated: the terminal font renders them full-width, so the grid keeps 2 to avoid wrap drift.
 
 $`\mathsf{cjk}`$ is the runtime CJK mode. When on, every width-1 Ambiguous char (Enclosed Alphanumerics, Greek, Cyrillic, box drawing, …) becomes 2 cells, matching `wcwidth` under a CJK locale and Ghostty's `cjk_width`. It is off by default, so Ambiguous stays 1 cell and the renderer's Enclosed-Alphanumerics scale-down keeps the ink inside the 1-cell box.
 
@@ -144,7 +150,7 @@ scan(s, i):
         (   (cat(s[i]) = KeycapBase ∧ cat(s[t]) ∈ {Vs15, Vs16, KeycapEnd})
           ∨ (cat(s[i]) = RegionalIndicator ∧ cat(s[t]) = RegionalIndicator ∧ ri = 1)
           ∨ (cat(s[i]) ∉ {KeycapBase, RegionalIndicator} ∧ cont(s[t]))
-          ∨ (prev_zwj ∧ target(s[t]))
+          ∨ (prev_zwj ∧ target(s[t]) ∧ s[t+1] ≠ VS15)
           ∨ (cat(s[i]) ∉ {KeycapBase, RegionalIndicator}
              ∧ GCB(s[t]) ∈ {Extend, SpacingMark} ∧ s[t] ∉ DAKUTEN) )
       if ¬cont_t:  stop
@@ -153,7 +159,7 @@ scan(s, i):
     t ← t + 1
 ```
 
-Keycap and RI leads have no $`\to \mathsf{Zwj}`$ transition, so a ZWJ after them is a **stray**, not a joiner. The last clause is the "a mark may attach to any emoji base" exception; it is keyed on the GCB class rather than the simpler $`w_1 = 0`$ test, so format controls ($`w_1 = 0`$, `GCB=Control`) do **not** continue a run, and Invariant 1 excludes $`\mathsf{DAKUTEN}`$.
+Keycap and RI leads have no $`\to \mathsf{Zwj}`$ transition, so a ZWJ after them is a **stray**, not a joiner. The `prev_zwj` clause carries the one-char UTS #51 §2.7.1 lookahead: a $`\mathsf{VS15}`$ on the *next* char selects text presentation for `s[t]`, so `s[t]` ends the ZWJ sequence instead of joining it (`👩 ZWJ 👨 ZWJ 👧 VS15` reads `[2,0,0,0,1,0]`, not one family). The last clause is the "a mark may attach to any emoji base" exception; it is keyed on the GCB class rather than the simpler $`w_1 = 0`$ test, so format controls ($`w_1 = 0`$, `GCB=Control`) do **not** continue a run, and Invariant 1 excludes $`\mathsf{DAKUTEN}`$.
 
 ### Presentation and lead width
 

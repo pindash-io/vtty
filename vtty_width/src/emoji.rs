@@ -354,7 +354,6 @@ pub(crate) fn run_continues(
             }
             is_continuation(cat)
                 || (r.prev_zwj && is_zwj_target(c))
-                || (cat == EmojiSegmentationCategory::RegionalIndicator && r.ri_count == 1)
                 || (matches!(gcb, Gcb::Extend | Gcb::SpacingMark) && !is_halfwidth_sound_mark(c))
         }
     }
