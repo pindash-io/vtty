@@ -418,7 +418,7 @@ fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
 /// `char_indices()`; [`crate::cell_width`] is single-char and cannot see a
 /// following VS16/ZWJ.
 ///
-/// Spec: layer 2 (`w₂`) of the [width model](crate::_documentation::width_model).
+/// Implements layer 2 (`w₂`) of the [width model](crate::_documentation::width_model).
 ///
 /// # Examples
 ///
@@ -451,11 +451,9 @@ pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
     widths
 }
 
-/// The single-lookup print handoff.
-///
-/// `(cell_width(c), standalone)` from one [`Properties`] lookup.
-#[must_use]
+/// Returns `(cell_width(c), standalone)` from one [`Properties`] lookup.
 #[inline]
+#[must_use]
 pub fn width_and_standalone(c: char, next: Option<u32>) -> (Option<usize>, bool) {
     if c.is_ascii() {
         return (if c.is_ascii_control() { None } else { Some(1) }, !c.is_ascii_control());
@@ -479,8 +477,8 @@ pub fn width_and_standalone(c: char, next: Option<u32>) -> (Option<usize>, bool)
 
 /// [`width_and_standalone`] for an already-looked-up [`Properties`]; `next`
 /// carries the lookahead code point + its properties.
-#[must_use]
 #[inline]
+#[must_use]
 pub fn width_and_standalone_with(
     c: char,
     p: Properties,
@@ -647,8 +645,8 @@ pub fn cell_col_byte_widths(text: &str, cell_col: usize) -> usize {
 
 /// Byte offset of the glyph starting at (or containing) `cell_col`, walking
 /// precomputed `widths` (floor). Clamped to `text.len()`.
-#[must_use]
 #[inline]
+#[must_use]
 pub fn cell_col_byte_from_widths(text: &str, widths: &[usize], cell_col: usize) -> usize {
     find_byte(text, widths.iter().copied(), |i, _, cell, w| {
         (w > 0 && cell_col < cell + w).then_some(i)
@@ -657,8 +655,8 @@ pub fn cell_col_byte_from_widths(text: &str, widths: &[usize], cell_col: usize) 
 
 /// Byte offset of the glyph at or past `cell_col` (ceil); a wide char's
 /// second cell returns the byte after it.
-#[must_use]
 #[inline]
+#[must_use]
 pub fn cell_col_byte_ceil_from_widths(text: &str, widths: &[usize], cell_col: usize) -> usize {
     find_byte(text, widths.iter().copied(), |i, c, cell, w| {
         (w > 0 && cell_col < cell + w).then(|| if cell_col > cell { i + c.len_utf8() } else { i })
@@ -675,16 +673,16 @@ pub fn cell_col_byte_ceil_from_widths(text: &str, widths: &[usize], cell_col: us
 ///
 /// assert_eq!(grapheme_end_from_widths("e\u{301}", &[1, 0], 0), 3);
 /// ```
-#[must_use]
 #[inline]
+#[must_use]
 pub fn grapheme_end_from_widths(text: &str, widths: &[usize], byte: usize) -> usize {
     grapheme_walk(text, widths, byte, false)
 }
 
 /// Byte offset just past the zero-width marks starting at `byte`, stopping at
 /// the first width>0 char or a newline.
-#[must_use]
 #[inline]
+#[must_use]
 pub fn grapheme_tail_end_from_widths(text: &str, widths: &[usize], byte: usize) -> usize {
     grapheme_walk(text, widths, byte, true)
 }

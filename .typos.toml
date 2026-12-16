@@ -14,4 +14,6 @@ extend-ignore-re = [
     "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$",
     # Ignore the line after `# spellchecker:ignore-next-line`:
     "(#|//)\\s*spellchecker:ignore-next-line\\n.*",
+    # Unicode code points are hex, not words (`BA` in `U+23BA` is not a typo).
+    "U\\+[0-9A-Fa-f]{4,6}",
 ]

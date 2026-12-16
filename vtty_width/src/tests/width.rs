@@ -45,14 +45,27 @@ fn cjk_width_makes_ambiguous_wide() {
 }
 
 #[test]
-fn supplemental_arrows_are_wide() {
-    assert_eq!(cell_width('\u{27F0}'), Some(2)); // ⟰
-    assert_eq!(cell_width('\u{27F7}'), Some(2)); // ⟷
-    assert_eq!(cell_width('\u{27FA}'), Some(2)); // ⟺
-    assert_eq!(cell_width('\u{27FF}'), Some(2)); // ⟿
-    // The neighboring blocks stay narrow.
+fn supplemental_arrows_a_are_narrow() {
+    // EAW Neutral: one cell across the whole block, matching `wcwidth` and
+    // the apps' column model.
+    for c in '\u{27F0}'..='\u{27FF}' {
+        assert_eq!(cell_width(c), Some(1), "U+{:04X} {c} is one cell", c as u32);
+    }
+    // The neighboring blocks stay narrow too.
     assert_eq!(cell_width('\u{27EF}'), Some(1)); // ⟯ (Misc Math Symbol A)
     assert_eq!(cell_width('\u{2800}'), Some(1)); // ⠀ (Braille)
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn supplemental_arrows_a_stay_narrow_in_cjk_mode() {
+    let _guard = cjk_guard();
+    let _wide = core::mem::DropGuard::new(cjk_width(), set_cjk_width);
+    set_cjk_width(true);
+    // Neutral, not Ambiguous: CJK mode must not widen them.
+    for c in '\u{27F0}'..='\u{27FF}' {
+        assert_eq!(cell_width(c), Some(1), "U+{:04X} {c} stays one cell in CJK mode", c as u32);
+    }
 }
 
 #[cfg(any(feature = "baked", feature = "icu"))]
@@ -195,6 +208,10 @@ fn cell_widths_merges_vs16_and_zwj_emoji() {
     assert_eq!(cell_widths("🇮🇳"), vec![2, 0]);
     assert_eq!(cell_widths("🇮🇳🇺"), vec![2, 0, 2]);
     assert_eq!(cell_widths("a🇮b"), vec![1, 2, 1]);
+    // An RI never continues a non-RI base: it starts its own (lone) run,
+    // even after an emoji starter (RI pairing only applies between two RIs).
+    assert_eq!(cell_widths("❤🇮"), vec![1, 2]);
+    assert_eq!(cell_widths("👍🇮"), vec![2, 2]);
     // ZWJ sequences with VS16 on one or both sides stay one 2-cell unit
     // (ratatui: "🐻❄️" and "👁️🗨️" are single 2-wide emoji).
     assert_eq!(cell_widths("🐻\u{200D}❄\u{FE0F}x"), vec![2, 0, 0, 0, 1]);
@@ -451,4 +468,19 @@ fn tibetan_vowel_signs_attach_but_tsek_is_punctuation() {
     assert_eq!(cell_width('\u{0F0D}'), Some(1)); // །
     // 26 chars produce 21 cells: the five marks contribute no cells.
     assert_eq!(cell_widths("ཤེལ་སྒོ་ཟ་ནས་ང་ན་གི་མ་རེད།").iter().sum::<usize>(), 21);
+}
+
+#[cfg(any(feature = "baked", feature = "icu"))]
+#[test]
+fn regional_indicators_are_full_width_even_isolated() {
+    // A pair forms a 2-cell flag (the 2nd RI is absorbed); a lone RI keeps 2
+    // cells everywhere because the terminal font renders it full-width.
+    assert_eq!(cell_width('\u{1F1FA}'), Some(2)); // lone 🇺
+    assert_eq!(cell_widths("\u{1F1EE}\u{1F1F3}"), vec![2, 0]); // 🇮🇳 flag
+    assert_eq!(cell_widths("\u{1F1EE}\u{1F1F3}\u{1F1FA}"), vec![2, 0, 2]); // flag + lone 🇺
+    assert_eq!(cell_widths("a\u{1F1EE}b"), vec![1, 2, 1]); // a + lone 🇮 + b
+    // A lone RI never continues a non-RI base: it starts its own 2-cell run
+    // even after a text or emoji base (pairing only applies between two RIs).
+    assert_eq!(cell_widths("\u{2764}\u{1F1EE}"), vec![1, 2]); // ❤ + lone 🇮
+    assert_eq!(cell_widths("\u{1F44D}\u{1F1EE}"), vec![2, 2]); // 👍 + lone 🇮
 }

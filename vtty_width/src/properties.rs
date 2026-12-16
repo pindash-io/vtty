@@ -446,18 +446,18 @@ pub(crate) fn cell_width_from(p: Properties, c: char) -> Option<usize> {
     // Terminal width overrides, where the Unicode tables disagree with the
     // terminal cell grid:
     match c {
-        // Skin-tone modifiers (U+1F3FB..=U+1F3FF): zero-width Extend chars
-        // that combine with the preceding emoji; Unicode reports them wide.
+        // Skin-tone modifiers are zero-width Extend chars that combine with the
+        // preceding emoji; Unicode reports them wide.
         '\u{1F3FB}'..='\u{1F3FF}' => return Some(0),
-        // U+FF9E/U+FF9F: 1 halfwidth cell, though Grapheme_Extend makes them 0 in
-        // Unicode.
+        // Halfwidth sound marks are 1 cell, though Grapheme_Extend makes them 0
+        // in Unicode.
         '\u{FF9E}' | '\u{FF9F}' => return Some(1),
-        // Tag chars + cancel tag (U+E0020..=U+E007F): only appear inside a
-        // tag-emoji sequence, so they contribute no cells.
+        // Regional indicators render full-width even when isolated during
+        // streaming, so the grid keeps 2 cells.
+        '\u{1F1E6}'..='\u{1F1FF}' => return Some(2),
+        // Tag chars and cancel tag only appear inside a tag-emoji sequence,
+        // so they contribute no cells.
         '\u{E0020}'..='\u{E007F}' => return Some(0),
-        // Supplemental Arrows-A: Neutral in Unicode, but the macOS fallback
-        // renders them ~2 cells wide.
-        '\u{27F0}'..='\u{27FF}' => return Some(2),
         _ => {}
     }
 
