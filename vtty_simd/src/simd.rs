@@ -30,6 +30,22 @@ enum ScanKind {
     DcsBoundary,
 }
 
+impl ScanKind {
+    /// Whether `b` matches this scan kind.
+    #[inline(always)]
+    #[must_use]
+    const fn matches_byte(self, b: u8) -> bool {
+        match self {
+            Self::NonPrintable => is_non_printable(b),
+            Self::NonAscii => is_non_ascii(b),
+            Self::NonPlainAscii => is_non_plain_ascii(b),
+            Self::Esc => is_esc(b),
+            Self::OscBoundary => is_osc_boundary(b),
+            Self::DcsBoundary => is_dcs_boundary(b),
+        }
+    }
+}
+
 /// Dispatches a kernel to the target's SIMD level.
 ///
 /// NEON on aarch64, WASM SIMD on wasm32, SSE4.2 (with an SSE2 fallback) on
@@ -100,14 +116,15 @@ pub fn first_non_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::NonPrintable)
 }
 
-/// Whether every byte is printable ASCII (`0x20..=0x7e`).
+/// Whether no byte in `bytes` matches `kind` ([`ScanKind::NonAscii`] or
+/// [`ScanKind::NonPrintable`]).
 ///
 /// ORs the [`classify_scan`] masks across `N`-byte chunks (plus 16-byte tail
 /// vectors) and runs a single `any_true` at the end. `N` is the unroll width
 /// (`32`, `64`, or `128`).
 #[inline(always)]
 #[must_use]
-pub(crate) fn is_printable_ascii<const N: usize, S: Simd>(simd: S, bytes: &[u8]) -> bool {
+fn all_clear<const N: usize, S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> bool {
     const {
         assert!(matches!(N, 32 | 64 | 128), "chunk size must be 32, 64, or 128");
     }
@@ -116,7 +133,7 @@ pub(crate) fn is_printable_ascii<const N: usize, S: Simd>(simd: S, bytes: &[u8])
             .as_chunks::<16>()
             .0
             .iter()
-            .map(|&sub| classify_scan(simd, u8x16::load_array(simd, sub), ScanKind::NonPrintable))
+            .map(|&sub| classify_scan(simd, u8x16::load_array(simd, sub), kind))
             .reduce(|a, b| a | b)
     };
     let (chunks, remainder) = bytes.as_chunks::<N>();
@@ -130,7 +147,21 @@ pub(crate) fn is_printable_ascii<const N: usize, S: Simd>(simd: S, bytes: &[u8])
         acc |= m;
     }
     let tail = remainder.as_chunks::<16>().1;
-    !simd.any_true_mask8x16(acc) && tail.iter().all(|&b| !is_non_printable(b))
+    !simd.any_true_mask8x16(acc) && tail.iter().all(|&b| !kind.matches_byte(b))
+}
+
+/// Whether every byte is printable ASCII (`0x20..=0x7e`).
+#[inline(always)]
+#[must_use]
+pub(crate) fn is_printable_ascii<const N: usize, S: Simd>(simd: S, bytes: &[u8]) -> bool {
+    all_clear::<N, S>(simd, bytes, ScanKind::NonPrintable)
+}
+
+/// Whether every byte is ASCII (`b < 0x80`).
+#[inline(always)]
+#[must_use]
+pub(crate) fn is_ascii<const N: usize, S: Simd>(simd: S, bytes: &[u8]) -> bool {
+    all_clear::<N, S>(simd, bytes, ScanKind::NonAscii)
 }
 
 /// Returns the index of the first `ESC` byte (`0x1b`), or `bytes.len()` if
@@ -253,7 +284,7 @@ fn first_matching_16<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     }
     remainder
         .iter()
-        .position(|&b| matches_kind(b, kind))
+        .position(|&b| kind.matches_byte(b))
         .map_or(bytes.len(), |j| chunks.len() * 16 + j)
 }
 
@@ -302,19 +333,6 @@ fn first_matching_64<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
         }
     }
     chunks.len() * 64 + first_matching_32(simd, remainder, kind)
-}
-
-/// The scalar predicate for one byte.
-#[inline(always)]
-const fn matches_kind(b: u8, kind: ScanKind) -> bool {
-    match kind {
-        ScanKind::NonPrintable => is_non_printable(b),
-        ScanKind::NonAscii => is_non_ascii(b),
-        ScanKind::NonPlainAscii => is_non_plain_ascii(b),
-        ScanKind::Esc => is_esc(b),
-        ScanKind::OscBoundary => is_osc_boundary(b),
-        ScanKind::DcsBoundary => is_dcs_boundary(b),
-    }
 }
 
 /// Returns the index of the first non-zero lane in a 16-lane mask (`0`/`-1`).

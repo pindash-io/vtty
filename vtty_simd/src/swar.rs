@@ -5,7 +5,7 @@
 //!
 //! Eight bytes per iteration, `no_std`, no allocation.
 
-use crate::byte::is_non_printable;
+use crate::byte::{is_non_ascii, is_non_printable};
 use crate::constants::{CAN, SEMICOLON, SPLAT_01, SPLAT_80, SPLAT_C0_C1, SPLAT_SPACE, SUB};
 
 /// SWAR scan over whole words.
@@ -69,6 +69,32 @@ pub(crate) const fn is_printable_ascii(bytes: &[u8]) -> bool {
     let mut i = 0;
     while i < remainder.len() {
         if is_non_printable(remainder[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether every byte is ASCII (`b < 0x80`).
+///
+/// ORs the raw words and tests the high bit once; cheaper than
+/// [`is_printable_ascii`] because ASCII needs no range check.
+#[inline(always)]
+pub(crate) const fn is_ascii(bytes: &[u8]) -> bool {
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    let mut acc = 0_u64;
+    let mut i = 0;
+    while i < chunks.len() {
+        acc |= u64::from_le_bytes(chunks[i]);
+        i += 1;
+    }
+    if acc & SPLAT_80 != 0 {
+        return false;
+    }
+    let mut i = 0;
+    while i < remainder.len() {
+        if is_non_ascii(remainder[i]) {
             return false;
         }
         i += 1;

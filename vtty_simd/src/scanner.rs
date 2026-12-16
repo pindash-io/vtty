@@ -96,6 +96,14 @@ impl Scanner {
         }
     }
 
+    /// A scanner at an explicit SIMD dispatch level.
+    #[cfg(feature = "simd")]
+    #[inline]
+    #[must_use]
+    pub const fn with_level(level: fearless_simd::Level) -> Self {
+        Self { level }
+    }
+
     /// Returns the index of the first byte outside printable ASCII
     /// (`0x20..=0x7e`), or `bytes.len()` if every byte is printable.
     #[inline]
@@ -136,6 +144,34 @@ impl Scanner {
             _ => {}
         }
         crate::swar::is_printable_ascii(bytes)
+    }
+
+    /// Whether every byte is ASCII (`b < 0x80`).
+    ///
+    /// Evaluates the entire slice branchlessly. Prefer
+    /// [`first_non_ascii`](Self::first_non_ascii) if you need the index of the
+    /// first non-ASCII byte or expect an early hit.
+    #[inline]
+    #[must_use]
+    pub fn is_ascii(self, bytes: &[u8]) -> bool {
+        cfg_select! {
+            feature = "simd" => {
+                if bytes.len() >= SIMD_MIN_RUN {
+                    if self.level.is_fallback() {
+                        return crate::simd::is_ascii::<64, _>(
+                            fearless_simd::Fallback::new(),
+                            bytes,
+                        );
+                    }
+                    return crate::dispatch!(
+                        self.level,
+                        simd => crate::simd::is_ascii::<64, _>(simd, bytes)
+                    );
+                }
+            }
+            _ => {}
+        }
+        crate::swar::is_ascii(bytes)
     }
 
     /// Returns the index of the first high-bit (`>= 0x80`) byte, or
@@ -208,6 +244,7 @@ mod tests {
     use alloc::vec::Vec;
 
     use super::*;
+    use crate::swar::{is_ascii, is_printable_ascii};
 
     /// A scanner over a byte slice.
     type Scan = fn(Scanner, &[u8]) -> usize;
@@ -293,5 +330,123 @@ mod tests {
             let expected = if pred(byte) { 1 } else { 3 };
             assert_eq!(scan(scanner, &bytes), expected, "byte {byte:#04x}");
         }
+    }
+
+    /// `Scanner::is_ascii` and `Scanner::is_printable_ascii` agree with the
+    /// SWAR folds and `str` reference across all lengths, single-byte hits,
+    /// and dispatch levels.
+    #[cfg(feature = "simd")]
+    #[test]
+    fn fold_validators_match_swar_and_reference() {
+        let printable_pool: Vec<u8> = (0x20..=0x7e).collect();
+        // ASCII control bytes (0x00..=0x1f, 0x7f) + non-ASCII bytes (0x80..=0xff).
+        let non_printable_bytes: Vec<u8> = (0x00..=0x1f).chain(0x7f..=0xff).collect();
+        let non_ascii_bytes: Vec<u8> = (0x80..=0xff).collect();
+
+        crate::for_each_level(|label, level| {
+            let scanner = Scanner::with_level(level);
+
+            // 1. Clean buffers across lengths `0..=160` (straddling 16B, 32B, 64B, 128B).
+            for len in 0..=160 {
+                let buf: Vec<u8> =
+                    (0..len).map(|i| printable_pool[i % printable_pool.len()]).collect();
+                assert!(scanner.is_ascii(&buf), "{label}: clean is_ascii failed at len={len}");
+                assert!(
+                    scanner.is_printable_ascii(&buf),
+                    "{label}: clean is_printable_ascii failed at len={len}"
+                );
+                assert!(is_ascii(&buf));
+                assert!(is_printable_ascii(&buf));
+            }
+
+            // 2. Single non-printable / non-ASCII byte at every lane offset `0..=135`.
+            for len in [1, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 136] {
+                for pos in 0..len {
+                    // Control byte (0x00..=0x1f, 0x7f): still ASCII, NOT printable ASCII.
+                    for &ctrl in &[0x00_u8, 0x09, 0x0a, 0x1b, 0x1f, 0x7f] {
+                        let mut buf = alloc::vec![b'a'; len];
+                        buf[pos] = ctrl;
+                        assert!(
+                            scanner.is_ascii(&buf),
+                            "{label}: ctrl={ctrl:#x} at {pos}/{len} must still be ASCII"
+                        );
+                        assert!(
+                            !scanner.is_printable_ascii(&buf),
+                            "{label}: ctrl={ctrl:#x} at {pos}/{len} must fail is_printable_ascii"
+                        );
+                    }
+
+                    // Non-ASCII byte (0x80..=0xff): fails BOTH is_ascii and is_printable_ascii.
+                    for &hi in &[0x80_u8, 0x85, 0x9f, 0xc3, 0xe6, 0xf0, 0xff] {
+                        let mut buf = alloc::vec![b'a'; len];
+                        buf[pos] = hi;
+                        assert!(
+                            !scanner.is_ascii(&buf),
+                            "{label}: hi={hi:#x} at {pos}/{len} must fail is_ascii"
+                        );
+                        assert!(
+                            !scanner.is_printable_ascii(&buf),
+                            "{label}: hi={hi:#x} at {pos}/{len} must fail is_printable_ascii"
+                        );
+                    }
+                }
+            }
+
+            // 3. Randomized differential fuzzing against scalar reference & SWAR.
+            let mut seed = 0x94d0_49bb_1331_11eb_u64;
+            let mut next = || {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                seed
+            };
+
+            for _ in 0..5_000 {
+                let len = (next() as usize) % 192;
+                let mode = next() % 4;
+                let mut buf = Vec::with_capacity(len);
+                for _ in 0..len {
+                    let b = match mode {
+                        // Mostly printable ASCII with rare anomalies
+                        0 => {
+                            if (next() & 0x3f) == 0 {
+                                non_printable_bytes[(next() as usize) % non_printable_bytes.len()]
+                            } else {
+                                printable_pool[(next() as usize) % printable_pool.len()]
+                            }
+                        }
+                        // Mostly 7-bit ASCII (includes controls) with rare non-ASCII
+                        1 => {
+                            if (next() & 0x3f) == 0 {
+                                non_ascii_bytes[(next() as usize) % non_ascii_bytes.len()]
+                            } else {
+                                (next() as u8) & 0x7f
+                            }
+                        }
+                        // Pure printable ASCII
+                        2 => printable_pool[(next() as usize) % printable_pool.len()],
+                        // Arbitrary bytes 0x00..=0xff
+                        _ => next() as u8,
+                    };
+                    buf.push(b);
+                }
+
+                let expected_ascii = buf.iter().all(u8::is_ascii);
+                let expected_printable = buf.iter().all(|&b| (0x20..=0x7e).contains(&b));
+
+                assert_eq!(scanner.is_ascii(&buf), expected_ascii, "{label}: is_ascii len={len}");
+                assert_eq!(is_ascii(&buf), expected_ascii, "swar is_ascii len={len}");
+                assert_eq!(
+                    scanner.is_printable_ascii(&buf),
+                    expected_printable,
+                    "{label}: is_printable_ascii len={len}"
+                );
+                assert_eq!(
+                    is_printable_ascii(&buf),
+                    expected_printable,
+                    "swar is_printable_ascii len={len}"
+                );
+            }
+        });
     }
 }
