@@ -7,12 +7,33 @@
 
 use parley_emoji::{EmojiDFA, EmojiPresentationStyle, EmojiSegmentationCategory};
 
-use crate::properties::{Gcb, Properties, cjk_fast_width, emoji_category};
+use crate::properties::{Gcb, Properties, cjk_fast_width, is_emoji_attachable};
+
+/// Returns the parley `EmojiSegmentationCategory` for a char, from the baked
+/// (or ICU4X) properties: the input to `parley_emoji`'s UTS #51 DFA.
+#[inline]
+pub(crate) fn emoji_category(c: char) -> EmojiSegmentationCategory {
+    emoji_category_from(Properties::get(c), c)
+}
+
+/// Returns [`emoji_category`] from an already-looked-up [`Properties`]:
+/// callers that also need the width can do one table lookup instead of two.
+#[inline]
+pub(crate) const fn emoji_category_from(p: Properties, c: char) -> EmojiSegmentationCategory {
+    EmojiSegmentationCategory::from_codepoint(
+        c as u32,
+        p.is_emoji(),
+        p.is_emoji_presentation(),
+        p.is_emoji_modifier(),
+        p.is_modifier_base(),
+        p.is_regional_indicator(),
+    )
+}
 
 /// A zero-width mark that modifies a base (UAX #29 GB9 + UTS #51).
 ///
 /// A variation selector or a ZWJ; combining marks are not selectors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Selector {
     /// VS16, emoji presentation.
     Vs16,
@@ -27,7 +48,8 @@ pub enum Selector {
 }
 
 impl Selector {
-    /// Classifies a zero-width mark; [`Self::None`] for combining marks.
+    /// Returns the selector for a zero-width mark; [`Self::None`] for
+    /// combining marks.
     #[inline]
     pub const fn from_char(c: char) -> Self {
         match c {
@@ -38,32 +60,33 @@ impl Selector {
         }
     }
 
-    /// Whether this is [`Self::None`] (a combining mark, not a selector).
+    /// Returns true if this is [`Self::None`] (a combining mark, not a
+    /// selector).
     #[inline]
     #[must_use]
     pub const fn is_none(self) -> bool {
         matches!(self, Self::None)
     }
 
-    /// Whether this is a variation selector (VS15 or VS16).
+    /// Returns true if this is a variation selector (VS15 or VS16).
     #[inline]
     #[must_use]
     pub const fn is_vs(self) -> bool {
         matches!(self, Self::Vs15 | Self::Vs16)
     }
 
-    /// Whether this is a zero-width joiner (ZWJ).
+    /// Returns true if this is a zero-width joiner (ZWJ).
     #[inline]
     #[must_use]
     pub const fn is_zwj(self) -> bool {
         matches!(self, Self::Zwj)
     }
 
-    /// Whether the selector attaches to `base`; a stray selector is dropped.
-    /// VS15/VS16 use [`is_vs_base`], ZWJ uses [`is_zwj_target`].
+    /// Returns true if the selector is attachable to `base`; a stray selector
+    /// is dropped. VS15/VS16 use [`is_vs_base`], ZWJ uses [`is_zwj_target`].
     #[inline]
     #[must_use]
-    pub fn attaches_to(self, base: char) -> bool {
+    pub fn is_attachable_to(self, base: char) -> bool {
         if self.is_zwj() {
             return is_zwj_target(base);
         }
@@ -73,9 +96,10 @@ impl Selector {
         true
     }
 
-    /// The base's target width when this selector applies; `None` for ZWJ and
-    /// for a VS on a non-variation base.
+    /// Returns the base's target width when this selector applies; `None` for
+    /// ZWJ and for a VS on a non-variation base.
     #[inline]
+    #[must_use]
     pub fn target_width(self, base: char) -> Option<usize> {
         if !self.is_vs() || !is_vs_target(base) {
             return None;
@@ -104,6 +128,34 @@ pub(crate) struct Run {
     prev_zwj: bool,
     ri_count: u8,
     keycap_end: bool,
+}
+
+/// Tracks the preceding visible base and Hangul syllable state across runs
+/// for lone-mark attachment (UAX #29 GB6–GB9).
+#[derive(Copy, Clone, Debug, Default)]
+pub(crate) struct BaseState {
+    has_base: bool,
+    hangul: u8,
+    space_base: bool,
+}
+
+impl BaseState {
+    /// Updates state after a run of printable ASCII ending with
+    /// `last_is_space`.
+    #[inline]
+    pub(crate) const fn record_ascii(&mut self, last_is_space: bool) {
+        self.has_base = true;
+        self.hangul = 0;
+        self.space_base = last_is_space;
+    }
+
+    /// Updates state after a standalone non-ASCII base (never a space).
+    #[inline]
+    pub(crate) const fn record_visible_base(&mut self) {
+        self.has_base = true;
+        self.hangul = 0;
+        self.space_base = false;
+    }
 }
 
 impl Run {
@@ -143,25 +195,141 @@ impl Run {
         self.keycap_end |= cat == EmojiSegmentationCategory::KeycapEnd;
     }
 
-    /// The number of chars in the run.
+    /// Returns the number of chars in the run.
     ///
     /// The lead plus its continuations.
     pub(crate) const fn len(&self) -> usize {
         self.len
     }
+
+    /// Returns the terminal cell width of this run's leading char (1 or 2).
+    ///
+    /// From the `parley_emoji` presentation, one column narrower for a bare
+    /// keycap: a keycap base is 2 cells only in the complete `base + VS16 +
+    /// U+20E3` sequence (the no-VS16 `1 U+20E3` and the incomplete `1 VS16`
+    /// both stay text-default 1; a VS16 after a keycap base is dropped
+    /// because it is not `Extended_Pictographic`).
+    #[inline]
+    fn width(&self) -> usize {
+        if self.lead_cat == EmojiSegmentationCategory::KeycapBase {
+            return if self.dfa.has_vs() && self.keycap_end { 2 } else { 1 };
+        }
+        match self.dfa.presentation_style(self.lead_ep) {
+            EmojiPresentationStyle::Emoji => 2,
+            _ => 1,
+        }
+    }
+
+    /// Returns true if `c` (already classified as `cat` and `gcb`) continues
+    /// this open run.
+    ///
+    /// The spec's `cont_t` predicate.
+    ///
+    /// The parley DFA's transition from the run's accumulated state (a keycap
+    /// or RI lead has no transition on `ZWJ`, so a ZWJ after it is a stray),
+    /// plus the deliberate combining-mark exception: a `w₁ = 0` non-selector
+    /// attaches to any emoji base. `next_is_vs15` is the one-char lookahead
+    /// for UTS #51 §2.7.1, where a VS15 on the next char breaks the ZWJ
+    /// sequence at `c`.
+    #[inline]
+    pub(crate) fn continues(
+        &self,
+        c: char,
+        cat: EmojiSegmentationCategory,
+        gcb: Gcb,
+        next_is_vs15: bool,
+    ) -> bool {
+        use EmojiSegmentationCategory as C;
+        if !is_emoji_starter(self.lead_cat) {
+            return false;
+        }
+        match self.lead_cat {
+            C::KeycapBase => matches!(cat, C::Vs15 | C::Vs16 | C::KeycapEnd),
+            C::RegionalIndicator => cat == C::RegionalIndicator && self.ri_count == 1,
+            _ => {
+                let zwj_target =
+                    matches!(cat, C::Emoji | C::EmojiPresentation | C::EmojiModifierBase);
+                // A VS15 on the next char breaks the sequence; `c` stays the
+                // last family element and starts its own `c VS15` text
+                // presentation.
+                if next_is_vs15 && self.prev_zwj && zwj_target {
+                    return false;
+                }
+                is_emoji_continuation(cat)
+                    || (self.prev_zwj && zwj_target)
+                    || is_emoji_attachable(gcb, c)
+            }
+        }
+    }
+
+    /// Finalizes the run lead's width and updates `base`.
+    ///
+    /// A lone zero-width mark takes its own cell unless it is a selector.
+    #[inline]
+    pub(crate) fn finalize(&self, base: &mut BaseState, followed_by_mark: bool) -> usize {
+        let lead_w = if self.len > 1 && is_emoji_starter(self.lead_cat) {
+            self.width()
+        } else {
+            self.lead_w1
+        };
+        let gcb = self.lead_gcb;
+        // A width>0 lead is a visible base; a zero-width lead is 0 unless it
+        // is a lone combining mark (a selector or control stays invisible).
+        let w = match (lead_w, gcb) {
+            (width, _) if width > 0 => width,
+            (0, Gcb::Extend | Gcb::SpacingMark | Gcb::V | Gcb::T) => {
+                // A lone skin-tone modifier is always a 2-cell swatch
+                // (matching unicode-width's Emoji_Modifier width); an attached
+                // one continues its base's run, so it never reaches this arm.
+                if matches!(self.lead, '\u{1F3FB}'..='\u{1F3FF}') {
+                    2
+                } else {
+                    let attaches = match gcb {
+                        Gcb::V => base.hangul & 1 != 0, // after L/LV/V
+                        Gcb::T => base.hangul & 2 != 0, // after LV/V/LVT/T
+                        _ => base.has_base,             // combining marks: any base
+                    };
+                    // A lone mark, or a mark after a space that another mark
+                    // follows, needs its own cell to be a visible base.
+                    if Selector::from_char(self.lead).is_none()
+                        && (!attaches || (followed_by_mark && base.space_base))
+                    {
+                        1
+                    } else {
+                        0
+                    }
+                }
+            }
+            _ => 0,
+        };
+        match (w > 0, gcb) {
+            (true, _) => {
+                base.has_base = true;
+                base.hangul = gcb.hangul_after();
+                base.space_base = self.lead == ' ';
+            }
+            // A control/format char is invisible and breaks the grapheme
+            // chain: a following mark has no visible base to attach to.
+            (false, Gcb::Control | Gcb::CR | Gcb::LF) => *base = BaseState::default(),
+            // An attached V/T jamo extends the syllable (GB7/GB8).
+            (false, Gcb::V | Gcb::T) => base.hangul = gcb.hangul_after(),
+            (false, _) => {}
+        }
+        w
+    }
 }
 
-/// Whether a zero-width `mark` may attach to `base`.
+/// Returns true if the zero-width `mark` is attachable to `base`.
 ///
 /// A ZWJ needs an emoji ZWJ target, VS15/VS16 an emoji base, and a combining
 /// mark any non-space base.
 #[inline]
 #[must_use]
-pub fn mark_attaches(mark: char, base: char) -> bool {
-    Selector::from_char(mark).attaches_to(base)
+pub fn is_attachable_to_base(mark: char, base: char) -> bool {
+    Selector::from_char(mark).is_attachable_to(base)
 }
 
-/// Whether `c` can carry a VS15/VS16 selector.
+/// Returns true if `c` can carry a VS15/VS16 selector.
 ///
 /// `Extended_Pictographic`, which excludes keycap bases.
 #[inline]
@@ -170,7 +338,7 @@ pub fn is_vs_base(c: char) -> bool {
     Properties::get(c).is_extended_pictographic()
 }
 
-/// Whether a VS15/VS16 changes the width of `c`.
+/// Returns true if a VS15/VS16 changes the width of `c`.
 ///
 /// The `Emoji` property minus keycap bases.
 #[inline]
@@ -179,16 +347,7 @@ pub fn is_vs_target(c: char) -> bool {
     Properties::get(c).is_emoji() && emoji_category(c) != EmojiSegmentationCategory::KeycapBase
 }
 
-/// Whether a zero-width `mark` is a stray for `base`.
-///
-/// The inverse of [`mark_attaches`] for the ZWJ/VS family.
-#[inline]
-#[must_use]
-pub fn mark_is_stray(mark: char, base: char) -> bool {
-    !mark_attaches(mark, base)
-}
-
-/// Whether `c` is a keycap base (`#`, `*`, `0-9`).
+/// Returns true if `c` is a keycap base (`#`, `*`, `0-9`).
 ///
 /// A buffered VS16/VS15 after it attaches; a lone selector is dropped.
 #[inline]
@@ -197,7 +356,7 @@ pub fn is_keycap_base(c: char) -> bool {
     emoji_category(c) == EmojiSegmentationCategory::KeycapBase
 }
 
-/// Whether `c` can be the target of a preceding ZWJ, i.e. continue a
+/// Returns true if `c` can be the target of a preceding ZWJ, i.e. continue a
 /// ZWJ sequence.
 #[inline]
 #[must_use]
@@ -215,18 +374,10 @@ pub fn is_zwj_target(c: char) -> bool {
     )
 }
 
-/// U+FF9E/U+FF9F, a halfwidth sound mark.
-///
-/// Both are `Grapheme_Extend`, but terminals render them in one halfwidth cell,
-/// so the DFA must not treat them as continuations.
+/// Returns true if a category continues the current emoji run, costing zero
+/// cells.
 #[inline]
-const fn is_halfwidth_sound_mark(c: char) -> bool {
-    matches!(c, '\u{FF9E}' | '\u{FF9F}')
-}
-
-/// A category that continues the current emoji run, costing zero cells.
-#[inline]
-const fn is_continuation(cat: EmojiSegmentationCategory) -> bool {
+const fn is_emoji_continuation(cat: EmojiSegmentationCategory) -> bool {
     use EmojiSegmentationCategory as C;
     matches!(
         cat,
@@ -234,7 +385,8 @@ const fn is_continuation(cat: EmojiSegmentationCategory) -> bool {
     )
 }
 
-/// Whether a category can start an emoji sequence (a real base glyph).
+/// Returns true if a category can start an emoji sequence (a real base
+/// glyph).
 #[inline]
 pub(crate) const fn is_emoji_starter(cat: EmojiSegmentationCategory) -> bool {
     use EmojiSegmentationCategory as C;
@@ -247,170 +399,4 @@ pub(crate) const fn is_emoji_starter(cat: EmojiSegmentationCategory) -> bool {
             | C::TagBase
             | C::RegionalIndicator
     )
-}
-
-/// Whether `c` can start an emoji sequence, from its packed properties.
-///
-/// The hot form of `is_emoji_starter(category_from(p, c))`.
-#[inline]
-pub(crate) const fn is_emoji_starter_from(p: Properties, c: char) -> bool {
-    p.is_regional_indicator()
-        || p.is_modifier_base()
-        || p.is_emoji_presentation()
-        || (p.is_emoji() && !p.is_emoji_modifier())
-        || matches!(c as u32, 0x30..=0x39 | 0x23 | 0x2a | 0x1f3f4)
-}
-
-/// Whether `c`, with the packed properties `p`, is an emoji continuation.
-///
-/// The direct form of `is_continuation(category_from(p, c))`.
-#[inline]
-pub(crate) const fn is_continuation_from(p: Properties, c: char) -> bool {
-    p.is_emoji_modifier()
-        || matches!(
-            c as u32,
-            0x200d | 0x20e3 | 0xfe0e | 0xfe0f
-                | 0xe0030..=0xe0039
-                | 0xe0061..=0xe007a
-                | 0xe007f
-        )
-}
-
-/// The standalone-emoji lookahead, from packed properties (no category
-/// classification): does `c2` continue a fresh emoji run led by `c`?
-#[inline]
-pub(crate) const fn fresh_emoji_continues_from(
-    p: Properties,
-    c: char,
-    p2: Properties,
-    c2: char,
-    gcb2: Gcb,
-) -> bool {
-    match c as u32 {
-        0x30..=0x39 | 0x23 | 0x2a => {
-            // A KeycapBase lead continues only with VS15/VS16/U+20E3.
-            matches!(c2 as u32, 0xfe0e | 0xfe0f | 0x20e3)
-        }
-        _ if p.is_regional_indicator() => p2.is_regional_indicator(),
-        _ => {
-            is_continuation_from(p2, c2)
-                || (matches!(gcb2, Gcb::Extend | Gcb::SpacingMark) && !is_halfwidth_sound_mark(c2))
-        }
-    }
-}
-
-/// The terminal cell width of a run's leading char (1 or 2), from the
-/// `parley_emoji` presentation, one column narrower for a bare keycap: a
-/// keycap base is 2 cells only in the complete `base + VS16 + U+20E3`
-/// sequence (the no-VS16 `1 U+20E3` and the incomplete `1 VS16` both stay
-/// text-default 1: a VS16 after a keycap base is dropped because it is not
-/// `Extended_Pictographic`).
-#[inline]
-fn run_width(dfa: EmojiDFA, lead: char, lead_ep: bool, keycap_end: bool) -> usize {
-    if emoji_category(lead) == EmojiSegmentationCategory::KeycapBase {
-        return if dfa.has_vs() && keycap_end { 2 } else { 1 };
-    }
-    match dfa.presentation_style(lead_ep) {
-        EmojiPresentationStyle::Emoji => 2,
-        _ => 1,
-    }
-}
-
-/// Whether `c` continues the open run `r`.
-///
-/// The spec's `cont_t` predicate.
-///
-/// The parley DFA's transition from the run's accumulated state (a keycap or
-/// RI lead has no transition on `ZWJ`, so a ZWJ after it is a stray), plus the deliberate
-/// combining-mark exception: a `w₁ = 0` non-selector attaches to any emoji
-/// base. `next_is_vs15` is the one-char lookahead for UTS #51 §2.7.1, where a
-/// VS15 on the next char breaks the ZWJ sequence at `c`.
-#[inline]
-pub(crate) fn run_continues(
-    r: &Run,
-    c: char,
-    cat: EmojiSegmentationCategory,
-    gcb: Gcb,
-    next_is_vs15: bool,
-) -> bool {
-    if !is_emoji_starter(r.lead_cat) {
-        return false;
-    }
-    match r.lead_cat {
-        EmojiSegmentationCategory::KeycapBase => matches!(
-            cat,
-            EmojiSegmentationCategory::Vs15
-                | EmojiSegmentationCategory::Vs16
-                | EmojiSegmentationCategory::KeycapEnd
-        ),
-        EmojiSegmentationCategory::RegionalIndicator => {
-            cat == EmojiSegmentationCategory::RegionalIndicator && r.ri_count == 1
-        }
-        _ => {
-            // A VS15 on the next char breaks the sequence; `c` stays the last
-            // family element and starts its own `c VS15` text presentation.
-            if next_is_vs15 && r.prev_zwj && is_zwj_target(c) {
-                return false;
-            }
-            is_continuation(cat)
-                || (r.prev_zwj && is_zwj_target(c))
-                || (matches!(gcb, Gcb::Extend | Gcb::SpacingMark) && !is_halfwidth_sound_mark(c))
-        }
-    }
-}
-
-/// The run lead's final width, with the lone-mark fix.
-///
-/// A lone zero-width mark takes its own cell unless it is a selector.
-#[inline]
-pub(crate) fn finalize_lead(
-    r: &Run,
-    has_base: &mut bool,
-    hangul: &mut u8,
-    space_base: &mut bool,
-    followed_by_mark: bool,
-) -> usize {
-    let lead_w = if r.len > 1 && is_emoji_starter(r.lead_cat) {
-        run_width(r.dfa, r.lead, r.lead_ep, r.keycap_end)
-    } else {
-        r.lead_w1
-    };
-    let gcb = r.lead_gcb;
-    let w = if lead_w == 0 {
-        let sel = Selector::from_char(r.lead);
-        // Only a lone combining mark takes its own cell; selectors, controls and
-        // format chars stay invisible.
-        let attaches = match gcb {
-            Gcb::V => *hangul & 1 != 0, // after L/LV/V
-            Gcb::T => *hangul & 2 != 0, // after LV/V/LVT/T
-            _ => *has_base,             // combining marks: any base
-        };
-        if !sel.is_none()
-            || !matches!(gcb, Gcb::Extend | Gcb::SpacingMark | Gcb::V | Gcb::T)
-            || (attaches && !(followed_by_mark && *space_base))
-        {
-            0
-        } else {
-            // A lone mark, or a mark after a space that another mark follows, needs
-            // its own cell to be a visible base.
-            1
-        }
-    } else {
-        lead_w
-    };
-    if w > 0 {
-        *has_base = true;
-        *hangul = gcb.hangul_after();
-        *space_base = r.lead == ' ';
-    } else if matches!(gcb, Gcb::Control | Gcb::CR | Gcb::LF) {
-        // A control/format char is invisible and breaks the grapheme chain:
-        // a following mark has no visible base to attach to.
-        *has_base = false;
-        *hangul = 0;
-        *space_base = false;
-    } else if matches!(gcb, Gcb::V | Gcb::T) {
-        // An attached V/T jamo extends the syllable (GB7/GB8).
-        *hangul = gcb.hangul_after();
-    }
-    w
 }

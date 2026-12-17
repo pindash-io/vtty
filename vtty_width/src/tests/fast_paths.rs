@@ -20,9 +20,9 @@ fn cjk_fast_width_matches_table() {
             continue;
         };
         let p = Properties::get(c);
-        assert_eq!(properties::cell_width_from(p, c), Some(fast), "width mismatch U+{cp:04X}");
+        assert_eq!(p.cell_width(c), Some(fast), "width mismatch U+{cp:04X}");
         assert_eq!(p.gcb(), Gcb::Other, "gcb mismatch U+{cp:04X}");
-        assert!(!emoji::is_emoji_starter_from(p, c), "emoji starter U+{cp:04X}");
+        assert!(!p.is_emoji_starter(c), "emoji starter U+{cp:04X}");
         assert!(!p.is_emoji(), "emoji U+{cp:04X}");
         assert!(!p.is_emoji_modifier(), "emoji modifier U+{cp:04X}");
     }
@@ -43,7 +43,7 @@ fn pua_fast_width_matches_table() {
             continue;
         };
         let p = Properties::get(c);
-        assert_eq!(properties::cell_width_from(p, c), Some(fast), "width mismatch U+{cp:04X}");
+        assert_eq!(p.cell_width(c), Some(fast), "width mismatch U+{cp:04X}");
         assert_eq!(p.gcb(), Gcb::Other, "gcb mismatch U+{cp:04X}");
         assert!(!p.is_emoji(), "emoji U+{cp:04X}");
         assert!(!p.is_emoji_presentation(), "epresent U+{cp:04X}");
@@ -64,8 +64,8 @@ fn emoji_fast_width_matches_table() {
             continue;
         };
         let p = Properties::get(c);
-        assert_eq!(properties::cell_width_from(p, c), Some(fast), "width mismatch U+{cp:04X}");
-        assert!(emoji::is_emoji_starter_from(p, c), "not an emoji starter U+{cp:04X}");
+        assert_eq!(p.cell_width(c), Some(fast), "width mismatch U+{cp:04X}");
+        assert!(p.is_emoji_starter(c), "not an emoji starter U+{cp:04X}");
     }
 }
 

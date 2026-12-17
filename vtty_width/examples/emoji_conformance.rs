@@ -109,11 +109,11 @@ fn main() {
             }
             "component" => {
                 comp += 1;
-                // Hair components are emoji-presentation (2 cells); a lone
-                // skin-tone modifier is 1 cell.
-                let is_skin_tone = matches!(chars[0], '\u{1F3FB}'..='\u{1F3FF}');
-                want = if is_skin_tone { "[1]" } else { "[2]" }.into();
-                if (is_skin_tone && w == [1]) || (!is_skin_tone && w == [2]) {
+                // Hair components are emoji-presentation, and a lone
+                // skin-tone modifier is a 2-cell swatch (matching
+                // unicode-width's Emoji_Modifier).
+                want = "[2]".into();
+                if w == [2] {
                     comp_ok += 1;
                 } else {
                     ok = false;

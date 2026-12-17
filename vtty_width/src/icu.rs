@@ -7,8 +7,8 @@
 //! [`crate::Properties::from_icu`].
 
 use icu_properties::props::{
-    DefaultIgnorableCodePoint, EastAsianWidth, ExtendedPictographic, GeneralCategory,
-    GraphemeClusterBreak,
+    DefaultIgnorableCodePoint, EastAsianWidth, Emoji, EmojiModifier, EmojiModifierBase,
+    EmojiPresentation, ExtendedPictographic, GeneralCategory, GraphemeClusterBreak,
 };
 use icu_properties::{
     CodePointMapData, CodePointMapDataBorrowed, CodePointSetData, CodePointSetDataBorrowed,
@@ -16,111 +16,64 @@ use icu_properties::{
 
 use crate::properties::Gcb;
 
-/// ICU4X-backed display width, an alternative to `unicode-width`.
+include!("packing.rs");
+include!("raw_width.rs");
+
+const GC: CodePointMapDataBorrowed<'static, GeneralCategory> = CodePointMapData::new();
+const EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> = CodePointMapData::new();
+const GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> = CodePointMapData::new();
+const EMOJI_SET: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<Emoji>();
+const PRES_SET: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<EmojiPresentation>();
+const MOD_SET: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<EmojiModifier>();
+const MOD_BASE_SET: CodePointSetDataBorrowed<'static> =
+    CodePointSetData::new::<EmojiModifierBase>();
+const EXT_PICT: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<ExtendedPictographic>();
+const DI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<DefaultIgnorableCodePoint>();
+
+/// Returns the full packed `Properties` value from the ICU4X runtime lookups,
+/// in one pass over the code point's properties.
+pub(crate) fn pack_from_icu(ch: char) -> u16 {
+    let mut b = 0_u16;
+    if EMOJI_SET.contains(ch) {
+        b |= EMOJI;
+    }
+    if PRES_SET.contains(ch) {
+        b |= EMOJI_PRESENTATION;
+    }
+    if MOD_SET.contains(ch) {
+        b |= EMOJI_MODIFIER;
+    }
+    if MOD_BASE_SET.contains(ch) {
+        b |= MODIFIER_BASE;
+    }
+    let gc = GC.get(ch);
+    let eaw = EAW.get(ch);
+    let gcb = GCB.get(ch);
+    b |= (raw_width(ch as u32, gc, eaw, gcb, DI.contains(ch)) as u16) << WIDTH_SHIFT;
+    if eaw == EastAsianWidth::Ambiguous {
+        b |= AMBIGUOUS;
+    }
+    b |= (gcb_symbol(gcb, EXT_PICT.contains(ch)) as u16) << GCB_SHIFT;
+    b
+}
+
+/// Returns the ICU4X-backed display width, an alternative to `unicode-width`.
 ///
-/// - `GeneralCategory`: control, surrogate, unassigned, combining, format and
-///   separator chars are `0` cells.
-/// - `EastAsianWidth`: `Wide` and `Fullwidth` are `2` cells, everything else
-///   `1`.
+/// Control, surrogate, non-spacing and enclosing marks, default-ignorable,
+/// and `Grapheme_Extend` chars are `0` cells; `EastAsianWidth` `Wide` and
+/// `Fullwidth` are `2`; everything else is `1` (see `raw_width`).
 ///
 /// [`crate::cell_width`] uses the baked table instead.
 #[must_use]
 pub fn width_icu(cp: char) -> usize {
-    const GC: CodePointMapDataBorrowed<'static, GeneralCategory> = CodePointMapData::new();
-    const EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> = CodePointMapData::new();
-    const GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> = CodePointMapData::new();
-    const DI: CodePointSetDataBorrowed<'static> =
-        CodePointSetData::new::<DefaultIgnorableCodePoint>();
-
-    match cp as u32 {
-        // unicode-width's documented special cases (see the generator).
-        0x115f | 0x17a4 => 2,
-        0x2d7f => 1,
-        0x1160..=0x11ff | 0xd7b0..=0xd7c6 | 0xd7cb..=0xd7fb => 0,
-        _ => match GC.get(cp) {
-            // Control and surrogate have no width; non-spacing and
-            // enclosing marks (Mn, Me) are zero cells. Spacing marks (Mc)
-            // fall through to East Asian Width (1).
-            GeneralCategory::Control
-            | GeneralCategory::Surrogate
-            | GeneralCategory::NonspacingMark
-            | GeneralCategory::EnclosingMark => 0,
-            _ if DI.contains(cp)
-                || GCB.get(cp) == GraphemeClusterBreak::Extend
-                || is_curated_zero_width(cp as u32) =>
-            {
-                0
-            }
-            _ => match EAW.get(cp) {
-                EastAsianWidth::Wide | EastAsianWidth::Fullwidth => 2,
-                _ => 1,
-            },
-        },
-    }
-}
-
-/// unicode-width's curated zero-width marks that the raw properties miss.
-const fn is_curated_zero_width(cp: u32) -> bool {
-    matches!(
-        cp,
-        0x0605
-            | 0x070f
-            | 0x0890
-            | 0x0891
-            | 0x08e2
-            | 0x0d4e
-            | 0xa8fa
-            | 0x111c2
-            | 0x111c3
-            | 0x113d1
-            | 0x1193f
-            | 0x11941
-            | 0x11a84
-            | 0x11a85
-            | 0x11a86
-            | 0x11a87
-            | 0x11a88
-            | 0x11a89
-            | 0x11d46
-            | 0x11f02
-    )
+    raw_width(cp as u32, GC.get(cp), EAW.get(cp), GCB.get(cp), DI.contains(cp)) as usize
 }
 
 impl Gcb {
-    /// ICU4X-backed grapheme cluster break lookup, the `icu` alternative to
-    /// the baked table.
+    /// Returns the ICU4X-backed grapheme cluster break symbol, the `icu`
+    /// alternative to the baked table.
+    #[cfg(not(feature = "baked"))]
     pub(crate) fn from_icu(c: char) -> Self {
-        const GCB: CodePointMapDataBorrowed<'static, GraphemeClusterBreak> =
-            CodePointMapData::new();
-        const EXT_PICT: CodePointSetDataBorrowed<'static> =
-            CodePointSetData::new::<ExtendedPictographic>();
-
-        if EXT_PICT.contains(c) {
-            return Self::ExtPict;
-        }
-        match GCB.get(c) {
-            GraphemeClusterBreak::Control => Self::Control,
-            GraphemeClusterBreak::CR => Self::CR,
-            GraphemeClusterBreak::LF => Self::LF,
-            GraphemeClusterBreak::Extend => Self::Extend,
-            GraphemeClusterBreak::ZWJ => Self::ZWJ,
-            GraphemeClusterBreak::RegionalIndicator => Self::RegionalIndicator,
-            GraphemeClusterBreak::Prepend => Self::Prepend,
-            GraphemeClusterBreak::SpacingMark => Self::SpacingMark,
-            GraphemeClusterBreak::L => Self::L,
-            GraphemeClusterBreak::V => Self::V,
-            GraphemeClusterBreak::T => Self::T,
-            GraphemeClusterBreak::LV => Self::LV,
-            GraphemeClusterBreak::LVT => Self::LVT,
-            _ => Self::Other,
-        }
+        Self::from_u8(gcb_symbol(GCB.get(c), EXT_PICT.contains(c)))
     }
-}
-
-/// ICU4X East Asian Width "Ambiguous" predicate.
-///
-/// The runtime counterpart of the baked `AMBIGUOUS` bit.
-pub(crate) fn ambiguous_icu(cp: char) -> bool {
-    const EAW: CodePointMapDataBorrowed<'static, EastAsianWidth> = CodePointMapData::new();
-    EAW.get(cp) == EastAsianWidth::Ambiguous
 }

@@ -53,9 +53,9 @@ jobs:
         # interactions that --all-features/--no-default-features miss).
         run: cargo hack check --workspace --feature-powerset --skip default
 
-  lean-simd:
-    # The SIMD byte-scanner Lean proofs (proofs/Simd/) must build, and their
-    # golden output must match the Rust example byte-for-byte.
+  lean:
+    # The SIMD and width-model Lean proofs (proofs/) must build, and each
+    # golden must match its Rust example byte-for-byte.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,24 +63,34 @@ jobs:
       - name: Install Lean toolchain
         run: |
           curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf \
-            | sh -s -- -y --default-toolchain "$(cat proofs/Simd/lean-toolchain)"
+            | sh -s -- -y --default-toolchain "$(cat proofs/lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Build SIMD proofs
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build proofs
         run: lake build
-        working-directory: proofs/Simd
+        working-directory: proofs
 
       - name: Lean golden (simd)
         run: lake env lean SimdGolden.lean > /tmp/simd.lean.txt
-        working-directory: proofs/Simd
-
-      - uses: dtolnay/rust-toolchain@stable
+        working-directory: proofs
 
       - name: Rust golden (simd)
         run: cargo run --example golden -p vtty_simd --quiet > /tmp/simd.rs.txt
 
       - name: Golden cross-check (simd)
         run: diff <(tr -d '[:space:]' < /tmp/simd.rs.txt) <(tr -d '[:space:]' < /tmp/simd.lean.txt)
+
+      - name: Lean golden (width)
+        run: lake env lean WidthGolden.lean > /tmp/width.lean.txt
+        working-directory: proofs
+
+      - name: Rust golden (width)
+        run: cargo run --example golden -p vtty_width --features baked --quiet > /tmp/width.rs.txt
+
+      - name: Golden cross-check (width)
+        run: diff <(tr -d '[:space:]' < /tmp/width.rs.txt) <(tr -d '[:space:]' < /tmp/width.lean.txt)
 
   test:
     # Compile + test natively on x86_64 Linux, ARM64 Linux, ARM64 macOS, and

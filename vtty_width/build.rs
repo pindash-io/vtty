@@ -15,6 +15,9 @@
     clippy::cast_possible_truncation,
     reason = "Terminal cell/pixel math truncates to fixed-size types where the range is known-safe"
 )]
+// The shared `packing.rs` consts are split across the generator and the
+// library accessors, so not all of them are used by the generator alone.
+#![allow(dead_code, reason = "the shared packing.rs consts are not all used by the generator")]
 
 use std::path::PathBuf;
 use std::{env, fs};
@@ -22,40 +25,13 @@ use std::{env, fs};
 use icu_properties::props::{
     DefaultIgnorableCodePoint, EastAsianWidth, Emoji, EmojiModifier, EmojiModifierBase,
     EmojiPresentation, ExtendedPictographic, GeneralCategory, GraphemeClusterBreak,
-    RegionalIndicator,
 };
 use icu_properties::{CodePointMapData, CodePointSetData};
 
-const N: usize = 0x110000;
+include!("src/raw_width.rs");
+include!("src/packing.rs");
 
-/// unicode-width's curated zero-width format/spacing marks that the raw
-/// Unicode properties (GC / `Default_Ignorable` / `Grapheme_Extend`) don't
-/// express.
-const fn is_curated_zero_width(cp: u32) -> bool {
-    matches!(
-        cp,
-        0x0605
-            | 0x070f
-            | 0x0890
-            | 0x0891
-            | 0x08e2
-            | 0x0d4e
-            | 0xa8fa
-            | 0x111c2
-            | 0x111c3
-            | 0x113d1
-            | 0x1193f
-            | 0x11941
-            | 0x11a84
-            | 0x11a85
-            | 0x11a86
-            | 0x11a87
-            | 0x11a88
-            | 0x11a89
-            | 0x11d46
-            | 0x11f02
-    )
-}
+const N: usize = 0x110000;
 
 fn main() {
     let compression =
@@ -67,92 +43,45 @@ fn main() {
     let presentation = CodePointSetData::new::<EmojiPresentation>();
     let modifier = CodePointSetData::new::<EmojiModifier>();
     let modifier_base = CodePointSetData::new::<EmojiModifierBase>();
-    let regional_indicator = CodePointSetData::new::<RegionalIndicator>();
     let extended_pictographic = CodePointSetData::new::<ExtendedPictographic>();
     let default_ignorable = CodePointSetData::new::<DefaultIgnorableCodePoint>();
     let gc = CodePointMapData::<GeneralCategory>::new();
     let eaw = CodePointMapData::<EastAsianWidth>::new();
     let gcb = CodePointMapData::<GraphemeClusterBreak>::new();
 
-    // Bit 0 Emoji, 1 Emoji_Presentation, 2 Emoji_Modifier, 3 _Base,
-    // 4 Regional_Indicator, 5-6 width, 7 Extended_Pictographic.
+    // Bits 0-3 emoji flags, 4-5 width, 6 EAW Ambiguous, 7-10 GCB symbol.
     let mut data = vec![0_i64; N];
     for (cp, slot) in data.iter_mut().enumerate() {
-        if (0xd800..=0xdfff).contains(&(cp as u32)) {
+        let cp = cp as u32;
+        if (0xd800..=0xdfff).contains(&cp) {
             continue; // surrogates are not scalar values
         }
-        let c = char::from_u32(cp as u32).unwrap();
         let mut b = 0_i64;
-        if emoji.contains(c) {
-            b |= 1 << 0;
+        if emoji.contains32(cp) {
+            b |= EMOJI as i64;
         }
-        if presentation.contains(c) {
-            b |= 1 << 1;
+        if presentation.contains32(cp) {
+            b |= EMOJI_PRESENTATION as i64;
         }
-        if modifier.contains(c) {
-            b |= 1 << 2;
+        if modifier.contains32(cp) {
+            b |= EMOJI_MODIFIER as i64;
         }
-        if modifier_base.contains(c) {
-            b |= 1 << 3;
+        if modifier_base.contains32(cp) {
+            b |= MODIFIER_BASE as i64;
         }
-        if regional_indicator.contains(c) {
-            b |= 1 << 4;
+        let w = raw_width(
+            cp,
+            gc.get32(cp),
+            eaw.get32(cp),
+            gcb.get32(cp),
+            default_ignorable.contains32(cp),
+        );
+        b |= (w as i64) << WIDTH_SHIFT;
+        if eaw.get32(cp) == EastAsianWidth::Ambiguous {
+            b |= AMBIGUOUS as i64;
         }
-        if extended_pictographic.contains(c) {
-            b |= 1 << 7;
-        }
-        let w = match cp as u32 {
-            // unicode-width's documented special cases (reproduced here so the
-            // baked table matches without linking unicode-width).
-            0x115f | 0x17a4 => 2,
-            0x2d7f => 1,
-            0x1160..=0x11ff | 0xd7b0..=0xd7c6 | 0xd7cb..=0xd7fb => 0,
-            _ => match gc.get(c) {
-                // Non-spacing and enclosing marks (Mn, Me) take no cell;
-                // spacing marks (Mc) fall through to East Asian Width (1).
-                GeneralCategory::Control
-                | GeneralCategory::Surrogate
-                | GeneralCategory::NonspacingMark
-                | GeneralCategory::EnclosingMark => 0,
-                _ if default_ignorable.contains(c)
-                    || gcb.get(c) == GraphemeClusterBreak::Extend
-                    || is_curated_zero_width(cp as u32) =>
-                {
-                    0
-                }
-                _ => match eaw.get(c) {
-                    EastAsianWidth::Wide | EastAsianWidth::Fullwidth => 2,
-                    _ => 1,
-                },
-            },
-        };
-        b |= (w as i64) << 5;
-        if eaw.get(c) == EastAsianWidth::Ambiguous {
-            b |= 1 << 8;
-        }
-        // GCB symbol (0-14) in bits 9-12; one table instead of two. The retired
-        // emoji values fold into `Other`; GB11 uses `Extended_Pictographic`.
-        let gcb_sym = if extended_pictographic.contains(c) {
-            14
-        } else {
-            match gcb.get(c) {
-                GraphemeClusterBreak::Control => 1,
-                GraphemeClusterBreak::CR => 2,
-                GraphemeClusterBreak::LF => 3,
-                GraphemeClusterBreak::Extend => 4,
-                GraphemeClusterBreak::ZWJ => 5,
-                GraphemeClusterBreak::RegionalIndicator => 6,
-                GraphemeClusterBreak::Prepend => 7,
-                GraphemeClusterBreak::SpacingMark => 8,
-                GraphemeClusterBreak::L => 9,
-                GraphemeClusterBreak::V => 10,
-                GraphemeClusterBreak::T => 11,
-                GraphemeClusterBreak::LV => 12,
-                GraphemeClusterBreak::LVT => 13,
-                _ => 0,
-            }
-        };
-        b |= (gcb_sym as i64) << 9;
+        let gcb_sym = gcb_symbol(gcb.get32(cp), extended_pictographic.contains32(cp));
+        b |= (gcb_sym as i64) << GCB_SHIFT;
         *slot = b;
     }
 
@@ -166,11 +95,12 @@ fn main() {
     );
 
     let wrappers = format!(
-        "// Baked composite per-codepoint properties (generated by build.rs).\n\
-         // Bits 0-4: 1 = Emoji, 2 = Emoji_Presentation, 4 = Emoji_Modifier,\n\
-         // 8 = Emoji_Modifier_Base, 16 = Regional_Indicator;\n\
-         // bits 5-6: display width (0/1/2, from ICU4X); bit 7: ExtPict;\n\
-         // bit 8: EAW Ambiguous; bits 9-12: grapheme cluster break symbol.\n\
+        "// Copyright © Fangdun Tsai <fundon@pindash.io>\n\
+         // SPDX-License-Identifier: Apache-2.0 OR MIT\n\n\
+         // Baked composite per-codepoint properties (generated by build.rs).\n\
+         // Bits 0-3: 1 = Emoji, 2 = Emoji_Presentation, 4 = Emoji_Modifier,\n\
+         // 8 = Emoji_Modifier_Base; bits 4-5: display width (0/1/2, from ICU4X);\n\
+         // bit 6: EAW Ambiguous; bits 7-10: grapheme cluster break symbol.\n\
          #[rustfmt::skip]\n\
          {code}\n\n\
          #[allow(missing_docs, reason = \"packtab generated code\")]\n\
@@ -187,10 +117,11 @@ fn main() {
     // code points, far smaller and faster than the 5-level composite.
     let mut data_ep = vec![0_i64; N];
     for (cp, slot) in data_ep.iter_mut().enumerate() {
-        if (0xd800..=0xdfff).contains(&(cp as u32)) {
+        let cp = cp as u32;
+        if (0xd800..=0xdfff).contains(&cp) {
             continue;
         }
-        if presentation.contains(char::from_u32(cp as u32).unwrap()) {
+        if presentation.contains32(cp) {
             *slot = 1;
         }
     }
@@ -202,7 +133,9 @@ fn main() {
         packtab::codegen::Language::Rust { unsafe_access: false },
     );
     let ep_wrappers = format!(
-        "// Baked emoji-presentation bitset (generated by build.rs).\n\
+        "// Copyright © Fangdun Tsai <fundon@pindash.io>\n\
+         // SPDX-License-Identifier: Apache-2.0 OR MIT\n\n\
+         // Baked emoji-presentation bitset (generated by build.rs).\n\
          #[rustfmt::skip]\n\
          {ep_code}\n\n\
          #[allow(missing_docs, reason = \"packtab generated code\")]\n\
@@ -271,7 +204,9 @@ fn gen_trie_tables(composite_name: &str, composite: &[i64], ep_name: &str, ep: &
     let sup_eidx: Vec<u16> = eidx[BMP_BLOCKS..].to_vec();
     let ep_data_u8: Vec<u8> = edata.iter().map(|&v| v as u8).collect();
     format!(
-        "// CodePointTrie-style two-level tables (generated by build.rs).\n\
+        "// Copyright © Fangdun Tsai <fundon@pindash.io>\n\
+         // SPDX-License-Identifier: Apache-2.0 OR MIT\n\n\
+         // CodePointTrie-style two-level tables (generated by build.rs).\n\
          #[rustfmt::skip]\n\
          pub(crate) static {cn}_BMP_INDEX: [u16; {bmp}] = {bmp_idx:?};\n\
          #[rustfmt::skip]\n\

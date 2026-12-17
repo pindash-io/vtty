@@ -26,7 +26,7 @@ fn width_icu_agrees_with_unicode_width() {
             diffs.push((cp, icu, uw));
         }
     }
-    // The terminal overrides live in `cell_width_from`, not here, so these are
+    // The terminal overrides live in `Properties::cell_width`, not here, so these are
     // the only expected differences: `(code point, width_icu, unicode-width)`.
     let mut expected = alloc::vec![(0x17d8, 1, 3), (0xff9e, 0, 1), (0xff9f, 0, 1)];
     expected.extend((0x1f3fb..=0x1f3ff).map(|cp| (cp, 0, 2)));

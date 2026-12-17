@@ -40,6 +40,13 @@ they cannot drift.
   Without it, the SWAR path still works.
 - `transcode`: SIMD UTF-8 to UTF-32 transcode. Implies `simd`.
 
+## Formal verification
+
+The byte scanners are formalized and proved in Lean 4 under
+[`proofs/`](https://github.com/pindash-io/vtty/tree/main/proofs)
+(`Simd.Swar` / `Simd.Lanes`): each SWAR/SIMD mask is exact, complete,
+first-hit-sound, and high-bits-only against its scalar predicate.
+
 <!-- cargo-rdme end -->
 
 ## License

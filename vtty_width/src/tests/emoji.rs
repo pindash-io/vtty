@@ -28,22 +28,20 @@ fn emoji_predicates_classify_selectors_and_bases() {
     assert!(!is_vs_target('1'));
     assert!(is_zwj_target('👍'));
     assert!(!is_zwj_target('a'));
-    assert!(mark_attaches('\u{FE0F}', '❤'));
-    assert!(!mark_attaches('\u{FE0F}', 'a'));
-    assert!(!mark_attaches('\u{200D}', 'a'));
-    assert!(mark_is_stray('\u{FE0F}', 'a'));
-    assert!(!mark_is_stray('\u{FE0F}', '❤'));
+    assert!(is_attachable_to_base('\u{FE0F}', '❤'));
+    assert!(!is_attachable_to_base('\u{FE0F}', 'a'));
+    assert!(!is_attachable_to_base('\u{200D}', 'a'));
     assert!(is_keycap_base('1'));
     assert!(is_keycap_base('#'));
     assert!(!is_keycap_base('a'));
 
-    // attaches_to / target_width.
-    assert!(Selector::Vs16.attaches_to('❤'));
-    assert!(!Selector::Vs16.attaches_to('a'));
-    assert!(Selector::Zwj.attaches_to('👍'));
-    assert!(!Selector::Zwj.attaches_to('a'));
+    // is_attachable_to / target_width.
+    assert!(Selector::Vs16.is_attachable_to('❤'));
+    assert!(!Selector::Vs16.is_attachable_to('a'));
+    assert!(Selector::Zwj.is_attachable_to('👍'));
+    assert!(!Selector::Zwj.is_attachable_to('a'));
     // A combining mark (not a selector) attaches to any base.
-    assert!(Selector::None.attaches_to('a'));
+    assert!(Selector::None.is_attachable_to('a'));
     assert_eq!(Selector::Vs16.target_width('👍'), Some(2));
     assert_eq!(Selector::Vs15.target_width('👍'), Some(1));
     assert_eq!(Selector::Vs16.target_width('a'), None);
@@ -52,21 +50,21 @@ fn emoji_predicates_classify_selectors_and_bases() {
 
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
-fn composes_precomposed_scopes_to_diacritics() {
-    use crate::composes_precomposed;
+fn has_precomposed_scopes_to_diacritics() {
+    use crate::has_precomposed;
     // Composing pairs (the shaper would precompose them).
-    assert!(composes_precomposed('e', '\u{301}'));
-    assert!(composes_precomposed('a', '\u{300}'));
-    assert!(composes_precomposed('n', '\u{303}'));
+    assert!(has_precomposed('e', '\u{301}'));
+    assert!(has_precomposed('a', '\u{300}'));
+    assert!(has_precomposed('n', '\u{303}'));
     // Non-composing bases (◌ dotted circle, symbols) keep their GPOS
     // anchor; no grapheme break needed.
-    assert!(!composes_precomposed('◌', '\u{301}'));
-    assert!(!composes_precomposed('◌', '\u{341}'));
-    assert!(!composes_precomposed(' ', '\u{301}'));
+    assert!(!has_precomposed('◌', '\u{301}'));
+    assert!(!has_precomposed('◌', '\u{341}'));
+    assert!(!has_precomposed(' ', '\u{301}'));
     // Outside the combining diacritical block (emoji selector / Hangul).
-    assert!(!composes_precomposed('e', '\u{FE0F}'));
+    assert!(!has_precomposed('e', '\u{FE0F}'));
     // Hangul composes ALGORITHMICALLY (ljmo/vjmo/tjmo), not via the
     // `ccmp` precomposed path, so it must not get a ZWSP break.
-    assert!(!composes_precomposed('\u{1100}', '\u{1161}')); // L + V
-    assert!(!composes_precomposed('가', '\u{11A8}')); // LV + T
+    assert!(!has_precomposed('\u{1100}', '\u{1161}')); // L + V
+    assert!(!has_precomposed('가', '\u{11A8}')); // LV + T
 }

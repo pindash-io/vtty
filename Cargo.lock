@@ -1194,6 +1194,7 @@ dependencies = [
 name = "vtty_grapheme"
 version = "0.3.0"
 dependencies = [
+ "criterion",
  "icu_segmenter",
  "vtty_simd",
  "vtty_width",
@@ -1231,6 +1232,7 @@ dependencies = [
 name = "vtty_width"
 version = "0.3.0"
 dependencies = [
+ "bitflags",
  "icu_normalizer",
  "icu_properties",
  "packtab",

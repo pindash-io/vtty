@@ -1,65 +1,79 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! String-level cell width, built on [`crate::emoji`]. A private `Widths`
+//! String-level cell width, built on [`crate::emoji`]. A private `WidthsIter`
 //! iterator merges emoji sequences through the UTS #51 DFA and yields one cell
 //! width per char.
 
 use alloc::vec::Vec;
 
-use vtty_simd::{Scanner, decode_utf8_n};
+use vtty_simd::{Scanner, decode_utf8_n, is_plain_ascii as is_plain_ascii_byte};
 
-use crate::emoji::{
-    Run, Selector, finalize_lead, fresh_emoji_continues_from, is_emoji_starter_from, run_continues,
-};
-use crate::properties::{Gcb, Properties, category_from, cell_width_from, cjk_fast_width};
+use crate::emoji::{BaseState, Run, Selector, emoji_category_from};
+use crate::properties::{Gcb, Properties, fast_width};
 
 /// A char source for the width state machine.
 ///
 /// UTF-8 bytes (decoded on the fly) or raw code points (indexed directly).
 trait Source {
-    /// Total length in source units (bytes or code points).
+    /// Returns the total length in source units (bytes or code points).
     fn len(&self) -> usize;
     /// Decodes the char at `pos`, returning `(char, unit_count)`.
     ///
     /// `1` for a code point, `1..=4` for a UTF-8 byte sequence.
     fn char_at(&self, pos: usize) -> Option<(char, usize)>;
-    /// Counts of leading printable-ASCII non-keycap chars from `pos`.
+    /// Returns the count of leading printable-ASCII non-keycap chars from
+    /// `pos`.
     fn ascii_run(&self, pos: usize) -> usize;
 }
 
-struct Bytes<'a>(&'a [u8]);
-
-impl Source for Bytes<'_> {
+impl Source for &[u8] {
     #[inline]
     fn len(&self) -> usize {
-        self.0.len()
+        <[u8]>::len(self)
     }
     #[inline]
     fn char_at(&self, pos: usize) -> Option<(char, usize)> {
-        decode_at(self.0, pos)
+        decode_at(self, pos)
     }
     #[inline]
     fn ascii_run(&self, pos: usize) -> usize {
-        plain_ascii_run(&self.0[pos..])
+        plain_ascii_run(&self[pos..])
     }
 }
 
-struct Codepoints<'a>(&'a [u32]);
-
-impl Source for Codepoints<'_> {
+impl Source for &[u32] {
     #[inline]
     fn len(&self) -> usize {
-        self.0.len()
+        <[u32]>::len(self)
     }
     #[inline]
     fn char_at(&self, pos: usize) -> Option<(char, usize)> {
-        self.0.get(pos).and_then(|&cp| char::from_u32(cp)).map(|c| (c, 1))
+        self.get(pos).and_then(|&cp| char::from_u32(cp)).map(|c| (c, 1))
     }
     #[inline]
     fn ascii_run(&self, pos: usize) -> usize {
         let mut n = 0;
-        while self.0.get(pos + n).is_some_and(|&cp| is_plain_ascii(cp)) {
+        while self.get(pos + n).is_some_and(|&cp| is_plain_ascii(cp)) {
+            n += 1;
+        }
+        n
+    }
+}
+
+impl Source for &[char] {
+    #[inline]
+    fn len(&self) -> usize {
+        <[char]>::len(self)
+    }
+    #[inline]
+    fn char_at(&self, pos: usize) -> Option<(char, usize)> {
+        self.get(pos).copied().map(|c| (c, 1))
+    }
+    #[inline]
+    fn ascii_run(&self, pos: usize) -> usize {
+        let mut n = 0;
+        while self.get(pos + n).is_some_and(|&c| is_plain_ascii(c as u32)) {
             n += 1;
         }
         n
@@ -74,22 +88,16 @@ impl Source for Codepoints<'_> {
 /// [`cell_col_byte_widths`]. A multi-char emoji sequence yields its lead's
 /// width (1 or 2) once, then `0` per continuation. The printable-ASCII fast
 /// path yields `1` per byte without touching the property table.
-struct Widths<S> {
+struct WidthsIter<S> {
     /// The char source (UTF-8 bytes or raw code points).
     src: S,
     /// Source-unit offset of the next unread char.
     pos: usize,
     /// Remaining printable-ASCII fast-path chars (each width 1).
     ascii: usize,
-    /// A base glyph precedes the current position (lone-mark attach rule).
-    has_base: bool,
-    /// Hangul continuation bitmask.
-    ///
-    /// Bit 0 = V may follow (after L/LV/V), bit 1 = T may follow (after
-    /// LV/V/LVT/T), per UAX #29 GB6/GB7/GB8.
-    hangul: u8,
-    /// The last width>0 base was a space (a space is not a visible base).
-    space_base: bool,
+    /// The preceding visible base and Hangul syllable state, for lone-mark
+    /// attachment (UAX #29 GB6–GB9).
+    base: BaseState,
     /// The open emoji run whose lead width is not yet finalized.
     run: Option<Run>,
     /// Pending lead width from a just-closed run.
@@ -100,15 +108,34 @@ struct Widths<S> {
     plain: Option<usize>,
 }
 
-impl<S: Source> Widths<S> {
-    const fn new(src: S) -> Self {
+impl<'a> WidthsIter<&'a [u8]> {
+    /// Creates a width iterator over UTF-8 bytes.
+    fn from_str(text: &'a str) -> Self {
+        Self::new(text.as_bytes())
+    }
+}
+
+impl<'a> WidthsIter<&'a [u32]> {
+    /// Creates a width iterator over decoded code points.
+    fn from_codepoints(cps: &'a [u32]) -> Self {
+        Self::new(cps)
+    }
+}
+
+impl<'a> WidthsIter<&'a [char]> {
+    /// Creates a width iterator over decoded chars.
+    fn from_chars(chars: &'a [char]) -> Self {
+        Self::new(chars)
+    }
+}
+
+impl<S: Source> WidthsIter<S> {
+    fn new(src: S) -> Self {
         Self {
             src,
             pos: 0,
             ascii: 0,
-            has_base: false,
-            hangul: 0,
-            space_base: false,
+            base: BaseState::default(),
             run: None,
             flush_lead: None,
             flush_zeros: 0,
@@ -116,8 +143,8 @@ impl<S: Source> Widths<S> {
         }
     }
 
-    /// The char at `pos` (advancing past it). Only non-ASCII or control
-    /// chars reach here; printable-ASCII runs take the fast path.
+    /// Returns the char at `pos` (advancing past it). Only non-ASCII or
+    /// control chars reach here; printable-ASCII runs take the fast path.
     #[inline]
     fn next_char(&mut self) -> Option<char> {
         let (c, n) = self.src.char_at(self.pos)?;
@@ -125,10 +152,38 @@ impl<S: Source> Widths<S> {
         Some(c)
     }
 
-    /// The char at `pos` without advancing it; the standalone-emoji lookahead.
+    /// Returns the char at `pos` without advancing it; the standalone-emoji
+    /// lookahead.
     #[inline]
     fn peek_char(&self) -> Option<char> {
         self.src.char_at(self.pos).map(|(c, _)| c)
+    }
+
+    /// Returns `Some(w)` if `c` is a fixed-width base (a plain non-ASCII char,
+    /// or a standalone emoji starter whose next char does not continue it);
+    /// `None` means `c` must go through the DFA.
+    #[inline]
+    fn fixed_width(
+        &self,
+        p: Properties,
+        c: char,
+        w1: Option<usize>,
+        next_pos: usize,
+    ) -> Option<usize> {
+        match (w1, p.is_emoji_starter(c), p.gcb()) {
+            (Some(w @ (1 | 2)), false, Gcb::Other) => Some(w),
+            (Some(w @ (1 | 2)), true, _) => {
+                let standalone = match self.src.char_at(next_pos) {
+                    None => true,
+                    Some((c2, _)) => {
+                        let p2 = Properties::get(c2);
+                        !p.continues_with(c, p2, c2)
+                    }
+                };
+                standalone.then_some(w)
+            }
+            _ => None,
+        }
     }
 
     /// Fills `out` with the remaining widths.
@@ -160,9 +215,49 @@ impl<S: Source> Widths<S> {
         }
     }
 
+    /// Sums the remaining widths without allocating.
+    ///
+    /// Mirrors [`Self::fill`], so the bulk ASCII and standalone-base paths
+    /// apply to the sum too (not just the `Vec` path).
+    pub(crate) fn sum_remaining(&mut self) -> usize {
+        let mut total = 0;
+        loop {
+            if self.ascii > 0 {
+                total += self.ascii;
+                self.pos += self.ascii;
+                self.ascii = 0;
+                continue;
+            }
+            // In the clean state a run of standalone bases needs no DFA; sum
+            // it in bulk.
+            if self.run.is_none()
+                && self.flush_lead.is_none()
+                && self.flush_zeros == 0
+                && self.plain.is_none()
+            {
+                let n = self.consume_plain_run(|w| total += w);
+                if n > 0 {
+                    continue;
+                }
+            }
+            let Some(w) = self.next() else { break };
+            total += w;
+        }
+        total
+    }
+
     /// Bulk-fill consecutive standalone bases, returning `true` if any were
     /// emitted; only valid in the clean state.
+    #[inline]
     fn fill_plain_run(&mut self, out: &mut Vec<usize>) -> bool {
+        self.consume_plain_run(|w| out.push(w)) > 0
+    }
+
+    /// Consumes a run of consecutive standalone bases, emitting each width via
+    /// `emit`; returns the number of chars consumed. Only valid in the clean
+    /// state.
+    #[inline]
+    fn consume_plain_run(&mut self, mut emit: impl FnMut(usize)) -> usize {
         let mut n = 0;
         while self.pos < self.src.len() {
             let Some((c, len)) = self.src.char_at(self.pos) else {
@@ -173,42 +268,31 @@ impl<S: Source> Widths<S> {
             if c.is_ascii() {
                 break;
             }
+            // CJK/kana/fullwidth/PUA chars are always a standalone base (GCB
+            // `Other`, never emoji), so `fast_width` is the whole story and
+            // the composite lookup is dead work on the dominant non-ASCII
+            // path.
+            if let Some(w) = fast_width(c) {
+                emit(w);
+                self.pos += len;
+                n += 1;
+                continue;
+            }
             let p = Properties::get(c);
-            let w1 = cell_width_from(p, c);
-            let starter = is_emoji_starter_from(p, c);
-            let w = match (w1, starter, p.gcb()) {
-                // A standalone width-1/2 base is plain non-ASCII.
-                (Some(w @ (1 | 2)), false, Gcb::Other) => w,
-                // An emoji starter not followed by a continuation
-                // (VS15/VS16/ZWJ/modifier/RI/tag).
-                (Some(w @ (1 | 2)), true, _) => {
-                    let standalone = match self.src.char_at(self.pos + len) {
-                        None => true,
-                        Some((c2, _)) => {
-                            let p2 = Properties::get(c2);
-                            !fresh_emoji_continues_from(p, c, p2, c2, p2.gcb())
-                        }
-                    };
-                    if standalone {
-                        w
-                    } else {
-                        break;
-                    }
-                }
-                _ => break,
+            let w1 = p.cell_width(c);
+            let Some(w) = self.fixed_width(p, c, w1, self.pos + len) else {
+                break;
             };
-            out.push(w);
+            emit(w);
             self.pos += len;
             n += 1;
         }
-        if n == 0 {
-            return false;
+        if n > 0 {
+            // The last char is a visible base, never a space (spaces are
+            // ASCII).
+            self.base.record_visible_base();
         }
-        // The last char is a visible base, never a space (spaces are ASCII).
-        self.has_base = true;
-        self.hangul = 0;
-        self.space_base = false;
-        true
+        n
     }
 
     /// Emits a standalone width-1/2 base, buffering it behind a pending run when
@@ -217,23 +301,13 @@ impl<S: Source> Widths<S> {
     fn emit_base(&mut self, w: usize) -> Option<usize> {
         match self.run.take() {
             None => {
-                self.has_base = true;
-                self.hangul = 0;
-                self.space_base = false;
+                self.base.record_visible_base();
                 Some(w)
             }
             Some(r) => {
-                self.flush_lead = Some(finalize_lead(
-                    &r,
-                    &mut self.has_base,
-                    &mut self.hangul,
-                    &mut self.space_base,
-                    false,
-                ));
+                self.flush_lead = Some(r.finalize(&mut self.base, false));
                 self.flush_zeros = r.len() - 1;
-                self.has_base = true;
-                self.hangul = 0;
-                self.space_base = false;
+                self.base.record_visible_base();
                 self.plain = Some(w);
                 None
             }
@@ -241,7 +315,7 @@ impl<S: Source> Widths<S> {
     }
 }
 
-impl<S: Source> Iterator for Widths<S> {
+impl<S: Source> Iterator for WidthsIter<S> {
     type Item = usize;
 
     fn next(&mut self) -> Option<usize> {
@@ -252,8 +326,8 @@ impl<S: Source> Iterator for Widths<S> {
                 self.pos += 1;
                 return Some(1);
             }
-            // Flush a just-closed run (its lead width, then its zero-width continuations)
-            // continuations.
+            // A closed run flushes in char order: the lead's width, then its
+            // zero-width continuations.
             if let Some(w) = self.flush_lead.take() {
                 return Some(w);
             }
@@ -268,13 +342,7 @@ impl<S: Source> Iterator for Widths<S> {
             // At end of input, close the final open run and flush it.
             if self.pos >= self.src.len() {
                 if let Some(r) = self.run.take() {
-                    self.flush_lead = Some(finalize_lead(
-                        &r,
-                        &mut self.has_base,
-                        &mut self.hangul,
-                        &mut self.space_base,
-                        false,
-                    ));
+                    self.flush_lead = Some(r.finalize(&mut self.base, false));
                     self.flush_zeros = r.len() - 1;
                     continue;
                 }
@@ -286,13 +354,7 @@ impl<S: Source> Iterator for Widths<S> {
             let ascii_run = self.src.ascii_run(self.pos);
             if ascii_run > 0 {
                 if let Some(r) = self.run.take() {
-                    self.flush_lead = Some(finalize_lead(
-                        &r,
-                        &mut self.has_base,
-                        &mut self.hangul,
-                        &mut self.space_base,
-                        false, // an ASCII char is never a mark
-                    ));
+                    self.flush_lead = Some(r.finalize(&mut self.base, false));
                     self.flush_zeros = r.len() - 1;
                     continue; // drain the flush, then take the ASCII run
                 }
@@ -301,9 +363,7 @@ impl<S: Source> Iterator for Widths<S> {
                     Some((c, _)) if c == ' '
                 );
                 self.ascii = ascii_run;
-                self.has_base = true;
-                self.hangul = 0;
-                self.space_base = space;
+                self.base.record_ascii(space);
                 continue;
             }
 
@@ -313,34 +373,20 @@ impl<S: Source> Iterator for Widths<S> {
 
             // For a pending emoji run, check the continuation (the rare DFA path).
             if self.run.is_some() {
-                let cat = category_from(p, c);
+                let cat = emoji_category_from(p, c);
                 let next_is_vs15 = self.peek_char() == Some('\u{FE0E}');
                 if let Some(r) = &mut self.run
-                    && run_continues(r, c, cat, p.gcb(), next_is_vs15)
+                    && r.continues(c, cat, p.gcb(), next_is_vs15)
                 {
                     r.push(cat);
                     continue;
                 }
             }
 
-            let w1 = cell_width_from(p, c);
-            let starter = is_emoji_starter_from(p, c);
+            let w1 = fast_width(c).or_else(|| p.cell_width(c));
             // A fixed-width base (a plain non-ASCII char, or a standalone emoji
             // starter with no continuation) emits directly, skipping the DFA.
-            let fixed = match (w1, starter, p.gcb()) {
-                (Some(w @ (1 | 2)), false, Gcb::Other) => Some(w),
-                (Some(w @ (1 | 2)), true, _) => {
-                    let standalone = match self.peek_char() {
-                        None => true,
-                        Some(c2) => {
-                            let p2 = Properties::get(c2);
-                            !fresh_emoji_continues_from(p, c, p2, c2, p2.gcb())
-                        }
-                    };
-                    standalone.then_some(w)
-                }
-                _ => None,
-            };
+            let fixed = self.fixed_width(p, c, w1, self.pos);
             if let Some(w) = fixed {
                 match self.emit_base(w) {
                     Some(w) => return Some(w),
@@ -350,16 +396,10 @@ impl<S: Source> Iterator for Widths<S> {
 
             // `c` starts a new run; close the previous one, then open the new. A mark
             // followed by another must stand alone so the second has a base.
-            let cat = category_from(p, c);
+            let cat = emoji_category_from(p, c);
             let followed_by_mark = Selector::from_char(c).is_none() && w1 == Some(0);
             if let Some(r) = self.run.take() {
-                self.flush_lead = Some(finalize_lead(
-                    &r,
-                    &mut self.has_base,
-                    &mut self.hangul,
-                    &mut self.space_base,
-                    followed_by_mark,
-                ));
+                self.flush_lead = Some(r.finalize(&mut self.base, followed_by_mark));
                 self.flush_zeros = r.len() - 1;
             }
             self.run =
@@ -368,22 +408,23 @@ impl<S: Source> Iterator for Widths<S> {
     }
 }
 
-/// Whether a printable-ASCII char is a plain base rather than a keycap base
-/// (`#`, `*`, `0..=9`), which starts a keycap sequence and must go through the
-/// DFA.
+/// Returns true if a printable-ASCII char is a plain base rather than a keycap
+/// base (`#`, `*`, `0..=9`), which starts a keycap sequence and must go
+/// through the DFA.
 #[inline]
 const fn is_plain_ascii(cp: u32) -> bool {
-    matches!(cp, 0x20..=0x7e) && !matches!(cp, 0x30..=0x39 | 0x23 | 0x2a)
+    cp < 0x80 && is_plain_ascii_byte(cp as u8)
 }
 
-/// Number of leading printable-ASCII bytes that are not keycap bases.
+/// Returns the number of leading printable-ASCII bytes that are not keycap
+/// bases.
 #[inline]
 fn plain_ascii_run(bytes: &[u8]) -> usize {
     Scanner::new().first_non_plain_ascii(bytes)
 }
 
-/// Decodes one UTF-8 char at `pos` into `(char, byte_len)`. The input is a
-/// valid `&str`, so the manual decode needs no validation.
+/// Returns the `(char, byte_len)` decoded at `pos`. The input is a valid
+/// `&str`, so the manual decode needs no validation.
 #[inline]
 fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
     let chunk = bytes.get(pos..)?;
@@ -425,29 +466,47 @@ fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
 /// ```
 /// use vtty_width::cell_widths;
 ///
+/// # #[cfg(any(feature = "baked", feature = "icu"))]
+/// # {
 /// assert_eq!(cell_widths("ab👍"), vec![1, 1, 2]);
+/// # }
 /// ```
 #[must_use]
 pub fn cell_widths(text: &str) -> Vec<usize> {
+    // The printable-ASCII fast path gives every char one cell.
+    if Scanner::new().is_printable_ascii(text.as_bytes()) {
+        return alloc::vec![1; text.len()];
+    }
     let mut widths = Vec::with_capacity(text.len());
-    Widths::new(Bytes(text.as_bytes())).fill(&mut widths);
+    WidthsIter::from_str(text).fill(&mut widths);
     widths
 }
 
-/// [`cell_widths`] from already-decoded code points: the no-re-decode path
-/// for callers that hold `u32` code points (the `transcoded` parser path).
+/// Returns [`cell_widths`] from already-decoded code points: the no-re-decode
+/// path for callers that hold `u32` code points (the `transcoded` parser path).
 ///
 /// # Examples
 ///
 /// ```
 /// use vtty_width::cell_widths_from_codepoints;
 ///
+/// # #[cfg(any(feature = "baked", feature = "icu"))]
+/// # {
 /// assert_eq!(cell_widths_from_codepoints(&['a' as u32, '👍' as u32]), vec![1, 2]);
+/// # }
 /// ```
 #[must_use]
 pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
     let mut widths = Vec::with_capacity(cps.len());
-    Widths::new(Codepoints(cps)).fill(&mut widths);
+    WidthsIter::from_codepoints(cps).fill(&mut widths);
+    widths
+}
+
+/// Returns [`cell_widths`] from already-decoded `char`s.
+#[must_use]
+pub fn cell_widths_from_chars(chars: &[char]) -> Vec<usize> {
+    let mut widths = Vec::with_capacity(chars.len());
+    WidthsIter::from_chars(chars).fill(&mut widths);
     widths
 }
 
@@ -456,11 +515,12 @@ pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
 #[must_use]
 pub fn width_and_standalone(c: char, next: Option<u32>) -> (Option<usize>, bool) {
     if c.is_ascii() {
-        return (if c.is_ascii_control() { None } else { Some(1) }, !c.is_ascii_control());
+        let control = c.is_ascii_control();
+        return (if control { None } else { Some(1) }, !control);
     }
     // CJK/kana/fullwidth blocks are always width-2 standalone bases; skip the
     // composite lookup and the emoji lookahead (the dominant hot path).
-    if let Some(w) = cjk_fast_width(c) {
+    if let Some(w) = fast_width(c) {
         return (Some(w), true);
     }
     let p = Properties::get(c);
@@ -472,47 +532,21 @@ pub fn width_and_standalone(c: char, next: Option<u32>) -> (Option<usize>, bool)
             Some((cp, Properties::get(c2)))
         }
     });
-    width_and_standalone_with(c, p, next_info)
+    p.standalone(c, next_info)
 }
 
-/// [`width_and_standalone`] for an already-looked-up [`Properties`]; `next`
-/// carries the lookahead code point + its properties.
-#[inline]
-#[must_use]
-pub fn width_and_standalone_with(
-    c: char,
-    p: Properties,
-    next: Option<(u32, Properties)>,
-) -> (Option<usize>, bool) {
-    let w = cell_width_from(p, c);
-    let standalone = matches!(w, Some(1) | Some(2))
-        && (if is_emoji_starter_from(p, c) {
-            // An emoji starter is standalone iff the next char does not continue
-            // it (VS16/VS15/ZWJ/modifier/RI/tag).
-            match next {
-                None => true,
-                Some((cp2, _)) if cp2 < 0x80 => true,
-                Some((cp2, p2)) => {
-                    let c2 = char::from_u32(cp2).unwrap_or(char::REPLACEMENT_CHARACTER);
-                    !fresh_emoji_continues_from(p, c, p2, c2, p2.gcb())
-                }
-            }
-        } else {
-            // A plain base never merges only when its GCB is Other (not a
-            // Jamo, mark, or other sequence category).
-            p.gcb() == Gcb::Other
-        });
-    (w, standalone)
-}
-
-/// Total cell width of `text` in one allocation-free pass (sum of `w₂`).
+/// Returns the total cell width of `text` in one allocation-free pass (sum of
+/// `w₂`).
 ///
 /// # Examples
 ///
 /// ```
 /// use vtty_width::cell_width_sum;
 ///
+/// # #[cfg(any(feature = "baked", feature = "icu"))]
+/// # {
 /// assert_eq!(cell_width_sum("ab👍"), 4);
+/// # }
 /// ```
 #[must_use]
 pub fn cell_width_sum(text: &str) -> usize {
@@ -520,10 +554,10 @@ pub fn cell_width_sum(text: &str) -> usize {
     if Scanner::new().is_printable_ascii(text.as_bytes()) {
         return text.len();
     }
-    Widths::new(Bytes(text.as_bytes())).sum()
+    WidthsIter::from_str(text).sum_remaining()
 }
 
-/// Snaps a glyph advance to the cell grid.
+/// Returns the glyph advance snapped to the cell grid.
 ///
 /// `>1.5` cells = 2, `>0` = 1, else 0.
 ///
@@ -548,89 +582,192 @@ pub const fn cell_advance(advance: f32, cell_w: f32) -> f32 {
     }
 }
 
-/// Index of the first char where `pred(cell, w)` holds, or `widths.len()`.
-#[inline]
-fn find_char(widths: &[usize], mut pred: impl FnMut(usize, usize) -> bool) -> usize {
-    let mut cell = 0;
-    for (i, &w) in widths.iter().enumerate() {
-        if pred(cell, w) {
-            return i;
-        }
-        cell += w;
-    }
-    widths.len()
-}
-
-/// Char index of the glyph starting at (or containing) `col` (floor).
-/// `widths.len()` past the last cell.
+/// A `text` + per-char `widths` pair for column/byte/grapheme offset mapping.
+///
+/// [`cell_widths`] produces the widths; the methods then resolve a cell
+/// column or byte offset to a char index, byte offset, or grapheme boundary.
 ///
 /// # Examples
 ///
 /// ```
-/// use vtty_width::cell_col_char_from_widths;
+/// use vtty_width::{TextWidths, cell_widths};
 ///
-/// let widths = [1, 2, 1]; // "a👍b"
-/// assert_eq!(cell_col_char_from_widths(&widths, 0), 0);
-/// assert_eq!(cell_col_char_from_widths(&widths, 2), 1); // wide tail maps to lead
+/// let text = "a泳b"; // 泳 is 2 cells
+/// let widths = cell_widths(text);
+/// let w = TextWidths::new(text, &widths);
+/// assert_eq!(w.char_at(2), 1); // the wide char's tail maps to its lead
+/// assert_eq!(w.byte_at(2), 1);
 /// ```
-#[inline]
-#[must_use]
-pub fn cell_col_char_from_widths(widths: &[usize], col: usize) -> usize {
-    find_char(widths, |cell, w| w > 0 && col < cell + w)
+#[derive(Copy, Clone, Debug)]
+pub struct TextWidths<'a> {
+    text: &'a str,
+    widths: &'a [usize],
 }
 
-/// Char index of the first glyph at or past `col` (ceil). `widths.len()`
-/// past the last cell.
-#[inline]
-#[must_use]
-pub fn cell_col_char_ceil_from_widths(widths: &[usize], col: usize) -> usize {
-    find_char(widths, |cell, _| cell >= col)
-}
-
-/// Char index one past the glyph ending at `col`, including trailing
-/// zero-width continuations. `widths.len()` past the last cell.
-#[inline]
-#[must_use]
-pub fn cell_col_char_end_from_widths(widths: &[usize], col: usize) -> usize {
-    let i = find_char(widths, |cell, w| w > 0 && cell + w >= col);
-    if i == widths.len() {
-        return i;
+impl<'a> TextWidths<'a> {
+    /// Pairs `text` with its per-char cell widths (see [`cell_widths`]).
+    #[inline]
+    pub fn new(text: &'a str, widths: &'a [usize]) -> Self {
+        debug_assert_eq!(text.chars().count(), widths.len(), "widths must match the char count");
+        Self { text, widths }
     }
-    let mut end = i + 1;
-    while end < widths.len() && widths[end] == 0 {
-        end += 1;
-    }
-    end
-}
 
-/// Byte offset of the first char where `pred(i, c, cell, w)` returns `Some`,
-/// or `text.len()`.
-#[inline]
-fn find_byte(
-    text: &str,
-    widths: impl Iterator<Item = usize>,
-    mut pred: impl FnMut(usize, char, usize, usize) -> Option<usize>,
-) -> usize {
-    let mut cell = 0;
-    for ((i, c), w) in text.char_indices().zip(widths) {
-        if let Some(r) = pred(i, c, cell, w) {
-            return r;
+    /// Returns the char index of the glyph starting at (or containing) `col`,
+    /// or the number of chars past the last cell.
+    #[inline]
+    #[must_use]
+    pub fn char_at(&self, col: usize) -> usize {
+        self.find_char(|cell, w| w > 0 && col < cell + w)
+    }
+
+    /// Returns the char index of the first glyph at or past `col`, or the
+    /// number of chars past the last cell.
+    #[inline]
+    #[must_use]
+    pub fn char_ceil(&self, col: usize) -> usize {
+        self.find_char(|cell, _| cell >= col)
+    }
+
+    /// Returns the char index one past the glyph ending at `col`, including
+    /// its trailing zero-width continuations; the number of chars past the
+    /// last cell.
+    #[inline]
+    #[must_use]
+    pub fn char_end(&self, col: usize) -> usize {
+        let i = self.find_char(|cell, w| w > 0 && cell + w >= col);
+        if i == self.widths.len() {
+            return i;
         }
-        cell += w;
+        let mut end = i + 1;
+        while end < self.widths.len() && self.widths[end] == 0 {
+            end += 1;
+        }
+        end
     }
-    text.len()
+
+    /// Returns the byte offset of the glyph starting at (or containing) `col`,
+    /// clamped to the text length.
+    #[inline]
+    #[must_use]
+    pub fn byte_at(&self, col: usize) -> usize {
+        self.find_byte(|i, _, cell, w| (w > 0 && col < cell + w).then_some(i))
+    }
+
+    /// Returns the byte offset of the glyph at or past `col`; a wide char's
+    /// second cell returns the byte after it.
+    #[inline]
+    #[must_use]
+    pub fn byte_ceil(&self, col: usize) -> usize {
+        self.find_byte(|i, c, cell, w| {
+            (w > 0 && col < cell + w).then(|| if col > cell { i + c.len_utf8() } else { i })
+        })
+    }
+
+    /// Returns the byte offset just past the grapheme cluster containing
+    /// `byte` (base plus trailing zero-width marks). Never crosses `\n`.
+    #[inline]
+    #[must_use]
+    pub fn grapheme_end(&self, byte: usize) -> usize {
+        self.grapheme_walk(byte, false)
+    }
+
+    /// Returns the byte offset just past the zero-width marks starting at
+    /// `byte`, stopping at the first width>0 char or a newline.
+    #[inline]
+    #[must_use]
+    pub fn grapheme_tail_end(&self, byte: usize) -> usize {
+        self.grapheme_walk(byte, true)
+    }
+
+    /// Returns the index of the first char where `pred(cell, w)` holds, or
+    /// `self.widths.len()`.
+    #[inline]
+    fn find_char(&self, mut pred: impl FnMut(usize, usize) -> bool) -> usize {
+        let mut cell = 0;
+        for (i, &w) in self.widths.iter().enumerate() {
+            if pred(cell, w) {
+                return i;
+            }
+            cell += w;
+        }
+        self.widths.len()
+    }
+
+    /// Returns the byte offset of the first char where `pred(i, c, cell, w)`
+    /// returns `Some`, or `self.text.len()`.
+    #[inline]
+    fn find_byte(&self, mut pred: impl FnMut(usize, char, usize, usize) -> Option<usize>) -> usize {
+        let mut cell = 0;
+        for ((i, c), &w) in self.text.char_indices().zip(self.widths) {
+            if let Some(r) = pred(i, c, cell, w) {
+                return r;
+            }
+            cell += w;
+        }
+        self.text.len()
+    }
+
+    /// Returns the byte offset just past the grapheme cluster containing
+    /// `byte` (base plus trailing zero-width marks). Never crosses `\n`.
+    #[inline]
+    fn grapheme_walk(&self, byte: usize, tail_only: bool) -> usize {
+        let mut end = byte.min(self.text.len());
+        for ((i, c), &w) in self.text.char_indices().zip(self.widths) {
+            if i < byte {
+                continue;
+            }
+            if c == '\n' {
+                break;
+            }
+            if tail_only {
+                if w == 0 {
+                    end = i + c.len_utf8();
+                } else {
+                    break;
+                }
+            } else if w > 0 && i > byte {
+                break;
+            } else {
+                end = i + c.len_utf8();
+            }
+        }
+        end
+    }
+
+    /// Returns the largest prefix fitting in `avail` cells, as `(bytes, cells)`.
+    ///
+    /// A wide char that would overflow `avail` is not included (it moves to the
+    /// next line), so the returned `cells` never exceeds `avail`.
+    #[inline]
+    #[must_use]
+    pub fn prefix_fitting(&self, avail: usize) -> (usize, usize) {
+        let mut cells = 0;
+        let mut bytes = 0;
+        for ((i, c), &w) in self.text.char_indices().zip(self.widths) {
+            if cells + w > avail {
+                break;
+            }
+            cells += w;
+            bytes = i + c.len_utf8();
+        }
+        (bytes, cells)
+    }
 }
 
-/// Byte offset of the char starting at cell column `cell_col` (floor; a wide
-/// char's second cell maps to its lead). Clamped to `text.len()`.
+/// Returns the byte offset of the char starting at cell column `cell_col`
+/// (floor; a wide char's second cell maps to its lead). Clamped to
+/// `text.len()`.
 ///
 /// # Examples
 ///
 /// ```
 /// use vtty_width::cell_col_byte_widths;
 ///
+/// # #[cfg(any(feature = "baked", feature = "icu"))]
+/// # {
 /// assert_eq!(cell_col_byte_widths("a👍b", 2), 1); // wide tail maps to lead
 /// assert_eq!(cell_col_byte_widths("a👍b", 3), 5);
+/// # }
 /// ```
 #[must_use]
 pub fn cell_col_byte_widths(text: &str, cell_col: usize) -> usize {
@@ -638,76 +775,12 @@ pub fn cell_col_byte_widths(text: &str, cell_col: usize) -> usize {
     if Scanner::new().is_printable_ascii(text.as_bytes()) {
         return cell_col.min(text.len());
     }
-    find_byte(text, Widths::new(Bytes(text.as_bytes())), |i, _, cell, w| {
-        (w > 0 && cell_col < cell + w).then_some(i)
-    })
-}
-
-/// Byte offset of the glyph starting at (or containing) `cell_col`, walking
-/// precomputed `widths` (floor). Clamped to `text.len()`.
-#[inline]
-#[must_use]
-pub fn cell_col_byte_from_widths(text: &str, widths: &[usize], cell_col: usize) -> usize {
-    find_byte(text, widths.iter().copied(), |i, _, cell, w| {
-        (w > 0 && cell_col < cell + w).then_some(i)
-    })
-}
-
-/// Byte offset of the glyph at or past `cell_col` (ceil); a wide char's
-/// second cell returns the byte after it.
-#[inline]
-#[must_use]
-pub fn cell_col_byte_ceil_from_widths(text: &str, widths: &[usize], cell_col: usize) -> usize {
-    find_byte(text, widths.iter().copied(), |i, c, cell, w| {
-        (w > 0 && cell_col < cell + w).then(|| if cell_col > cell { i + c.len_utf8() } else { i })
-    })
-}
-
-/// The byte offset (into `text`) just past the grapheme cluster containing
-/// `byte` (base + trailing zero-width marks). Never crosses `\n`.
-///
-/// # Examples
-///
-/// ```
-/// use vtty_width::grapheme_end_from_widths;
-///
-/// assert_eq!(grapheme_end_from_widths("e\u{301}", &[1, 0], 0), 3);
-/// ```
-#[inline]
-#[must_use]
-pub fn grapheme_end_from_widths(text: &str, widths: &[usize], byte: usize) -> usize {
-    grapheme_walk(text, widths, byte, false)
-}
-
-/// Byte offset just past the zero-width marks starting at `byte`, stopping at
-/// the first width>0 char or a newline.
-#[inline]
-#[must_use]
-pub fn grapheme_tail_end_from_widths(text: &str, widths: &[usize], byte: usize) -> usize {
-    grapheme_walk(text, widths, byte, true)
-}
-
-#[inline]
-fn grapheme_walk(text: &str, widths: &[usize], byte: usize, tail_only: bool) -> usize {
-    let mut end = byte;
-    for ((i, c), &w) in text.char_indices().zip(widths) {
-        if i < byte {
-            continue;
+    let mut cell = 0;
+    for ((i, _), w) in text.char_indices().zip(WidthsIter::from_str(text)) {
+        if w > 0 && cell_col < cell + w {
+            return i;
         }
-        if c == '\n' {
-            break;
-        }
-        if tail_only {
-            if w == 0 {
-                end = i + c.len_utf8();
-            } else {
-                break;
-            }
-        } else if w > 0 && i > byte {
-            break;
-        } else {
-            end = i + c.len_utf8();
-        }
+        cell += w;
     }
-    end
+    text.len()
 }

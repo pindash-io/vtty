@@ -109,8 +109,9 @@ fn emoji_test(data: &str) -> (Tally, Tally, Tally, Tally, Vec<String>) {
                 ok
             }
             "component" => {
-                let is_skin_tone = matches!(chars[0], '\u{1F3FB}'..='\u{1F3FF}');
-                let ok = if is_skin_tone { w == [1] } else { w == [2] };
+                // Hair components are emoji-presentation, and a lone skin-tone
+                // modifier is a 2-cell swatch, so every component is `[2]`.
+                let ok = w == [2];
                 comp.bump(ok);
                 ok
             }
