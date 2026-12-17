@@ -98,7 +98,7 @@ const fn shuf<const N: usize>(s: [u8; N], lane: usize) -> [u8; 16] {
 }
 
 /// The 1-based digit at `place` (0 = least significant) of `code` in the
-/// given `radix`; enumerates tuples lexicographically in a single loop.
+/// given `radix`.
 const fn digit(code: usize, radix: usize, place: usize) -> u8 {
     let mut v = code;
     let mut p = 0_usize;
@@ -107,6 +107,36 @@ const fn digit(code: usize, radix: usize, place: usize) -> u8 {
         p += 1;
     }
     (v % radix) as u8 + 1
+}
+
+/// Appends the `radix^N` lexicographic `N`-tuples of `1..=radix` as shuffle
+/// patterns (one code point per `lane`-byte lane) at `table[idx..]`,
+/// advancing `idx`.
+const fn fill_case<const N: usize>(
+    table: &mut [[u8; 16]],
+    idx: &mut usize,
+    radix: usize,
+    lane: usize,
+) {
+    let mut count = 1_usize;
+    let mut n = 0;
+    while n < N {
+        count *= radix;
+        n += 1;
+    }
+    let mut code = 0_usize;
+    while code < count {
+        let mut s = [0_u8; N];
+        let mut place = 0_usize;
+        while place < N {
+            // Most significant digit first.
+            s[place] = digit(code, radix, N - 1 - place);
+            place += 1;
+        }
+        table[*idx] = shuf::<N>(s, lane);
+        *idx += 1;
+        code += 1;
+    }
 }
 
 /// Builds `SHUFUTF8`.
@@ -118,41 +148,11 @@ const fn build_shufutf8() -> [[u8; 16]; 209] {
     let mut idx = 0_usize;
 
     // case12 handles 6-tuples of 1..=2 (2^6).
-    let mut code = 0_usize;
-    while code < 64 {
-        table[idx] = shuf::<6>(
-            [
-                digit(code, 2, 5),
-                digit(code, 2, 4),
-                digit(code, 2, 3),
-                digit(code, 2, 2),
-                digit(code, 2, 1),
-                digit(code, 2, 0),
-            ],
-            2,
-        );
-        idx += 1;
-        code += 1;
-    }
-
+    fill_case::<6>(&mut table, &mut idx, 2, 2);
     // case123 handles 4-tuples of 1..=3 (3^4).
-    let mut code = 0_usize;
-    while code < 81 {
-        table[idx] = shuf::<4>(
-            [digit(code, 3, 3), digit(code, 3, 2), digit(code, 3, 1), digit(code, 3, 0)],
-            4,
-        );
-        idx += 1;
-        code += 1;
-    }
-
+    fill_case::<4>(&mut table, &mut idx, 3, 4);
     // case1234 handles 3-tuples of 1..=4 (4^3).
-    let mut code = 0_usize;
-    while code < 64 {
-        table[idx] = shuf::<3>([digit(code, 4, 2), digit(code, 4, 1), digit(code, 4, 0)], 4);
-        idx += 1;
-        code += 1;
-    }
+    fill_case::<3>(&mut table, &mut idx, 4, 4);
 
     table
 }
