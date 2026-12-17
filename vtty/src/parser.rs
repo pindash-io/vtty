@@ -37,6 +37,9 @@ use state::{Intermediates, Osc, Params};
 /// payload past 56 bytes grows the heap. [`Parser::advance`] feeds a sink
 /// directly, [`Parser::parse_events`] collects `Vec<Event>` instead.
 ///
+/// The [`scanner`](Self::scanner) field is public so callers can reuse the
+/// parser's ASCII and UTF-8 scans between [`advance`](Self::advance) calls.
+///
 /// # Type parameters
 ///
 /// - `BATCH`: number of codepoints in the SIMD decode buffer.
@@ -79,8 +82,8 @@ use state::{Intermediates, Osc, Params};
 #[derive(Debug)]
 pub struct Parser<const BATCH: usize = DEFAULT_BATCH, const OSC_CAP: usize = MAX_OSC_PAYLOAD> {
     state: ParseState,
-    /// Byte scanners bound to one SIMD level.
-    scanner: Scanner,
+    /// The byte scanners bound to one SIMD level.
+    pub scanner: Scanner,
     /// Reused UTF-8 decode output, zeroed once per parser.
     #[cfg(feature = "simd")]
     decode_buf: [u32; BATCH],
