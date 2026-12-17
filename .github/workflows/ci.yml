@@ -53,6 +53,35 @@ jobs:
         # interactions that --all-features/--no-default-features miss).
         run: cargo hack check --workspace --feature-powerset --skip default
 
+  lean-simd:
+    # The SIMD byte-scanner Lean proofs (proofs/Simd/) must build, and their
+    # golden output must match the Rust example byte-for-byte.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lean toolchain
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf \
+            | sh -s -- -y --default-toolchain "$(cat proofs/Simd/lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build SIMD proofs
+        run: lake build
+        working-directory: proofs/Simd
+
+      - name: Lean golden (simd)
+        run: lake env lean SimdGolden.lean > /tmp/simd.lean.txt
+        working-directory: proofs/Simd
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust golden (simd)
+        run: cargo run --example golden -p vtty_simd --quiet > /tmp/simd.rs.txt
+
+      - name: Golden cross-check (simd)
+        run: diff <(tr -d '[:space:]' < /tmp/simd.rs.txt) <(tr -d '[:space:]' < /tmp/simd.lean.txt)
+
   test:
     # Compile + test natively on x86_64 Linux, ARM64 Linux, ARM64 macOS, and
     # x86_64 Windows, so the x86 SSE/AVX and ARM NEON SIMD backends are both
