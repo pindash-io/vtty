@@ -4,7 +4,7 @@
 //! Per-code point properties and single-char width, the lookup layer the emoji
 //! segmentation and width model build on.
 
-use parley_emoji::EmojiSegmentationCategory;
+include!("packing.rs");
 
 /// Composite per code point properties.
 ///
@@ -13,136 +13,207 @@ use parley_emoji::EmojiSegmentationCategory;
 pub struct Properties(u16);
 
 impl Properties {
-    const EMOJI: u16 = 1 << 0;
-    const EMOJI_PRESENTATION: u16 = 1 << 1;
-    const EMOJI_MODIFIER: u16 = 1 << 2;
-    const MODIFIER_BASE: u16 = 1 << 3;
-    const REGIONAL_INDICATOR: u16 = 1 << 4;
-    const EXTENDED_PICTOGRAPHIC: u16 = 1 << 7;
-    const AMBIGUOUS: u16 = 1 << 8;
-    const GCB_SHIFT: u16 = 9;
-    const GCB_MASK: u16 = 0b1111;
-    const WIDTH_SHIFT: u16 = 5;
-    const WIDTH_MASK: u16 = 0b11;
-
-    /// The packed properties, from the baked table, the ICU4X runtime, or a
-    /// degenerate width-1 value when neither backend is compiled in.
-    #[inline]
+    /// Returns the packed properties, from the baked table, the ICU4X runtime,
+    /// or a degenerate width-1 value when neither backend is compiled in.
+    #[inline(always)]
     pub fn get(ch: char) -> Self {
         cfg_select! {
             feature = "baked" => Self(crate::baked::composite_get(ch as u32)),
             feature = "icu" => Self::from_icu(ch),
             _ => {
                 let _ = ch;
-                Self(1 << Self::WIDTH_SHIFT)
+                Self(1 << WIDTH_SHIFT)
             }
         }
     }
 
-    /// The `Emoji` binary property.
+    /// Returns true if the character has the `Emoji` property.
     #[inline]
     #[must_use]
     pub const fn is_emoji(self) -> bool {
-        self.0 & Self::EMOJI != 0
+        self.0 & EMOJI != 0
     }
 
-    /// The `Emoji_Modifier_Base` binary property.
+    /// Returns true if the character has the `Emoji_Modifier_Base` property.
     #[inline]
     #[must_use]
     pub const fn is_modifier_base(self) -> bool {
-        self.0 & Self::MODIFIER_BASE != 0
+        self.0 & MODIFIER_BASE != 0
     }
 
-    /// The `Emoji_Presentation` binary property.
+    /// Returns true if the character has the `Emoji_Presentation` property.
     #[inline]
     #[must_use]
     pub const fn is_emoji_presentation(self) -> bool {
-        self.0 & Self::EMOJI_PRESENTATION != 0
+        self.0 & EMOJI_PRESENTATION != 0
     }
 
-    /// The `Emoji_Modifier` binary property (Fitzpatrick skin tone).
+    /// Returns true if the character has the `Emoji_Modifier` property
+    /// (Fitzpatrick skin tone).
     #[inline]
     #[must_use]
     pub const fn is_emoji_modifier(self) -> bool {
-        self.0 & Self::EMOJI_MODIFIER != 0
+        self.0 & EMOJI_MODIFIER != 0
     }
 
-    /// The `Regional_Indicator` binary property.
+    /// Returns true if the character has the `Regional_Indicator` property,
+    /// derived from the grapheme cluster break symbol (the two cover the same
+    /// code points).
     #[inline]
     #[must_use]
     pub const fn is_regional_indicator(self) -> bool {
-        self.0 & Self::REGIONAL_INDICATOR != 0
+        matches!(self.gcb(), Gcb::RegionalIndicator)
     }
 
-    /// The `Extended_Pictographic` binary property (includes the reserved
-    /// emoji ranges, the VS15/VS16 base predicate).
+    /// Returns true if the character has the `Extended_Pictographic` property
+    /// (includes the reserved emoji ranges, the VS15/VS16 base predicate),
+    /// folded into the grapheme cluster break symbol as [`Gcb::ExtPict`].
     #[inline]
     #[must_use]
     pub const fn is_extended_pictographic(self) -> bool {
-        self.0 & Self::EXTENDED_PICTOGRAPHIC != 0
+        matches!(self.gcb(), Gcb::ExtPict)
     }
 
-    /// The display width (0/1/2).
+    /// Returns the display width (0/1/2).
     #[inline]
     #[must_use]
     pub const fn width(self) -> u8 {
-        ((self.0 >> Self::WIDTH_SHIFT) & Self::WIDTH_MASK) as u8
+        ((self.0 >> WIDTH_SHIFT) & WIDTH_MASK) as u8
     }
 
-    /// East Asian Width "Ambiguous" (`A`).
+    /// Returns true if the character has East Asian Width "Ambiguous" (`A`).
     ///
     /// One cell by default, two under CJK width mode.
     #[inline]
     #[must_use]
     pub const fn is_ambiguous(self) -> bool {
-        self.0 & Self::AMBIGUOUS != 0
+        self.0 & AMBIGUOUS != 0
     }
 
-    /// The grapheme cluster break symbol (UAX #29, folded to [`Gcb`]).
+    /// Returns the grapheme cluster break symbol (UAX #29, folded to [`Gcb`]).
     #[inline]
     #[must_use]
     pub const fn gcb(self) -> Gcb {
-        Gcb::from_u8(((self.0 >> Self::GCB_SHIFT) & Self::GCB_MASK) as u8)
+        Gcb::from_u8(((self.0 >> GCB_SHIFT) & GCB_MASK) as u8)
     }
 
-    /// The ICU4X runtime counterpart of the baked lookup (feature `icu`).
+    /// Returns the ICU4X runtime counterpart of the baked lookup (feature
+    /// `icu`).
     #[cfg(feature = "icu")]
     pub fn from_icu(ch: char) -> Self {
-        use icu_properties::props::{
-            Emoji, EmojiModifier, EmojiModifierBase, EmojiPresentation, ExtendedPictographic,
-            RegionalIndicator,
-        };
-        use icu_properties::{CodePointSetData, CodePointSetDataBorrowed};
-        const EMOJI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<Emoji>();
-        const PRES: CodePointSetDataBorrowed<'static> =
-            CodePointSetData::new::<EmojiPresentation>();
-        const MOD: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<EmojiModifier>();
-        const MOD_BASE: CodePointSetDataBorrowed<'static> =
-            CodePointSetData::new::<EmojiModifierBase>();
-        const RI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<RegionalIndicator>();
-        const EXT_PICT: CodePointSetDataBorrowed<'static> =
-            CodePointSetData::new::<ExtendedPictographic>();
-        let mut b = 0_u16;
-        macro_rules! set_flag {
-            ($set:ident => $flag:ident) => {
-                if $set.contains(ch) {
-                    b |= Self::$flag;
-                }
-            };
-        }
-        set_flag!(EMOJI => EMOJI);
-        set_flag!(PRES => EMOJI_PRESENTATION);
-        set_flag!(MOD => EMOJI_MODIFIER);
-        set_flag!(MOD_BASE => MODIFIER_BASE);
-        set_flag!(RI => REGIONAL_INDICATOR);
-        set_flag!(EXT_PICT => EXTENDED_PICTOGRAPHIC);
-        if crate::icu::ambiguous_icu(ch) {
-            b |= Self::AMBIGUOUS;
-        }
-        b |= (crate::icu::width_icu(ch) as u16) << Self::WIDTH_SHIFT;
-        b |= (Gcb::from_icu(ch) as u16) << Self::GCB_SHIFT;
-        Self(b)
+        Self(crate::icu::pack_from_icu(ch))
     }
+
+    /// Returns true if `c` can start an emoji sequence, from these packed
+    /// properties.
+    ///
+    /// The hot form of the category-based `is_emoji_starter`.
+    #[inline]
+    pub(crate) const fn is_emoji_starter(self, c: char) -> bool {
+        self.is_regional_indicator()
+            || self.is_modifier_base()
+            || self.is_emoji_presentation()
+            || (self.is_emoji() && !self.is_emoji_modifier())
+            || matches!(c as u32, 0x30..=0x39 | 0x23 | 0x2a | 0x1f3f4)
+    }
+
+    /// Returns true if `c` is an emoji continuation, from these packed
+    /// properties.
+    ///
+    /// The hot form of the category-based `is_emoji_continuation`.
+    #[inline]
+    pub(crate) const fn is_emoji_continuation(self, c: char) -> bool {
+        self.is_emoji_modifier()
+            || matches!(
+                c as u32,
+                0x200d | 0x20e3 | 0xfe0e | 0xfe0f
+                    | 0xe0030..=0xe0039
+                    | 0xe0061..=0xe007a
+                    | 0xe007f
+            )
+    }
+
+    /// Returns `(width, standalone)` for `c` with these already-looked-up
+    /// properties; `next` is the lookahead code point plus its properties.
+    #[inline]
+    #[must_use]
+    pub fn standalone(self, c: char, next: Option<(u32, Self)>) -> (Option<usize>, bool) {
+        let w = self.cell_width(c);
+        let standalone = matches!(w, Some(1) | Some(2))
+            && (if self.is_emoji_starter(c) {
+                // An emoji starter is standalone iff the next char does not
+                // continue it; ASCII never continues, so only a non-ASCII
+                // lookahead is interesting.
+                match next {
+                    Some((cp2, p2)) if cp2 >= 0x80 => {
+                        let c2 = char::from_u32(cp2).unwrap_or(char::REPLACEMENT_CHARACTER);
+                        !self.continues_with(c, p2, c2)
+                    }
+                    _ => true,
+                }
+            } else {
+                // A plain base never merges when its GCB is `Other` or
+                // `ExtPict` (not a Jamo, mark, RI, or Prepend sequence
+                // category).
+                matches!(self.gcb(), Gcb::Other | Gcb::ExtPict)
+            });
+        (w, standalone)
+    }
+
+    /// Returns [`cell_width`] for a non-ASCII char from these already-looked-up
+    /// properties.
+    #[inline]
+    pub(crate) fn cell_width(self, c: char) -> Option<usize> {
+        // Terminal width overrides, where the Unicode tables disagree with the
+        // terminal cell grid:
+        match c {
+            // Tags only appear inside a tag sequence, so they are zero-width.
+            '\u{E0020}'..='\u{E007F}' => return Some(0),
+            // Halfwidth sound marks are 1 cell, though Grapheme_Extend makes
+            // them 0 in Unicode.
+            '\u{FF9E}' | '\u{FF9F}' => return Some(1),
+            // Regional indicators render full-width even when isolated during
+            // streaming, so the grid keeps 2 cells.
+            '\u{1F1E6}'..='\u{1F1FF}' => return Some(2),
+            _ => {}
+        }
+
+        let w = self.width() as usize;
+        if w <= 1 && self.is_emoji_presentation() {
+            return Some(2);
+        }
+        if w == 1 && self.is_ambiguous() && crate::cjk_width() {
+            return Some(2);
+        }
+        Some(w)
+    }
+
+    /// Returns true if `next_c` continues a fresh emoji run led by `c`.
+    #[inline]
+    pub(crate) const fn continues_with(self, c: char, next: Self, next_c: char) -> bool {
+        match c as u32 {
+            0x30..=0x39 | 0x23 | 0x2a => matches!(next_c as u32, 0xfe0e | 0xfe0f | 0x20e3),
+            _ if self.is_regional_indicator() => next.is_regional_indicator(),
+            _ => next.is_emoji_continuation(next_c) || is_emoji_attachable(next.gcb(), next_c),
+        }
+    }
+}
+
+/// Returns true if `c` is a halfwidth sound mark (U+FF9E/U+FF9F).
+///
+/// Both are `Grapheme_Extend`, but terminals render them in one halfwidth cell,
+/// so the DFA must not treat them as continuations.
+#[inline]
+pub(crate) const fn is_halfwidth_sound_mark(c: char) -> bool {
+    matches!(c, '\u{FF9E}' | '\u{FF9F}')
+}
+
+/// Returns true if a combining mark (`Extend`/`SpacingMark`) attaches to an
+/// emoji base; the halfwidth sound marks are excluded (one cell, not a
+/// continuation).
+#[inline]
+pub(crate) const fn is_emoji_attachable(gcb: Gcb, c: char) -> bool {
+    matches!(gcb, Gcb::Extend | Gcb::SpacingMark) && !is_halfwidth_sound_mark(c)
 }
 
 /// Grapheme cluster break property (UAX #29).
@@ -150,9 +221,9 @@ impl Properties {
 /// Reduced to the symbols the classic GB rules need, with
 /// `Extended_Pictographic` folded in as its own symbol for GB11.
 ///
-/// The emoji-specific GCB values (`E_Base`, `E_Base_GAZ`, `E_Modifier`,
-/// `Glue_After_Zwj`) are folded into [`Gcb::Other`]: emoji sequences are the
-/// DFA's job, not the classic GB rules'.
+/// The retired emoji GCB values (`E_Base`, `E_Base_GAZ`, `E_Modifier`,
+/// `Glue_After_Zwj`) fold into [`Gcb::Other`]; they are unassigned in current
+/// Unicode, and emoji sequences are the DFA's job anyway.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Gcb {
@@ -189,8 +260,8 @@ pub enum Gcb {
 }
 
 impl Gcb {
-    /// The grapheme cluster break property of `c`.
-    #[inline]
+    /// Returns the grapheme cluster break property of `c`.
+    #[inline(always)]
     pub fn get(c: char) -> Self {
         cfg_select! {
             feature = "baked" => Properties::get(c).gcb(),
@@ -202,14 +273,14 @@ impl Gcb {
         }
     }
 
-    /// Whether this symbol is a C0 control, CR, or LF (GB4/GB5).
+    /// Returns true if this symbol is a C0 control, CR, or LF (GB4/GB5).
     #[inline]
     #[must_use]
     pub const fn is_control(self) -> bool {
         matches!(self, Self::Control | Self::CR | Self::LF)
     }
 
-    /// The Hangul continuation bits after a syllable start (UAX #29
+    /// Returns the Hangul continuation bits after a syllable start (UAX #29
     /// GB6/GB7/GB8): bit 0 is "V may follow", bit 1 is "T may follow".
     #[inline]
     pub(crate) const fn hangul_after(self) -> u8 {
@@ -221,8 +292,9 @@ impl Gcb {
         }
     }
 
+    /// Returns the `Gcb` for the packed symbol `v` (0-14).
     #[inline]
-    const fn from_u8(v: u8) -> Self {
+    pub(crate) const fn from_u8(v: u8) -> Self {
         match v {
             1 => Self::Control,
             2 => Self::CR,
@@ -243,28 +315,7 @@ impl Gcb {
     }
 }
 
-/// The parley `EmojiSegmentationCategory` for a char, from the baked (or
-/// ICU4X) properties: the input to `parley_emoji`'s UTS #51 DFA.
-#[inline]
-pub(crate) fn emoji_category(c: char) -> EmojiSegmentationCategory {
-    category_from(Properties::get(c), c)
-}
-
-/// [`emoji_category`] from an already-looked-up [`Properties`]: callers that
-/// also need the width can do one table lookup instead of two.
-#[inline]
-pub(crate) const fn category_from(p: Properties, c: char) -> EmojiSegmentationCategory {
-    EmojiSegmentationCategory::from_codepoint(
-        c as u32,
-        p.is_emoji(),
-        p.is_emoji_presentation(),
-        p.is_emoji_modifier(),
-        p.is_modifier_base(),
-        p.is_regional_indicator(),
-    )
-}
-
-/// Whether a char takes no cell.
+/// Returns true if a char takes no cell.
 ///
 /// A combining mark, selector, ZWJ, skin tone, tag char or control.
 #[inline]
@@ -273,23 +324,33 @@ pub fn is_zero_width(c: char) -> bool {
     !matches!(cell_width(c), Some(1) | Some(2))
 }
 
-/// Whether `base` + `mark` would be composed by the shaper into a precomposed
-/// glyph (canonical NFC composition), so the renderer must insert a grapheme
-/// break (ZWSP) to keep the mark's separate glyph.
+/// Returns true if `base` + `mark` would be composed by the shaper into a
+/// precomposed glyph (canonical NFC composition), so the renderer must insert
+/// a grapheme break (ZWSP) to keep the mark's separate glyph.
 ///
 /// Scoped to the combining diacritical marks U+0300..=U+036F, the block
 /// where the `ccmp` precomposed composition happens (e + U+0301 forms é). Emoji
 /// selectors, skin tones, and Hangul Jamo are excluded: they compose through
 /// other shaping features (VS/ZWJ/algorithmic Hangul), not `ccmp`.
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::has_precomposed;
+///
+/// assert!(has_precomposed('e', '\u{0301}')); // e + acute = é
+/// assert!(!has_precomposed('◌', '\u{0301}')); // dotted circle + mark
+/// assert!(!has_precomposed('e', '\u{FE0F}')); // VS16 is not a mark
+/// ```
 #[inline]
 #[must_use]
-pub fn composes_precomposed(base: char, mark: char) -> bool {
+pub fn has_precomposed(base: char, mark: char) -> bool {
     const COMPOSITION: icu_normalizer::properties::CanonicalCompositionBorrowed<'static> =
         icu_normalizer::properties::CanonicalComposition::new();
     matches!(mark, '\u{0300}'..='\u{036F}') && COMPOSITION.compose(base, mark).is_some()
 }
 
-/// The width a VS15/VS16 selector forces onto an emoji base.
+/// Returns the width a VS15/VS16 selector forces onto an emoji base.
 ///
 /// `2` for emoji presentation (VS16), `1` for text presentation (VS15), `0`
 /// for anything else. Mirrors [`crate::EmojiDFA::presentation_style`], the
@@ -304,11 +365,12 @@ pub const fn vs_width(selector: char) -> usize {
     }
 }
 
-/// The common CJK/kana/fullwidth blocks.
+/// Returns 2 if `c` is in the common CJK/kana/fullwidth blocks.
 ///
 /// Width 2, a standalone base, not an emoji starter, so the table lookup is
 /// pure overhead. Baked-table derived.
 #[inline(always)]
+#[must_use]
 #[doc(hidden)]
 pub const fn cjk_fast_width(c: char) -> Option<usize> {
     let cp = c as u32;
@@ -361,11 +423,12 @@ pub const fn cjk_fast_width(c: char) -> Option<usize> {
     }
 }
 
-/// The Private Use Areas.
+/// Returns the width if `c` is in a Private Use Area.
 ///
 /// EAW ambiguous, never emoji or combining, a standalone base, so one range
 /// check replaces the table lookup.
 #[inline(always)]
+#[must_use]
 #[doc(hidden)]
 pub fn pua_fast_width(c: char) -> Option<usize> {
     let cp = c as u32;
@@ -375,23 +438,27 @@ pub fn pua_fast_width(c: char) -> Option<usize> {
         || cp.wrapping_sub(0xf0000) < (0xffffd - 0xf0000 + 1)
         || cp.wrapping_sub(0x100000) < (0x10fffd - 0x100000 + 1)
     {
-        return Some(match crate::cjk_width() {
-            true => 2,
-            false => 1,
-        });
+        return Some(if crate::cjk_width() { 2 } else { 1 });
     }
     None
 }
 
-/// The emoji-presentation blocks.
+/// Returns the CJK/PUA fast-path width, when `c` is in one of those blocks.
+#[inline]
+pub(crate) fn fast_width(c: char) -> Option<usize> {
+    cjk_fast_width(c).or_else(|| pua_fast_width(c))
+}
+
+/// Returns 2 if `c` is in the emoji-presentation blocks.
 ///
 /// Width 2 and a starter, standalone unless a ZWJ or modifier follows. A
 /// 1-bit table replaces the composite lookup.
 #[inline(always)]
+#[must_use]
 #[doc(hidden)]
 pub fn emoji_fast_width(c: char) -> Option<usize> {
-    // Skin-tone modifiers are Emoji_Presentation but zero-width (the
-    // terminal override): they continue a preceding emoji, never start one.
+    // A skin-tone modifier's width depends on context (2 alone, 0 attached),
+    // so it never takes the fast emoji path; the DFA decides.
     if matches!(c, '\u{1F3FB}'..='\u{1F3FF}') {
         return None;
     }
@@ -413,64 +480,22 @@ pub fn emoji_fast_width(c: char) -> Option<usize> {
     }
 }
 
-/// Display cell width of a `char`.
+/// Returns the display cell width of a `char`.
 ///
 /// `None` for control, `Some(0)` for a combining mark, `Some(1)`/`Some(2)`
 /// for printable.
 ///
-/// Resolution order.
-///
-/// ASCII, the terminal overrides (skin tones, halfwidth katakana, tags), the
-/// baked composite width, then ICU4X `Emoji_Presentation` (width-1 emoji
-/// widens to 2). The broader `Emoji` property is deliberately unused: it covers
-/// text-default symbols the mono font owns at one cell.
+/// Resolution order: ASCII, the terminal overrides (skin tones, halfwidth
+/// katakana, tags, regional indicators), the baked composite width, then
+/// ICU4X `Emoji_Presentation` (width-1 emoji widens to 2). The broader
+/// `Emoji` property is deliberately unused: it covers text-default symbols
+/// the mono font owns at one cell.
 #[inline]
+#[must_use]
 pub fn cell_width(c: char) -> Option<usize> {
     // The ASCII fast path gives printable 1 cell and control no width.
     if c.is_ascii() {
         return (!c.is_ascii_control()).then_some(1);
     }
-    if let Some(w) = cjk_fast_width(c) {
-        return Some(w);
-    }
-    if let Some(w) = pua_fast_width(c) {
-        return Some(w);
-    }
-    cell_width_from(Properties::get(c), c)
-}
-
-/// [`cell_width`] for a non-ASCII char from an already-looked-up
-/// [`Properties`]: the single-lookup path for the `Widths` iterator.
-#[inline]
-pub(crate) fn cell_width_from(p: Properties, c: char) -> Option<usize> {
-    // Terminal width overrides, where the Unicode tables disagree with the
-    // terminal cell grid:
-    match c {
-        // Skin-tone modifiers are zero-width Extend chars that combine with the
-        // preceding emoji; Unicode reports them wide.
-        '\u{1F3FB}'..='\u{1F3FF}' => return Some(0),
-        // Halfwidth sound marks are 1 cell, though Grapheme_Extend makes them 0
-        // in Unicode.
-        '\u{FF9E}' | '\u{FF9F}' => return Some(1),
-        // Regional indicators render full-width even when isolated during
-        // streaming, so the grid keeps 2 cells.
-        '\u{1F1E6}'..='\u{1F1FF}' => return Some(2),
-        // Tag chars and cancel tag only appear inside a tag-emoji sequence,
-        // so they contribute no cells.
-        '\u{E0020}'..='\u{E007F}' => return Some(0),
-        _ => {}
-    }
-
-    let w = p.width() as usize;
-    // Emoji_Presentation chars are 2 cells; text-default emoji like ❤ U+2764
-    // stay 1 until a VS16 or a ZWJ family widens them.
-    if w <= 1 && p.is_emoji_presentation() {
-        return Some(2);
-    }
-    // CJK width mode makes East Asian Width Ambiguous (A) 2 cells,
-    // matching wcwidth under a CJK locale.
-    if w == 1 && p.is_ambiguous() && crate::cjk_width() {
-        return Some(2);
-    }
-    Some(w)
+    fast_width(c).or_else(|| Properties::get(c).cell_width(c))
 }

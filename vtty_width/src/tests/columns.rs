@@ -32,30 +32,31 @@ fn cell_advance_snaps_to_grid() {
 #[test]
 fn cell_col_char_boundaries_floor_ceil_end() {
     // "👍🏽x" has widths [2, 0, 1]: wide lead, zero-width modifier, ASCII.
-    let w = [2, 0, 1];
+    let widths = [2, 0, 1];
+    let w = TextWidths::new("👍🏽x", &widths);
     // Floor; a column inside a wide glyph maps to its lead char.
-    assert_eq!(cell_col_char_from_widths(&w, 0), 0);
-    assert_eq!(cell_col_char_from_widths(&w, 1), 0);
-    assert_eq!(cell_col_char_from_widths(&w, 2), 2);
-    assert_eq!(cell_col_char_from_widths(&w, 3), 3);
+    assert_eq!(w.char_at(0), 0);
+    assert_eq!(w.char_at(1), 0);
+    assert_eq!(w.char_at(2), 2);
+    assert_eq!(w.char_at(3), 3);
     // Ceil; the first char whose start cell is at or past the column; a
     // zero-width continuation at the boundary is included.
-    assert_eq!(cell_col_char_ceil_from_widths(&w, 0), 0);
-    assert_eq!(cell_col_char_ceil_from_widths(&w, 1), 1);
-    assert_eq!(cell_col_char_ceil_from_widths(&w, 2), 1);
-    assert_eq!(cell_col_char_ceil_from_widths(&w, 3), 3);
+    assert_eq!(w.char_ceil(0), 0);
+    assert_eq!(w.char_ceil(1), 1);
+    assert_eq!(w.char_ceil(2), 1);
+    assert_eq!(w.char_ceil(3), 3);
     // End; one past the glyph ending at the column, trailing zero-width
     // continuations included.
-    assert_eq!(cell_col_char_end_from_widths(&w, 0), 2);
-    assert_eq!(cell_col_char_end_from_widths(&w, 1), 2);
-    assert_eq!(cell_col_char_end_from_widths(&w, 2), 2);
-    assert_eq!(cell_col_char_end_from_widths(&w, 3), 3);
+    assert_eq!(w.char_end(0), 2);
+    assert_eq!(w.char_end(1), 2);
+    assert_eq!(w.char_end(2), 2);
+    assert_eq!(w.char_end(3), 3);
 
     // Single-width chars: floor and ceil agree; end is one past the char.
-    let s = [1, 1, 1];
-    assert_eq!(cell_col_char_from_widths(&s, 1), 1);
-    assert_eq!(cell_col_char_ceil_from_widths(&s, 1), 1);
-    assert_eq!(cell_col_char_end_from_widths(&s, 1), 1);
+    let s = TextWidths::new("abc", &[1, 1, 1]);
+    assert_eq!(s.char_at(1), 1);
+    assert_eq!(s.char_ceil(1), 1);
+    assert_eq!(s.char_end(1), 1);
 }
 
 #[cfg(any(feature = "baked", feature = "icu"))]
@@ -99,7 +100,7 @@ fn cell_col_byte_widths_ascii_fast_path() {
 #[test]
 fn cell_col_boundaries_past_end() {
     // Past-end columns fall through to the full length.
-    assert_eq!(cell_col_char_end_from_widths(&[1, 1], 5), 2);
+    assert_eq!(TextWidths::new("ab", &[1, 1]).char_end(5), 2);
     assert_eq!(cell_col_byte_widths("泳ab", 99), 5);
 }
 
@@ -107,33 +108,48 @@ fn cell_col_boundaries_past_end() {
 fn col_byte_walkers_floor_and_ceil() {
     // "泳ab" has widths [2, 1, 1]; 泳 is 3 UTF-8 bytes.
     let text = "泳ab";
-    let w = [2, 1, 1];
+    let widths = [2, 1, 1];
+    let w = TextWidths::new(text, &widths);
     // Floor; a column inside a wide glyph maps to its leading byte.
-    assert_eq!(cell_col_byte_from_widths(text, &w, 0), 0);
-    assert_eq!(cell_col_byte_from_widths(text, &w, 1), 0);
-    assert_eq!(cell_col_byte_from_widths(text, &w, 2), 3);
-    assert_eq!(cell_col_byte_from_widths(text, &w, 3), 4);
-    assert_eq!(cell_col_byte_from_widths(text, &w, 99), text.len());
+    assert_eq!(w.byte_at(0), 0);
+    assert_eq!(w.byte_at(1), 0);
+    assert_eq!(w.byte_at(2), 3);
+    assert_eq!(w.byte_at(3), 4);
+    assert_eq!(w.byte_at(99), text.len());
     // Ceil; a column on a wide glyph's second cell returns the byte after
     // the wide char, so a straddling boundary drops it whole.
-    assert_eq!(cell_col_byte_ceil_from_widths(text, &w, 0), 0);
-    assert_eq!(cell_col_byte_ceil_from_widths(text, &w, 1), 3);
-    assert_eq!(cell_col_byte_ceil_from_widths(text, &w, 2), 3);
-    assert_eq!(cell_col_byte_ceil_from_widths(text, &w, 3), 4);
-    assert_eq!(cell_col_byte_ceil_from_widths(text, &w, 99), text.len());
+    assert_eq!(w.byte_ceil(0), 0);
+    assert_eq!(w.byte_ceil(1), 3);
+    assert_eq!(w.byte_ceil(2), 3);
+    assert_eq!(w.byte_ceil(3), 4);
+    assert_eq!(w.byte_ceil(99), text.len());
+}
+
+#[test]
+fn prefix_fitting_walker() {
+    // "泳ab" has widths [2, 1, 1]; 泳 is 3 UTF-8 bytes.
+    let text = "泳ab";
+    let w = TextWidths::new(text, &[2, 1, 1]);
+    // Two cells hold 泳 (2); one cell holds nothing (泳 overflows).
+    assert_eq!(w.prefix_fitting(0), (0, 0));
+    assert_eq!(w.prefix_fitting(1), (0, 0));
+    assert_eq!(w.prefix_fitting(2), (3, 2));
+    assert_eq!(w.prefix_fitting(3), (4, 3));
+    assert_eq!(w.prefix_fitting(99), (5, 4));
 }
 
 #[test]
 fn grapheme_end_and_tail_end_walkers() {
     // "⚠\u{FE0F}x" has widths [2, 0, 1]; ⚠ and VS16 are 3 UTF-8 bytes each.
     let text = "⚠\u{FE0F}x";
-    let w = [2, 0, 1];
+    let widths = [2, 0, 1];
+    let w = TextWidths::new(text, &widths);
     // Cluster end from the base byte spans the base PLUS its zero-width
     // continuation (the VS16), stopping at the next width>0 char.
-    assert_eq!(grapheme_end_from_widths(text, &w, 0), 6);
-    assert_eq!(grapheme_end_from_widths(text, &w, 6), 7);
+    assert_eq!(w.grapheme_end(0), 6);
+    assert_eq!(w.grapheme_end(6), 7);
     // Tail end from a byte already past the base extends only over the
     // trailing zero-width marks.
-    assert_eq!(grapheme_tail_end_from_widths(text, &w, 3), 6);
-    assert_eq!(grapheme_tail_end_from_widths(text, &w, 6), 6);
+    assert_eq!(w.grapheme_tail_end(3), 6);
+    assert_eq!(w.grapheme_tail_end(6), 6);
 }

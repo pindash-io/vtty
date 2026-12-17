@@ -20,6 +20,20 @@ fn vs_width_forces_emoji_or_text_presentation() {
     assert_eq!(vs_width('\u{200D}'), 0);
 }
 
+#[test]
+fn cjk_pua_fast_paths_resolve_without_a_backend() {
+    // Serialise with the CJK-flag-mutating tests so `cjk_width()` stays in its
+    // default state while the PUA (Ambiguous) width is asserted.
+    let _guard = cjk_guard();
+    // CJK and PUA widths come from the fast paths, not the composite table,
+    // so the string API must agree with the single-char API even with no
+    // baked/icu backend.
+    assert_eq!(cell_width('泳'), Some(2));
+    assert_eq!(cell_widths("泳"), vec![2]);
+    assert_eq!(cell_width('\u{E000}'), Some(1)); // PUA, ambiguous = 1 by default
+    assert_eq!(cell_widths("\u{E000}"), vec![1]);
+}
+
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cjk_width_makes_ambiguous_wide() {
@@ -71,13 +85,14 @@ fn supplemental_arrows_a_stay_narrow_in_cjk_mode() {
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn is_zero_width_covers_continuations_and_controls() {
-    // Combining, VS15/VS16, ZWJ, skin tone, tags: grapheme continuations.
+    // Combining, VS15/VS16, ZWJ, tags: grapheme continuations.
     assert!(is_zero_width('\u{301}'));
     assert!(is_zero_width('\u{FE0F}'));
     assert!(is_zero_width('\u{FE0E}'));
     assert!(is_zero_width('\u{200D}'));
-    assert!(is_zero_width('\u{1F3FB}'));
     assert!(is_zero_width('\u{E0020}'));
+    // A skin tone is Emoji_Presentation (2 cells), not a continuation.
+    assert!(!is_zero_width('\u{1F3FB}'));
     // Controls are zero-width too.
     assert!(is_zero_width('\n'));
     assert!(is_zero_width('\x1b'));
@@ -183,7 +198,10 @@ fn text_default_emoji_stay_one_cell() {
 #[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cell_widths_merges_vs16_and_zwj_emoji() {
-    // VS16 widens a width-1 text-default base to 2 and stays zero-width.
+    // A text-default emoji (Emoji=Yes, Emoji_Presentation=No) is one cell
+    // alone; VS15 keeps it text, VS16 widens it to emoji.
+    assert_eq!(cell_widths("⚠"), vec![1]);
+    assert_eq!(cell_widths("⚠\u{FE0E}"), vec![1, 0]);
     assert_eq!(cell_widths("⚠\u{FE0F}x"), vec![2, 0, 1]);
     assert_eq!(cell_widths("❤\u{FE0F}x"), vec![2, 0, 1]);
     // VS16 after a plain LETTER is a defective sequence: the DFA rejects
@@ -201,6 +219,20 @@ fn cell_widths_merges_vs16_and_zwj_emoji() {
     assert_eq!(cell_widths("泳ab"), vec![2, 1, 1]);
     // A skin-tone modifier stays zero-width, the base emoji stays 2.
     assert_eq!(cell_widths("👍🏽x"), vec![2, 0, 1]);
+    // A lone skin-tone modifier is a 2-cell swatch (matching unicode-width's
+    // Emoji_Modifier width); attached it stays 0.
+    assert_eq!(cell_widths("🏻"), vec![2]);
+    assert_eq!(cell_widths("🏻x"), vec![2, 1]);
+    assert_eq!(cell_widths("👍🏻"), vec![2, 0]);
+    assert_eq!(cell_widths("a🏻b"), vec![1, 2, 1]);
+    // ☝ (U+261D) is text-default 1 alone; a skin tone forces the emoji
+    // presentation (2) and stays zero-width (attached), for every shade.
+    assert_eq!(cell_widths("☝"), vec![1]);
+    assert_eq!(cell_widths("☝\u{1F3FB}"), vec![2, 0]);
+    assert_eq!(cell_widths("☝\u{1F3FC}"), vec![2, 0]);
+    assert_eq!(cell_widths("☝\u{1F3FD}"), vec![2, 0]);
+    assert_eq!(cell_widths("☝\u{1F3FE}"), vec![2, 0]);
+    assert_eq!(cell_widths("☝\u{1F3FF}"), vec![2, 0]);
     // A stray ZWJ outside an emoji sequence must not widen the base.
     assert_eq!(cell_widths("a\u{200D}b"), vec![1, 0, 1]);
     // Regional-indicator pairs form one 2-cell flag; odd trailing RIs stay
@@ -439,8 +471,8 @@ fn starship_glyph_widths() {
     ] {
         assert_eq!(cell_width(c), Some(w), "U+{:04X} {c:?}", c as u32);
     }
-    // `↕` + VS16 (emoji presentation) widens to 2; alone it is ALREADY 2
-    // (Emoji=Yes, so parley renders it as a color emoji).
+    // `↕` + VS16 (emoji presentation) widens to 2; alone it is 1 (Emoji=Yes
+    // but text-default, so only a VS16 renders it as a color emoji).
     assert_eq!(cell_widths("\u{2195}\u{FE0F}"), vec![2, 0]);
 }
 

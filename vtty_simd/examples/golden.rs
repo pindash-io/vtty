@@ -11,9 +11,9 @@
 //! outputs must be byte-identical:
 //!
 //! ```bash
-//! cargo run --example golden -p vtty_simd --quiet > /tmp/golden.rs.txt
-//! lake env lean SimdGolden.lean > /tmp/golden.lean.txt   # from the proofs directory
-//! diff <(tr -d '[:space:]' < /tmp/golden.rs.txt) <(tr -d '[:space:]' < /tmp/golden.lean.txt)
+//! cargo run --example golden -p vtty_simd --quiet > /tmp/simd.rs.txt
+//! lake env lean SimdGolden.lean > /tmp/simd.lean.txt   # from proofs
+//! diff <(tr -d '[:space:]' < /tmp/simd.rs.txt) <(tr -d '[:space:]' < /tmp/simd.lean.txt)
 //! ```
 //!
 //! Words are chosen so bytes 0..1 are clean: the scan then reaches

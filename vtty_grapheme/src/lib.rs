@@ -362,3 +362,5 @@ pub fn cluster_width_sum(text: &str) -> usize {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_differential;

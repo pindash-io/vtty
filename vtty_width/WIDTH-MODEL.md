@@ -14,6 +14,26 @@ Layer 3 exists because width is **not** a function of text alone (§Theorem 1).
 
 Extracted from the design specification, trimmed to what this crate implements: mark *resolution* (which base a mark attaches to) and the screen-level differential sweeps live in the consumer, not here.
 
+## Formal verification
+
+The three layers are formalized and proved in Lean 4 under
+[`proofs/`](https://github.com/pindash-io/vtty/tree/main/proofs),
+with the same layer binding as this document:
+
+- `Width.W1` — Layer 1: the ASCII partition and the four terminal overrides
+  are proved disjoint and exact.
+- `Width.Emoji` — Layer 2: the UTS #51 merge rules and the conformance
+  signatures.
+- `Width.Theorem1` — Theorem 1: `W` is a function of `(text, B)`, not `text`.
+- `Width.Spec` — a self-contained re-statement, including `splice_offset` with
+  proof of strict monotonicity (the sorted-`markers` invariant).
+
+`WidthGolden.lean` cross-checks `w₂` against `examples/golden.rs`; CI runs both
+and `diff`s them (`lake build` in
+[`proofs/`](https://github.com/pindash-io/vtty/tree/main/proofs)). The method — spec formula next to
+its fixed-width implementation, with universal theorems plus counterexample
+hunting — is the same one used to audit the JS Temporal engines in Lean 4.
+
 ## Binding
 
 | symbol                                | code                                                                                                                                                     |
@@ -24,29 +44,29 @@ Extracted from the design specification, trimmed to what this crate implements: 
 | $`\sum w_2`$                          | `vtty_width::cell_width_sum`                                                                                                                             |
 | $`wc`$                                | the baked ICU4X width (`Properties::width`), derived from `GeneralCategory` + `EastAsianWidth`                                                           |
 | $`EP`$                                | `Properties::is_emoji_presentation`                                                                                                                      |
-| $`EAW`$                               | `Properties::is_ambiguous` (EAW "A"), bit 8 of the packed `u16`                                                                                          |
+| $`EAW`$                               | `Properties::is_ambiguous` (EAW "A"), bit 6 of the packed `u16`                                                                                          |
 | $`\mathsf{cjk}`$                      | `vtty_width::cjk_width` / `set_cjk_width`, an `AtomicBool`                                                                                               |
-| $`\mathsf{cat}`$                      | `vtty_width::properties::emoji_category` (crate-internal)                                                                                                |
+| $`\mathsf{cat}`$                      | `vtty_width::emoji::emoji_category` (crate-internal)                                                                                                |
 | $`\mathsf{starter}`$                  | `vtty_width::emoji::is_emoji_starter` (crate-internal)                                                                                                   |
-| $`\mathsf{cont}`$                     | `vtty_width::emoji::is_continuation` (crate-internal)                                                                                                    |
+| $`\mathsf{cont}`$                     | `vtty_width::emoji::is_emoji_continuation` (crate-internal)                                                                                                    |
 | $`\mathsf{target}`$                   | `vtty_width::is_zwj_target`                                                                                                                              |
 | $`\mathsf{vs\_base}`$                 | `vtty_width::is_vs_base` (attach)                                                                                                                        |
 | $`\mathsf{vs\_target}`$               | `vtty_width::is_vs_target` (widen)                                                                                                                       |
-| $`\rho`$                              | `vtty_width::emoji::run_width` (crate-internal)                                                                                                          |
+| $`\rho`$                              | `Run::width` (crate-internal)                                                                                                                          |
 | $`\sigma`$                            | `vtty_width::EmojiDFA::presentation_style`                                                                                                               |
-| the lone-mark fix                     | `vtty_width::emoji::finalize_lead` (crate-internal)                                                                                                      |
-| $`\mathsf{cont\_t}`$                  | `vtty_width::emoji::run_continues` (crate-internal)                                                                                                      |
-| the grapheme-breaker decision         | `vtty_width::composes_precomposed`                                                                                                                       |
-| cell/char floor/ceil/end              | `vtty_width::{cell_col_char_from_widths, cell_col_char_ceil_from_widths, cell_col_char_end_from_widths}`                                                 |
-| cell/byte floor/ceil + grapheme tails | `vtty_width::{cell_col_byte_widths, cell_col_byte_from_widths, cell_col_byte_ceil_from_widths, grapheme_end_from_widths, grapheme_tail_end_from_widths}` |
-| $`B`$                                 | `SplitBoundaries.fb`, a sparse $`(byte, flags)`$ trace                                                                                                   |
-| $`F`$                                 | `SplitBoundaries.zwj_flushes`                                                                                                                            |
-| $`W`$                                 | `vtty_width::split_widths(text, &SplitBoundaries, a)`                                                                                                    |
-| $`\mathsf{split}`$                    | `vtty_width::write_order::split_offsets` (crate-internal)                                                                                                |
-| $`\mathsf{seg}`$                      | `vtty_width::write_order::segmented_widths` (crate-internal)                                                                                             |
-| $`\mathsf{correct\_F}`$               | `vtty_width::write_order::override_flush_width` (crate-internal)                                                                                         |
+| the lone-mark fix                     | `Run::finalize` (crate-internal)                                                                                                       |
+| $`\mathsf{cont\_t}`$                  | `Run::continues` (crate-internal)                                                                                                       |
+| the grapheme-breaker decision         | `vtty_width::has_precomposed`                                                                                                                       |
+| cell/char floor/ceil/end              | `vtty_width::TextWidths::{char_at, char_ceil, char_end}`                                                                                                 |
+| cell/byte floor/ceil + grapheme tails | `vtty_width::{cell_col_byte_widths, TextWidths::{byte_at, byte_ceil, grapheme_end, grapheme_tail_end}}`                                                  |
+| $`B`$                                 | `SplitBoundaries.markers`, a sparse $`(byte, marker)`$ trace                                                                                                   |
+| $`F`$                                 | `SplitBoundaries.flushes`                                                                                                                            |
+| $`W`$                                 | `SplitBoundaries::widths(text, a)`                                                                                                                          |
+| $`\mathsf{split}`$                    | inlined in `SplitBoundaries::widths`                                                                                                                       |
+| $`\mathsf{seg}`$                      | inlined in `SplitBoundaries::widths`                                                                                                                       |
+| $`\mathsf{correct\_F}`$               | `SplitBoundaries::correct_flushes`                                                                                                                          |
 | edit splice                           | `vtty_width::splice_offset`                                                                                                                              |
-| live flags                            | `vtty_width::EmojiTrace.{zwj, prev_emoji, drop_next_zwj, grapheme_open}`                                                                                 |
+| live flags                            | `vtty_width::EmojiTrace.{prev_zwj, prev_emoji, drop_next_zwj, grapheme_open}`                                                                                 |
 | per-print classification              | `vtty_width::classify_cell`                                                                                                                              |
 | wrap decision                         | `vtty_width::wrap_width`                                                                                                                                 |
 
@@ -98,7 +118,7 @@ $`\mathsf{cjk}`$ is the runtime CJK mode. When on, every width-1 Ambiguous char 
 
 $`w_1^{0}(c) = w_1(c)`$ when $`w_1(c) \neq \bot`$, else $`0`$.
 
-**Invariant 1 (halfwidth sound marks are never continuations).** $`\mathsf{DAKUTEN}`$ chars carry `Grapheme_Cluster_Break=Extend`, but they are independent halfwidth cells ($`w_1 = 1`$). Layer 2 must exclude them from its `Extend`/`SpacingMark` continuation branch, or `❤ﾞ` reads `[1,0]` instead of `[1,1]`. Locked by `vtty_width::tests::halfwidth_sound_mark_does_not_attach_to_emoji_base`.
+**Invariant 1 (halfwidth sound marks are never continuations).** $`\mathsf{DAKUTEN}`$ chars carry `Grapheme_Cluster_Break=Extend`, but they are independent halfwidth cells ($`w_1 = 1`$). Layer 2 must exclude them from its `Extend`/`SpacingMark` continuation branch, or `❤ﾞ` reads `[1,0]` instead of `[1,1]`. Locked by `vtty_width::tests::width::halfwidth_sound_mark_does_not_attach_to_emoji_base`.
 
 ---
 
@@ -250,7 +270,7 @@ A *mark* is a char whose base width is 0. The spacing look-alike characters are 
 | U+00B4 ACUTE ACCENT (Sk)    | 1       | `[1,1]` / `[1,1]`     |
 | U+0060 GRAVE ACCENT (Sk)    | 1       | `[1,1]` / `[1,1]`     |
 
-Locked by `vtty_width::tests::combining_vs_spacing_acute`.
+Locked by `vtty_width::tests::width::combining_vs_spacing_acute`.
 
 ---
 
@@ -311,7 +331,7 @@ Every control closes the joiner; a real control also restarts the split, recorde
 ### The derived width $`W`$
 
 ```math
-B = \{ \mathsf{bytes}(s,k) : fb[k] \neq 0 \}, \qquad F = \mathsf{zwj\_flushes}
+B = \{ \mathsf{bytes}(s,k) : fb[k] \neq 0 \}, \qquad F = \mathsf{flushes}
 ```
 
 ```math
@@ -351,7 +371,7 @@ correct_F(w, s, a, F):
 W(s,a,b,B,F) = \mathsf{correct\_F}(\mathsf{seg}(B,s[a..b)),\ s,\ a,\ F)
 ```
 
-`split_widths` is exactly this: `seg` at the split offsets, then `correct_F`.
+`SplitBoundaries::widths` is exactly this: `seg` at the split offsets, then `correct_F`.
 
 ### Theorem 1 (non-compositionality)
 
@@ -368,7 +388,7 @@ $`B`$ and $`F`$ cannot be recovered from $`s`$, which is why a caller that strea
 
 ### Representation
 
-`fb` is a **sparse per-byte flag map**: `SplitBoundaries.fb`, a sorted `(byte_offset, flags)` list; bytes absent from it are implicitly zero. A dense byte-per-character array would double the memory of emoji-bearing scrollback, and fresh bases are rare.
+`fb` is a **sparse per-byte flag map**: `SplitBoundaries.markers`, a sorted `(byte_offset, marker)` list; bytes absent from it are implicitly empty. A dense byte-per-character array would double the memory of emoji-bearing scrollback, and fresh bases are rare.
 
 ```math
 \begin{aligned}
@@ -380,7 +400,9 @@ fb[k] \mathbin{\&} 4 \neq 0 &\iff s[k] \text{ is a fresh base an ICH shifted rig
 
 Bit 2 exists because a standalone mark can be *shifted* past a later overwrite so that its predecessor is no longer a space, yet it must still stay one cell; `shift_fresh_over_insert` records it and `split` fires on `fresh ∨ bit 2`. A width-0 mark that attaches clears the fresh/ICH bits at its byte (`clear_fresh_range`), so a stale marker cannot misclassify it.
 
-Edits maintain `fb` through `splice_offset(t, pos, end, diff)`: keep $`t < pos`$, drop $`[pos, end)`$, shift $`t \ge end`$ by $`diff`$ (clamped to 0).
+The three bits are the `Boundary` flags `{FRESH, REOPEN, ICH}` (`vtty_width::Boundary`).
+
+Edits maintain `markers` through `splice_offset(t, pos, end, diff)`: keep $`t < pos`$, drop $`[pos, end)`$, shift $`t \ge end`$ by $`diff`$ (clamped to 0).
 
 ---
 
@@ -440,7 +462,7 @@ Four Unicode 18.0.0 data files, six sequence classes, three deliberate terminal 
 | `emoji-test.txt`                | fully-qualified             | `[2,0,…]`                                                              | 3963/3963 |
 |                                 | minimally-qualified         | `[2,0,…]`                                                              | 1029/1029 |
 |                                 | unqualified                 | `[2]` (`Emoji=Yes`) / `[2]` (CJK) / `[2,0,…]` (ZWJ) / `[1,0]` (keycap) | 243/243   |
-|                                 | component                   | `[2]` (hair) / `[1]` (skin tone)                                       | 9/9       |
+|                                 | component                   | `[2]` (hair + skin tone)                                               | 9/9       |
 | `emoji-variation-sequences.txt` | text style                  | `[1,0]`                                                                | 371/371   |
 |                                 | emoji style                 | `[2,0]`                                                                | 359/359   |
 |                                 | emoji style, keycap base    | `[1,0]` (K₁)                                                           | 12/12     |
@@ -453,7 +475,7 @@ Four Unicode 18.0.0 data files, six sequence classes, three deliberate terminal 
 | ---                       | ---                                         | ---       | ---                                                                                                                               |
 | **K₁**: keycap-incomplete | `s = c VS16`, `c ∈ {# * 0-9}` (no `U+20E3`) | `[1,0]`   | a keycap base is `Emoji` but not `ExtPict`, so a lone VS16 after it is a stray. The complete `c VS16 U+20E3` widens to `[2,0,0]`. |
 | **K₂**: keycap-no-VS16    | `s = c U+20E3`, `c ∈ {# * 0-9}`             | `[1,0]`   | without the VS16 the keycap is text presentation.                                                                                 |
-| **S**: lone skin tone     | `s = c`, `c ∈ {1F3FB..1F3FF}`               | `[1]`     | a skin-tone modifier is a 0-width combining mark; a lone one is one cell.                                                         |
+| **S**: lone skin tone     | `s = c`, `c ∈ {1F3FB..1F3FF}`               | `[2]`     | a skin-tone modifier is a 0-width combining mark; a lone one is a 2-cell swatch (matching unicode-width's `Emoji_Modifier`).        |
 
 These are deliberate, Ghostty-aligned terminal overrides, not defects. They are the `ρ` keycap arm and the `w₁` skin-tone arm of the formal model.
 
@@ -461,8 +483,8 @@ These are deliberate, Ghostty-aligned terminal overrides, not defects. They are 
 
 | rule                                                     | signature                   | locked by                                                   |
 | ---                                                      | ---                         | ---                                                         |
-| halfwidth sound marks never continue a run (Invariant 1) | `❤ﾞ` = `[1,1]`, not `[1,0]` | `tests::halfwidth_sound_mark_does_not_attach_to_emoji_base` |
-| a selector attaches per `ExtPict`, widens per `Emoji`    | `vs_base` ≠ `vs_target`     | `tests::emoji_predicates_classify_selectors_and_bases`      |
+| halfwidth sound marks never continue a run (Invariant 1) | `❤ﾞ` = `[1,1]`, not `[1,0]` | `tests::width::halfwidth_sound_mark_does_not_attach_to_emoji_base` |
+| a selector attaches per `ExtPict`, widens per `Emoji`    | `vs_base` ≠ `vs_target`     | `tests::emoji::emoji_predicates_classify_selectors_and_bases`      |
 
 ### Terminal-only rules
 
@@ -470,13 +492,13 @@ Behaviours the layers above do not cover, plus the write-order API surface a str
 
 #### Canonical composition (grapheme-breaker decision)
 
-`composes_precomposed(base, mark)`: does `base` + `mark` have a Unicode canonical precomposed form (`e`+U+0301 forms `é`)? A renderer inserts the ZWSP grapheme break only when this is true; a non-composing base (`◌`, symbols, CJK) keeps its grapheme intact so the GPOS mark anchor still positions the mark over the base. Scoped to the combining diacritical marks U+0300..=U+036F (the `ccmp` block); emoji selectors and Hangul jamo are excluded.
+`has_precomposed(base, mark)`: does `base` + `mark` have a Unicode canonical precomposed form (`e`+U+0301 forms `é`)? A renderer inserts the ZWSP grapheme break only when this is true; a non-composing base (`◌`, symbols, CJK) keeps its grapheme intact so the GPOS mark anchor still positions the mark over the base. Scoped to the combining diacritical marks U+0300..=U+036F (the `ccmp` block); emoji selectors and Hangul jamo are excluded.
 
-Locked by `tests::composes_precomposed_scopes_to_diacritics`.
+Locked by `tests::emoji::has_precomposed_scopes_to_diacritics`.
 
 #### CJK width mode table
 
-`cell_width` packs an extra `AMBIGUOUS` bit (bit 8 of the `u16` `Properties`, baked by `build.rs` for the EAW "A" set, and via `CodePointMapData` on the ICU runtime path). When the global `cjk_width()` flag is set (`set_cjk_width(true)`), a width-1 Ambiguous char becomes 2 cells:
+`cell_width` packs an extra `AMBIGUOUS` bit (bit 6 of the `u16` `Properties`, baked by `build.rs` for the EAW "A" set, and via `CodePointMapData` on the ICU runtime path). When the global `cjk_width()` flag is set (`set_cjk_width(true)`), a width-1 Ambiguous char becomes 2 cells:
 
 | text           | default (`cjk_width = false`) | CJK mode (`true`) |
 | ---            | ---                           | ---               |
@@ -487,7 +509,7 @@ Locked by `tests::composes_precomposed_scopes_to_diacritics`.
 
 It matches `wcwidth` under a CJK locale and Ghostty's `cjk_width`; the default keeps Ambiguous at 1 so the grid stays in sync with a non-CJK `wcwidth`, and a renderer's Enclosed-Alphanumerics scale-down keeps the ink inside the 1-cell box.
 
-Locked by `tests::cjk_width_makes_ambiguous_wide`, which serialises against the table-cross-check tests that read the same global.
+Locked by `tests::width::cjk_width_makes_ambiguous_wide`, which serialises against the table-cross-check tests that read the same global.
 
 #### Hangul jamo and syllable widths
 
@@ -501,17 +523,17 @@ L jamo (U+1100) is 2 cells; V/T jamo (U+1160..=U+11FF) are zero-width continuati
 | `U+1100 U+1161 U+11A8` (L+V+T) | `[2, 0, 0]`   |
 | `가` (LV) / `각` (LVT)           | `[2]`         |
 
-Locked by `tests::hangul_jamo_and_syllable_widths`.
+Locked by `tests::width::hangul_jamo_and_syllable_widths`.
 
 #### Cell/char walkers
 
 Three char-index walkers over the precomputed `cell_widths` vector: a renderer's run char-range boundaries (floor/ceil/end):
 
-- `cell_col_char_from_widths(w, col)`: the glyph STARTING at (or containing) `col`, skipping 0-width continuations (floor).
-- `cell_col_char_ceil_from_widths(w, col)`: the first glyph at or past `col` (ceil; a 0-width char at the boundary is included).
-- `cell_col_char_end_from_widths(w, col)`: one past the glyph ENDING at `col`, including its trailing 0-width continuations. The boundary is inclusive (`cell + w >= col`, not `>`), so a glyph whose cell range ends exactly at `col` is included (the 2-cell ZWJ-family run-end case).
+- `TextWidths::char_at(col)`: the glyph STARTING at (or containing) `col`, skipping 0-width continuations (floor).
+- `TextWidths::char_ceil(col)`: the first glyph at or past `col` (ceil; a 0-width char at the boundary is included).
+- `TextWidths::char_end(col)`: one past the glyph ENDING at `col`, including its trailing 0-width continuations. The boundary is inclusive (`cell + w >= col`, not `>`), so a glyph whose cell range ends exactly at `col` is included (the 2-cell ZWJ-family run-end case).
 
-These own every cell/char boundary in one place, so grid width (not font advance) propagates through a renderer's run layout. The byte-level counterparts (`cell_col_byte_widths`, `cell_col_byte_from_widths`, `cell_col_byte_ceil_from_widths`) and the grapheme tails (`grapheme_end_from_widths`, `grapheme_tail_end_from_widths`) are locked by `tests::cell_col_char_boundaries_floor_ceil_end`, `tests::cell_col_byte_widths_steps_over_merged_emoji` and `tests::cell_col_boundaries_past_end`.
+These own every cell/char boundary in one place, so grid width (not font advance) propagates through a renderer's run layout. The byte-level counterparts (`cell_col_byte_widths`, `TextWidths::byte_at`, `TextWidths::byte_ceil`) and the grapheme tails (`TextWidths::grapheme_end`, `TextWidths::grapheme_tail_end`) are locked by `tests::columns::cell_col_char_boundaries_floor_ceil_end`, `tests::columns::cell_col_byte_widths_steps_over_merged_emoji` and `tests::columns::cell_col_boundaries_past_end`.
 
 #### Write-order API surface
 
@@ -520,12 +542,12 @@ Width is not a function of text alone (§Theorem 1 of the formal model). The cra
 | item                                     | purpose                                                              |
 | ---                                      | ---                                                                  |
 | `EmojiTrace` + `SplitBoundaries`         | record the boundary trace `B` and flush set `F` as bytes are written |
-| `split_widths(text, &boundaries, start)` | the pure `W`: `correct_F(seg(B, text))`                              |
+| `boundaries.widths(text, start)`         | the pure `W`: `correct_F(seg(B, text))`                              |
 | `classify_cell(..)`                      | the cursor advance of one print, from the live state                 |
 | `wrap_width(cell, dfa_w)`                | the autowrap width (≥ the cursor advance)                            |
-| `splice_offset(t, pos, end, diff)`       | the edit splice that maintains `fb`                                  |
+| `splice_offset(t, pos, end, diff)`       | the edit splice that maintains `markers`                                  |
 
-`fb` is sparse (a sorted `(byte_offset, flags)` list) and carries three bits: 0 = fresh base (a control closed the prior scope), 1 = re-open boundary (print-time only), 2 = fresh base an ICH shifted right. Bit 2 exists so a standalone mark that an insert pushed past a non-space predecessor still keeps its own cell; `clear_fresh_range` drops fresh/ICH bits at a mark that ends up attaching.
+`markers` is sparse (a sorted `(byte_offset, marker)` list) and each marker carries the `Boundary` flags: `FRESH` (a control closed the prior scope), `REOPEN` (a re-open boundary, print-time only), `ICH` (a fresh base an ICH shifted right). `ICH` exists so a standalone mark that an insert pushed past a non-space predecessor still keeps its own cell; `clear_fresh_range` drops the fresh/ICH flags at a mark that ends up attaching.
 
 The three terminal overrides (K₁/K₂/S) narrow the catalogue:
 
@@ -536,7 +558,7 @@ The three terminal overrides (K₁/K₂/S) narrow the catalogue:
 \mathsf{K_2}(s) &\equiv \exists\, c \in \{ \#,\ *,\ 0..9 \}:\ s = c\ U{+}20E3
   & w &= [1,0] \\
 \mathsf{S}(s)   &\equiv \exists\, c \in [U{+}1F3FB, U{+}1F3FF]:\ s = c
-  & w &= [1]
+  & w &= [2]
 \end{aligned}
 ```
 

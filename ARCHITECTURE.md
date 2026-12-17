@@ -7,7 +7,7 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 - `vtty`: the parser facade over `vtty_core`, plus the feature-gated wire protocols.
 - `vtty_core`: the irreducible core; the `Perform`/`Event`/`Recording` contract, terminal model types, the byte-cursor `State` sink, and the winit-free keyboard model + encoders. Shared with `vtty_codec`.
 - `vtty_simd`: SWAR + SIMD byte-scanning and UTF-8 transcoding primitives (byte classes, boundary scans, runtime SIMD dispatch) shared by `vtty` and `vtty_width`.
-- `vtty_width`: the three-layer display cell-width model; per-char width (Layer 1), the emoji DFA (Layer 2), and the write-order derived width (`write_order`, Layer 3), plus the byte/cell walkers.
+- `vtty_width`: the three-layer display cell-width model; per-char width (Layer 1), the emoji DFA (Layer 2), and the write-order derived width (`write_order`, Layer 3), plus the `TextWidths` column/byte/grapheme mapping.
 - `vtty_status`: `OSC 7501` Program Status Protocol.
 - `vtty_codec`: `no_std` binary `Encode`/`Decode` codec (generic + `vtty_core` impls) *(experimental)*.
 - `vtty_grapheme`: UAX #29 grapheme cluster segmentation *(experimental)*.

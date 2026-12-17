@@ -26,6 +26,13 @@
 //!   on x86, NEON on aarch64, SIMD128 on wasm32), plus scalar `Fallback` kernels.
 //!   Without it, the SWAR path still works.
 //! - `transcode`: SIMD UTF-8 to UTF-32 transcode. Implies `simd`.
+//!
+//! ## Formal verification
+//!
+//! The byte scanners are formalized and proved in Lean 4 under
+//! [`proofs/`](https://github.com/pindash-io/vtty/tree/main/proofs)
+//! (`Simd.Swar` / `Simd.Lanes`): each SWAR/SIMD mask is exact, complete,
+//! first-hit-sound, and high-bits-only against its scalar predicate.
 #![forbid(unsafe_code)]
 #![no_std]
 #![deny(missing_docs)]
