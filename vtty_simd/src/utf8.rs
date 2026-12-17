@@ -21,24 +21,17 @@ pub(crate) static SHUFUTF8: ShufTable = ShufTable(build_shufutf8());
 /// 4096 × (shuffle index, consumed bytes).
 pub(crate) static UTF8BIGINDEX: [[u8; 2]; 4096] = build_utf8bigindex();
 
-/// Lexicographic rank of a 6-tuple of 1..=2 (indices 0..=63).
-const fn rank6(s: [u8; 6]) -> u8 {
-    ((s[0] - 1) << 5)
-        + ((s[1] - 1) << 4)
-        + ((s[2] - 1) << 3)
-        + ((s[3] - 1) << 2)
-        + ((s[4] - 1) << 1)
-        + (s[5] - 1)
-}
-
-/// Lexicographic rank of a 4-tuple of 1..=3 (indices 64..=144).
-const fn rank4(s: [u8; 4]) -> u8 {
-    64 + (s[0] - 1) * 27 + (s[1] - 1) * 9 + (s[2] - 1) * 3 + (s[3] - 1)
-}
-
-/// Lexicographic rank of a 3-tuple of 1..=4 (indices 145..=208).
-const fn rank3(s: [u8; 3]) -> u8 {
-    145 + (s[0] - 1) * 16 + (s[1] - 1) * 4 + (s[2] - 1)
+/// Lexicographic rank of an `N`-tuple in `(1..=radix)^N`, offset by `base`.
+const fn rank<const N: usize>(base: u8, radix: u8, s: [u8; N]) -> u8 {
+    // Horner's method over the radix digits, so one loop replaces the three
+    // fixed-arity tables (2^6, 3^4, 4^3).
+    let mut r = 0_u8;
+    let mut i = 0;
+    while i < N {
+        r = r * radix + (s[i] - 1);
+        i += 1;
+    }
+    base + r
 }
 
 /// Byte size of each code point, as the gaps between the set bits of the
@@ -70,10 +63,12 @@ const fn codepoint_count(mask: u32) -> u8 {
 pub(crate) const fn classify(mask: u32) -> (u8, u8) {
     match (codepoint_count(mask), codepoint_sizes(mask)) {
         (6.., [a @ ..=2, b @ ..=2, c @ ..=2, d @ ..=2, e @ ..=2, f @ ..=2, ..]) => {
-            (rank6([a, b, c, d, e, f]), a + b + c + d + e + f)
+            (rank(0, 2, [a, b, c, d, e, f]), a + b + c + d + e + f)
         }
-        (4.., [a @ ..=3, b @ ..=3, c @ ..=3, d @ ..=3, ..]) => (rank4([a, b, c, d]), a + b + c + d),
-        (3.., [a @ ..=4, b @ ..=4, c @ ..=4, ..]) => (rank3([a, b, c]), a + b + c),
+        (4.., [a @ ..=3, b @ ..=3, c @ ..=3, d @ ..=3, ..]) => {
+            (rank(64, 3, [a, b, c, d]), a + b + c + d)
+        }
+        (3.., [a @ ..=4, b @ ..=4, c @ ..=4, ..]) => (rank(145, 4, [a, b, c]), a + b + c),
         _ => (209, 12),
     }
 }
