@@ -10,7 +10,7 @@ package proofs
 
 @[default_target]
 lean_lib Simd where
-  roots := #[`Simd.Swar, `Simd.Lanes]
+  roots := #[`Simd.Swar, `Simd.Simd]
 
 @[default_target]
 lean_lib Width
