@@ -12,7 +12,7 @@ lake build
 ## Libraries
 
 - **`Simd`** — the SWAR/SIMD byte scanners from `vtty_simd` (`Simd.Swar`,
-  `Simd.Lanes`), modeled as pure `BitVec 64` functions and proved exact,
+  `Simd.Simd`), modeled as pure `BitVec 64` functions and proved exact,
   complete, first-hit-sound, and high-bits-only against their scalar
   predicates.
 - **`Width`** — the three-layer width model from `vtty_width` (`WIDTH-MODEL.md`):
