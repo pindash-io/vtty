@@ -8,7 +8,7 @@
 // Included (not a normal module) so both compile the same code; the
 // differential test `baked_agrees_with_icu` pins the agreement.
 // It relies on the includer's `icu_properties::props::{EastAsianWidth,
-// GeneralCategory, GraphemeClusterBreak}` imports.
+// GeneralCategory, GraphemeClusterBreak, IndicSyllabicCategory}` imports.
 
 /// Returns true if `cp` is one of unicode-width's curated zero-width
 /// format/spacing marks that the raw Unicode properties (GC /
@@ -99,6 +99,28 @@ const fn gcb_symbol(gcb: GraphemeClusterBreak, is_ext_pict: bool) -> u8 {
         GraphemeClusterBreak::T => 11,
         GraphemeClusterBreak::LV => 12,
         GraphemeClusterBreak::LVT => 13,
+        _ => 0,
+    }
+}
+
+/// Folds the full 37-value ICU4X `IndicSyllabicCategory` to the four `Insc` classes the
+/// terminal's joins predicate needs (bits 11-12 of the composite).
+const fn insc_fold(insc: IndicSyllabicCategory) -> u16 {
+    use IndicSyllabicCategory as I;
+    match insc {
+        I::VowelDependent => 1,
+        I::Virama | I::InvisibleStacker | I::ConsonantPrecedingRepha => 2,
+        I::ToneMark
+        | I::ToneLetter
+        | I::Bindu
+        | I::Nukta
+        | I::Visarga
+        | I::PureKiller
+        | I::ConsonantSubjoined
+        | I::ConsonantSucceedingRepha
+        | I::GeminationMark
+        | I::CantillationMark
+        | I::RegisterShifter => 3,
         _ => 0,
     }
 }

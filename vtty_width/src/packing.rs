@@ -7,7 +7,7 @@
 // Included (not a normal module); it has no dependencies.
 
 // Bit layout: 0-3 emoji flags, 4-5 display width, 6 EAW Ambiguous,
-// 7-10 grapheme cluster break symbol.
+// 7-10 grapheme cluster break symbol, 11-12 folded Insc.
 const EMOJI: u16 = 1 << 0;
 const EMOJI_PRESENTATION: u16 = 1 << 1;
 const EMOJI_MODIFIER: u16 = 1 << 2;
@@ -20,3 +20,6 @@ const AMBIGUOUS: u16 = 1 << 6;
 const GCB_SHIFT: u16 = 7;
 #[allow(dead_code, reason = "only the Properties accessors consume the masks")]
 const GCB_MASK: u16 = 0b1111;
+const INSC_SHIFT: u16 = 11;
+#[allow(dead_code, reason = "only the Properties accessors consume the masks")]
+const INSC_MASK: u16 = 0b11;

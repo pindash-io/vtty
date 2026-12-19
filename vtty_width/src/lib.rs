@@ -97,8 +97,9 @@ pub use grapheme::{
 /// on `parley_emoji` directly.
 pub use parley_emoji::{EmojiDFA, EmojiPresentationStyle, EmojiSegmentationCategory};
 pub use properties::{
-    Gcb, Properties, cell_width, cell_width_cjk, cjk_fast_width, emoji_fast_width, has_precomposed,
-    is_zero_width, is_zero_width_cjk, pua_fast_width, pua_fast_width_cjk, vs_width,
+    Gcb, Insc, Properties, cell_width, cell_width_cjk, cjk_fast_width, emoji_fast_width,
+    has_precomposed, is_zero_width, is_zero_width_cjk, pua_fast_width, pua_fast_width_cjk,
+    vs_width,
 };
 pub use width::{
     TextWidths, cell_advance, cell_col_byte_widths, cell_width_sum, cell_widths,
