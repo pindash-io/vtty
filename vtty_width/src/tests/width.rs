@@ -34,7 +34,6 @@ fn cjk_pua_fast_paths_resolve_without_a_backend() {
     assert_eq!(cell_widths("\u{E000}"), vec![1]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cjk_width_makes_ambiguous_wide() {
     let _guard = cjk_guard();
@@ -70,7 +69,6 @@ fn supplemental_arrows_a_are_narrow() {
     assert_eq!(cell_width('\u{2800}'), Some(1)); // ⠀ (Braille)
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn supplemental_arrows_a_stay_narrow_in_cjk_mode() {
     let _guard = cjk_guard();
@@ -82,7 +80,6 @@ fn supplemental_arrows_a_stay_narrow_in_cjk_mode() {
     }
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn is_zero_width_covers_continuations_and_controls() {
     // Combining, VS15/VS16, ZWJ, tags: grapheme continuations.
@@ -102,7 +99,6 @@ fn is_zero_width_covers_continuations_and_controls() {
     assert!(!is_zero_width('👍'));
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn combining_vs_spacing_acute() {
     // U+0301 attaches (0); U+00B4 and U+0060 are spacing modifiers (1 each).
@@ -117,7 +113,6 @@ fn combining_vs_spacing_acute() {
     assert_eq!(cell_widths(" \u{60}"), vec![1, 1]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn khmer_signs_keep_the_cell_model() {
     // Khmer spacing vowels ា ោ (Mc) are one cell (wcwidth); the non-spacing
@@ -131,7 +126,6 @@ fn khmer_signs_keep_the_cell_model() {
     assert_eq!(cell_widths("\u{178A}\u{17C4}"), vec![1, 1]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn spacing_marks_are_one_width() {
     // Spacing marks (Mc) advance one cell, matching wcwidth.
@@ -142,7 +136,6 @@ fn spacing_marks_are_one_width() {
     assert_eq!(cell_width('\u{0E33}'), Some(1)); // ำ
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn myanmar_signs_keep_the_cell_model() {
     // Myanmar medials/vowels (Mc) are one cell (wcwidth); the asat (Mn) is zero.
@@ -155,7 +148,6 @@ fn myanmar_signs_keep_the_cell_model() {
     assert_eq!(cell_widths("\u{1010}\u{1031}\u{102C}"), vec![1, 1, 1]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cell_widths_from_codepoints_matches_str() {
     // The code point path must agree with the `&str` path on every shape below.
@@ -177,7 +169,6 @@ fn cell_widths_from_codepoints_matches_str() {
     }
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn text_default_emoji_stay_one_cell() {
     // ❤ U+2764 is Emoji=Yes but Emoji_Presentation=No: one cell until VS16 or
@@ -195,7 +186,6 @@ fn text_default_emoji_stay_one_cell() {
     assert_eq!(cell_widths("👍\u{301}"), vec![2, 0]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cell_widths_merges_vs16_and_zwj_emoji() {
     // A text-default emoji (Emoji=Yes, Emoji_Presentation=No) is one cell
@@ -263,7 +253,6 @@ fn cell_widths_merges_vs16_and_zwj_emoji() {
     );
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn vs15_breaks_a_zwj_family() {
     // UTS #51 §2.7.1: a VS15 on the last family member splits the family
@@ -299,7 +288,6 @@ fn vs15_breaks_a_zwj_family() {
 ///
 /// Halfwidth space, CJK, an emoji, a ZWJ family, a mahjong tile and `👍`, nine
 /// cells in all.
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn zwj_family_plus_mahjong_and_halfwidth_space_widths() {
     let prefix = "\u{FFA0}界😞👨\u{200D}👩🀍👍";
@@ -311,7 +299,6 @@ fn zwj_family_plus_mahjong_and_halfwidth_space_widths() {
 ///
 /// L jamo is wide, V/T jamo are zero-width continuations, precomposed
 /// syllables are 2 cells, and a lone V/T jamo keeps 1 cell.
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn hangul_jamo_and_syllable_widths() {
     // Single-char base widths.
@@ -335,7 +322,6 @@ fn hangul_jamo_and_syllable_widths() {
     assert_eq!(cell_widths("가각"), vec![2, 2]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn control_and_format_chars_are_zero_width() {
     // A lone control or format char is invisible (0), not a lone mark (1).
@@ -349,7 +335,6 @@ fn control_and_format_chars_are_zero_width() {
     assert_eq!(cell_widths("¡\0\u{0301}"), vec![1, 0, 1]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn hangul_v_jamo_does_not_attach_to_non_hangul_base() {
     // V jamo attaches only to L/LV (GB6/GB7); after any other base it is
@@ -360,7 +345,6 @@ fn hangul_v_jamo_does_not_attach_to_non_hangul_base() {
     assert_eq!(cell_widths("\u{1160}\u{11A8}"), vec![1, 0]); // lone V + T
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn lone_zwj_is_ignored() {
     // A standalone ZWJ is a degenerate joiner: zero cells (the cell grid
@@ -378,7 +362,6 @@ fn lone_zwj_is_ignored() {
     assert_eq!(cell_widths("\u{0301}"), vec![1]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn mark_after_space_followed_by_mark_is_standalone() {
     // A mark after a space attaches to it, unless another mark follows: the
@@ -393,7 +376,6 @@ fn mark_after_space_followed_by_mark_is_standalone() {
     assert_eq!(cell_widths("\u{0320}\u{0320}\u{FF76}"), vec![1, 0, 1]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn halfwidth_katakana_sound_marks_are_one_cell() {
     // U+FF9E/U+FF9F are Grapheme_Extend but render as 1 halfwidth cell; the
@@ -408,7 +390,6 @@ fn halfwidth_katakana_sound_marks_are_one_cell() {
     assert_eq!(cell_widths("か\u{3099}"), vec![2, 0]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn halfwidth_sound_mark_does_not_attach_to_emoji_base() {
     // U+FF9E/U+FF9F are Grapheme_Extend but stay independent halfwidth
@@ -436,7 +417,6 @@ fn tui_symbols_are_single_cell() {
     }
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn starship_glyph_widths() {
     // The starship default-prompt glyph vocabulary: width-2 emoji and
@@ -476,7 +456,6 @@ fn starship_glyph_widths() {
     assert_eq!(cell_widths("\u{2195}\u{FE0F}"), vec![2, 0]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn stray_zwj_after_non_emoji_does_not_swallow_next() {
     // A ZWJ after a CJK char is a stray joiner (DFA Start rejects it): the
@@ -487,7 +466,6 @@ fn stray_zwj_after_non_emoji_does_not_swallow_next() {
     assert_eq!(cell_widths("a\u{200D}👍"), vec![1, 0, 2]);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn tibetan_vowel_signs_attach_but_tsek_is_punctuation() {
     // Tibetan vowel signs and the subjoined consonant are 0-width marks; the
@@ -502,7 +480,6 @@ fn tibetan_vowel_signs_attach_but_tsek_is_punctuation() {
     assert_eq!(cell_widths("ཤེལ་སྒོ་ཟ་ནས་ང་ན་གི་མ་རེད།").iter().sum::<usize>(), 21);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn regional_indicators_are_full_width_even_isolated() {
     // A pair forms a 2-cell flag (the 2nd RI is absorbed); a lone RI keeps 2

@@ -24,7 +24,7 @@
 | [`vtty_simd`](vtty_simd)     | SIMD byte scanning and UTF-8 transcoding.                |
 | [`vtty_core`](vtty_core)     | `Perform` contract and terminal model types.             |
 | [`vtty_status`](vtty_status) | OSC 7501 Program Status Protocol.                        |
-| [`vtty_width`](vtty_width)   | Unicode 18.0 display cell widths and emoji segmentation. |
+| [`vtty_width`](vtty_width)   | Unicode 18.0 display cell widths, emoji and grapheme cluster segmentation. |
 
 ### Experimental
 
@@ -33,7 +33,6 @@
 | crate                            | purpose                                    |
 | -------------------------------- | ------------------------------------------ |
 | [`vtty_codec`](vtty_codec)       | Compact `no_std` binary `Encode`/`Decode`. |
-| [`vtty_grapheme`](vtty_grapheme) | UAX #29 grapheme cluster segmentation.     |
 | [`vtty_screen`](vtty_screen)     | Minimal cell-grid terminal screen.         |
 | [`vtty_ffi`](vtty_ffi)           | C ABI bindings over the parser.            |
 

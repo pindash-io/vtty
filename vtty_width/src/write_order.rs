@@ -1,12 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Layer 3 of the width model.
+//! Layer 3 of the width model: cell width from write order.
 //!
-//! Cell width from write order.
-//!
-//! A control resets the scope of the whole-text [`crate::cell_widths`] DFA, so
-//! the same text can carry different widths. See §3.2/§3.3 of the
+//! A control resets the whole-text [`crate::cell_widths`] DFA scope, so the
+//! same text can carry different widths. See §3.2/§3.3 of the
 //! [width model](crate::_documentation::width_model).
 
 use alloc::vec;
@@ -320,8 +318,11 @@ pub const fn classify_cell(
 /// `max(cell, dfa_w)`.
 #[inline]
 #[must_use]
-pub fn wrap_width(cell: usize, dfa_w: Option<usize>) -> usize {
-    dfa_w.map_or(cell, |w| cell.max(w))
+pub const fn wrap_width(cell: usize, dfa_w: Option<usize>) -> usize {
+    match dfa_w {
+        Some(w) if w > cell => w,
+        _ => cell,
+    }
 }
 
 #[cfg(test)]
@@ -330,7 +331,6 @@ mod tests {
 
     use super::*;
 
-    #[cfg(any(feature = "baked", feature = "icu"))]
     #[test]
     fn widths_controls_are_zero_cells() {
         // A control byte is zero cells; the printable-ASCII fast path must not
@@ -340,7 +340,6 @@ mod tests {
         assert_eq!(SplitBoundaries::default().widths("a\u{1b}b", 0), vec![1, 0, 1]);
     }
 
-    #[cfg(any(feature = "baked", feature = "icu"))]
     #[test]
     fn widths_matches_theorem_1() {
         // E1 = P(👍) P(ZWJ) P(👍); no boundary, so the second 👍 is a 0-cell
@@ -355,7 +354,6 @@ mod tests {
         assert_eq!(b.widths(text, 0), vec![2, 0, 2]);
     }
 
-    #[cfg(any(feature = "baked", feature = "icu"))]
     #[test]
     fn widths_breaks_a_zwj_family_on_vs15() {
         // Layer 3 agrees with the DFA; a VS15 on the last member splits the family
@@ -365,7 +363,6 @@ mod tests {
         assert_eq!(crate::cell_widths(text), vec![2, 0, 0, 0, 1, 0]);
     }
 
-    #[cfg(any(feature = "baked", feature = "icu"))]
     #[test]
     fn correct_flushes_unwidens_a_reped_base() {
         // ❤ is text-default (native width 1), but its trailing ZWJ widens it
@@ -427,7 +424,6 @@ mod tests {
     ///    widths.
     /// 4. Both `cjk_width = false` and `cjk_width = true` modes maintain all
     ///    invariants.
-    #[cfg(any(feature = "baked", feature = "icu"))]
     #[test]
     fn fuzz_emoji_trace_invariants_and_edits() {
         const TOKENS: [&str; 40] = [

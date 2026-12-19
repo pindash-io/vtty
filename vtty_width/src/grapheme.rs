@@ -3,14 +3,14 @@
 
 //! UAX #29 grapheme cluster segmentation with terminal cell widths.
 //!
-//! Per-cluster widths come from [`vtty_width`]. Implements the GB1–GB13 rules
+//! Per-cluster widths come from the cell-width layer ([`cell_width_sum`]). Implements the GB1–GB13 rules
 //! over its [`Gcb`] property (`Extended_Pictographic` folded in as
 //! [`Gcb::ExtPict`]).
 //!
 //! ## Usage
 //!
 //! ```
-//! use vtty_grapheme::{cluster_widths, graphemes};
+//! use vtty_width::{cluster_widths, graphemes};
 //!
 //! let text = "👨‍👩‍👧 e\u{301} 泳";
 //!
@@ -25,7 +25,8 @@
 #![forbid(unsafe_code)]
 
 use vtty_simd::Scanner;
-use vtty_width::Gcb;
+
+use crate::Gcb;
 
 /// A grapheme cluster.
 ///
@@ -243,7 +244,7 @@ impl Iterator for ClusterWidths<'_> {
     #[inline]
     fn next(&mut self) -> Option<usize> {
         let cluster = self.graphemes.next()?;
-        Some(vtty_width::cell_width_sum(cluster.as_str(self.text)))
+        Some(crate::cell_width_sum(cluster.as_str(self.text)))
     }
 }
 
@@ -318,7 +319,7 @@ const fn breaks_between(left: Gcb, right: Gcb, gb11: Gb11, ri: u32) -> bool {
 
 /// Segments `text` into extended grapheme clusters (UAX #29, rule-based).
 ///
-/// Uses `vtty_width`'s GCB property (the baked table by default) and
+/// Uses the baked GCB property and
 /// allocates nothing. Printable-ASCII runs take a per-byte fast path, even
 /// inside otherwise non-ASCII strings.
 pub const fn graphemes(text: &str) -> Graphemes<'_> {
@@ -338,7 +339,7 @@ pub const fn graphemes(text: &str) -> Graphemes<'_> {
 
 /// Per-cluster display cell width.
 ///
-/// [`vtty_width::cell_width_sum`] of each grapheme cluster in `text`.
+/// [`crate::cell_width_sum`] of each grapheme cluster in `text`.
 pub const fn cluster_widths(text: &str) -> ClusterWidths<'_> {
     ClusterWidths { graphemes: graphemes(text), text }
 }
@@ -350,7 +351,7 @@ pub fn cluster_count(text: &str) -> usize {
 }
 
 /// The total display cell width of `text`, summed per cluster; equals
-/// [`vtty_width::cell_width_sum`].
+/// [`crate::cell_width_sum`].
 #[must_use]
 pub fn cluster_width_sum(text: &str) -> usize {
     // The printable-ASCII fast path gives every byte one cell.
@@ -359,8 +360,3 @@ pub fn cluster_width_sum(text: &str) -> usize {
     }
     cluster_widths(text).sum()
 }
-
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod tests_differential;

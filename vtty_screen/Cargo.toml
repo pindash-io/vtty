@@ -12,7 +12,6 @@ publish = false
 
 [dependencies]
 vtty_core.workspace = true
-vtty_grapheme.workspace = true
 vtty_width.workspace = true
 
 bitflags.workspace = true

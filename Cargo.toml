@@ -4,7 +4,6 @@ members = [
     "vtty_core",
     "vtty_codec",
     "vtty_width",
-    "vtty_grapheme",
     "vtty_status",
     "vtty_screen",
     "vtty_ffi",
@@ -31,7 +30,6 @@ vtty_core = { path = "vtty_core", version = "0.3.0", default-features = false }
 vtty_status = { path = "vtty_status", version = "0.3.0" }
 vtty_width = { path = "vtty_width", version = "0.3.0" }
 vtty_codec = { path = "vtty_codec", version = "0.3.0" }
-vtty_grapheme = { path = "vtty_grapheme", version = "0.3.0" }
 vtty_screen = { path = "vtty_screen", version = "0.3.0" }
 
 # Optional SIMD ground-state run classifier.

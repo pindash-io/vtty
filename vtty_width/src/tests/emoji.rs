@@ -5,7 +5,6 @@
 
 use crate::*;
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn emoji_predicates_classify_selectors_and_bases() {
     // Selector classification.
@@ -48,7 +47,6 @@ fn emoji_predicates_classify_selectors_and_bases() {
     assert_eq!(Selector::Zwj.target_width('👍'), None);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn has_precomposed_scopes_to_diacritics() {
     use crate::has_precomposed;

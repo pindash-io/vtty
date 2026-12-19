@@ -1,3 +1,6 @@
+// Copyright © Fangdun Tsai <fundon@pindash.io>
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
 //! Emoji-presentation check scratchpad.
 //!
 //! Prints `cell_width` vs the CJK and emoji fast-width probes for a few

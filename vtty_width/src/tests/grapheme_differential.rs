@@ -1,16 +1,22 @@
+// Copyright © Fangdun Tsai <fundon@pindash.io>
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
 //! Differential tests against ICU4X's `GraphemeClusterSegmenter` (the UAX #29
 //! reference implementation), locking the direct-code GB rules to conformance.
 
+use alloc::string::String;
+use alloc::vec::Vec;
+
 use icu_segmenter::GraphemeClusterSegmenter;
 
-use super::*;
+use crate::grapheme::*;
 
 fn icu_boundaries(text: &str) -> Vec<usize> {
     GraphemeClusterSegmenter::new().segment_str(text).collect()
 }
 
 fn vtty_boundaries(text: &str) -> Vec<usize> {
-    let mut v = vec![0];
+    let mut v = alloc::vec![0];
     v.extend(graphemes(text).map(|g| g.end()));
     v
 }

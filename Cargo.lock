@@ -1191,23 +1191,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "vtty_grapheme"
-version = "0.3.0"
-dependencies = [
- "criterion",
- "icu_segmenter",
- "vtty_simd",
- "vtty_width",
-]
-
-[[package]]
 name = "vtty_screen"
 version = "0.3.0"
 dependencies = [
  "bitflags",
  "vtty",
  "vtty_core",
- "vtty_grapheme",
  "vtty_width",
 ]
 
@@ -1233,8 +1222,10 @@ name = "vtty_width"
 version = "0.3.0"
 dependencies = [
  "bitflags",
+ "criterion",
  "icu_normalizer",
  "icu_properties",
+ "icu_segmenter",
  "packtab",
  "parley_emoji",
  "unicode-width",

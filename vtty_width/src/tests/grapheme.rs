@@ -1,7 +1,10 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use super::*;
+use alloc::vec::Vec;
+
+use crate::cell_width_sum;
+use crate::grapheme::*;
 
 fn clusters_vec(text: &str) -> Vec<&str> {
     graphemes(text).map(|g| g.as_str(text)).collect()
@@ -97,11 +100,7 @@ fn cluster_width_sum_equals_per_char_sum() {
         "Góa ē-tàng chia̍h po-lê, mā bē tio̍h-siong.",
         "私はガラスを食べられます。それは私を傷つけません。",
     ] {
-        assert_eq!(
-            cluster_width_sum(text),
-            vtty_width::cell_width_sum(text),
-            "mismatch for {text:?}"
-        );
+        assert_eq!(cluster_width_sum(text), cell_width_sum(text), "mismatch for {text:?}");
     }
 }
 
