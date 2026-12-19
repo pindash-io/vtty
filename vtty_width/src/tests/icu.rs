@@ -11,6 +11,7 @@ use alloc::vec::Vec;
 use icu_properties::props::{
     DefaultIgnorableCodePoint, EastAsianWidth, Emoji, EmojiModifier, EmojiModifierBase,
     EmojiPresentation, ExtendedPictographic, GeneralCategory, GraphemeClusterBreak,
+    IndicSyllabicCategory,
 };
 use icu_properties::{
     CodePointMapData, CodePointMapDataBorrowed, CodePointSetData, CodePointSetDataBorrowed,
@@ -31,6 +32,7 @@ const MOD_BASE_SET: CodePointSetDataBorrowed<'static> =
     CodePointSetData::new::<EmojiModifierBase>();
 const EXT_PICT: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<ExtendedPictographic>();
 const DI: CodePointSetDataBorrowed<'static> = CodePointSetData::new::<DefaultIgnorableCodePoint>();
+const INSC: CodePointMapDataBorrowed<'static, IndicSyllabicCategory> = CodePointMapData::new();
 
 /// Returns the full packed `Properties` value from the ICU4X runtime lookups,
 /// in one pass over the code point's properties.
@@ -56,6 +58,7 @@ fn pack_from_icu(ch: char) -> u16 {
         b |= AMBIGUOUS;
     }
     b |= (gcb_symbol(gcb, EXT_PICT.contains(ch)) as u16) << GCB_SHIFT;
+    b |= insc_fold(INSC.get(ch)) << INSC_SHIFT;
     b
 }
 

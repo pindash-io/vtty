@@ -95,6 +95,13 @@ impl Properties {
         Gcb::from_u8(((self.0 >> GCB_SHIFT) & GCB_MASK) as u8)
     }
 
+    /// Returns the folded [`Insc`] (the Indic syllable class).
+    #[inline]
+    #[must_use]
+    pub const fn insc(self) -> Insc {
+        Insc::from_u8(((self.0 >> INSC_SHIFT) & INSC_MASK) as u8)
+    }
+
     /// Returns true if `c` can start an emoji sequence, from these packed
     /// properties.
     ///
@@ -311,6 +318,44 @@ impl Gcb {
             13 => Self::LVT,
             14 => Self::ExtPict,
             _ => Self::Other,
+        }
+    }
+}
+
+/// Indic syllabic category, folded to the classes the terminal's syllable
+/// model needs.
+///
+/// The full 37-value property collapses to four classes because the joins
+/// predicate only cares whether a char joins the preceding or following base.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Insc {
+    /// A base: consonant, independent vowel, number, or anything else.
+    Base = 0,
+    /// A dependent vowel (postposed or preposed, disambiguated by position).
+    VowelDependent = 1,
+    /// A virama, coeng/stacker, or preceding-repha: joins the following base.
+    Virama = 2,
+    /// A dependent mark, tone letter, or subjoined consonant: joins the
+    /// preceding base.
+    Mark = 3,
+}
+
+impl Insc {
+    /// Returns the indic syllabic category of `c`.
+    #[inline(always)]
+    pub const fn get(c: char) -> Self {
+        Properties::get(c).insc()
+    }
+
+    /// Returns the category for the packed symbol `v` (0-3).
+    #[inline]
+    pub(crate) const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::VowelDependent,
+            2 => Self::Virama,
+            3 => Self::Mark,
+            _ => Self::Base,
         }
     }
 }
