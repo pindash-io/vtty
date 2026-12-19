@@ -13,18 +13,16 @@ include!("packing.rs");
 pub struct Properties(u16);
 
 impl Properties {
-    /// Returns the packed properties, from the baked table, the ICU4X runtime,
-    /// or a degenerate width-1 value when neither backend is compiled in.
+    /// Returns the packed properties from the baked table.
     #[inline(always)]
-    pub fn get(ch: char) -> Self {
-        cfg_select! {
-            feature = "baked" => Self(crate::baked::composite_get(ch as u32)),
-            feature = "icu" => Self::from_icu(ch),
-            _ => {
-                let _ = ch;
-                Self(1 << WIDTH_SHIFT)
-            }
-        }
+    pub const fn get(ch: char) -> Self {
+        Self(crate::baked::composite_get(ch as u32))
+    }
+
+    /// The raw packed value, for the ICU4X differential test.
+    #[cfg(test)]
+    pub(crate) const fn packed(self) -> u16 {
+        self.0
     }
 
     /// Returns true if the character has the `Emoji` property.
@@ -97,13 +95,6 @@ impl Properties {
         Gcb::from_u8(((self.0 >> GCB_SHIFT) & GCB_MASK) as u8)
     }
 
-    /// Returns the ICU4X runtime counterpart of the baked lookup (feature
-    /// `icu`).
-    #[cfg(feature = "icu")]
-    pub fn from_icu(ch: char) -> Self {
-        Self(crate::icu::pack_from_icu(ch))
-    }
-
     /// Returns true if `c` can start an emoji sequence, from these packed
     /// properties.
     ///
@@ -138,7 +129,20 @@ impl Properties {
     #[inline]
     #[must_use]
     pub fn standalone(self, c: char, next: Option<(u32, Self)>) -> (Option<usize>, bool) {
-        let w = self.cell_width(c);
+        self.standalone_cjk(c, crate::cjk_width(), next)
+    }
+
+    /// Returns `(width, standalone)` with the CJK ambiguous mode fixed, so the
+    /// result is a pure, const-evaluable function of `(c, cjk, next)`.
+    #[inline]
+    #[must_use]
+    pub const fn standalone_cjk(
+        self,
+        c: char,
+        cjk: bool,
+        next: Option<(u32, Self)>,
+    ) -> (Option<usize>, bool) {
+        let w = self.cell_width_cjk(c, cjk);
         let standalone = matches!(w, Some(1) | Some(2))
             && (if self.is_emoji_starter(c) {
                 // An emoji starter is standalone iff the next char does not
@@ -146,7 +150,10 @@ impl Properties {
                 // lookahead is interesting.
                 match next {
                     Some((cp2, p2)) if cp2 >= 0x80 => {
-                        let c2 = char::from_u32(cp2).unwrap_or(char::REPLACEMENT_CHARACTER);
+                        let c2 = match char::from_u32(cp2) {
+                            Some(c) => c,
+                            None => char::REPLACEMENT_CHARACTER,
+                        };
                         !self.continues_with(c, p2, c2)
                     }
                     _ => true,
@@ -160,10 +167,10 @@ impl Properties {
         (w, standalone)
     }
 
-    /// Returns [`cell_width`] for a non-ASCII char from these already-looked-up
-    /// properties.
+    /// Returns the width for a non-ASCII char with the CJK ambiguous mode
+    /// fixed, so the width is a pure, const-evaluable function of `(c, cjk)`.
     #[inline]
-    pub(crate) fn cell_width(self, c: char) -> Option<usize> {
+    pub(crate) const fn cell_width_cjk(self, c: char, cjk: bool) -> Option<usize> {
         // Terminal width overrides, where the Unicode tables disagree with the
         // terminal cell grid:
         match c {
@@ -182,7 +189,7 @@ impl Properties {
         if w <= 1 && self.is_emoji_presentation() {
             return Some(2);
         }
-        if w == 1 && self.is_ambiguous() && crate::cjk_width() {
+        if w == 1 && self.is_ambiguous() && cjk {
             return Some(2);
         }
         Some(w)
@@ -262,15 +269,8 @@ pub enum Gcb {
 impl Gcb {
     /// Returns the grapheme cluster break property of `c`.
     #[inline(always)]
-    pub fn get(c: char) -> Self {
-        cfg_select! {
-            feature = "baked" => Properties::get(c).gcb(),
-            feature = "icu" => Self::from_icu(c),
-            _ => {
-                let _ = c;
-                Self::Other
-            }
-        }
+    pub const fn get(c: char) -> Self {
+        Properties::get(c).gcb()
     }
 
     /// Returns true if this symbol is a C0 control, CR, or LF (GB4/GB5).
@@ -321,7 +321,19 @@ impl Gcb {
 #[inline]
 #[must_use]
 pub fn is_zero_width(c: char) -> bool {
-    !matches!(cell_width(c), Some(1) | Some(2))
+    is_zero_width_cjk(c, crate::cjk_width())
+}
+
+/// Returns true if a char takes no cell, with the CJK ambiguous mode fixed.
+///
+/// A combining mark, selector, ZWJ, skin tone, tag char or control. Unlike
+/// [`is_zero_width`], the CJK mode is a parameter rather than the global
+/// [`cjk_width`](crate::cjk_width) flag, so the result is a pure,
+/// const-evaluable function of `(c, cjk)`.
+#[inline]
+#[must_use]
+pub const fn is_zero_width_cjk(c: char, cjk: bool) -> bool {
+    !matches!(cell_width_cjk(c, cjk), Some(1) | Some(2))
 }
 
 /// Returns true if `base` + `mark` would be composed by the shaper into a
@@ -431,6 +443,18 @@ pub const fn cjk_fast_width(c: char) -> Option<usize> {
 #[must_use]
 #[doc(hidden)]
 pub fn pua_fast_width(c: char) -> Option<usize> {
+    pua_fast_width_cjk(c, crate::cjk_width())
+}
+
+/// Returns the width if `c` is in a Private Use Area, with the CJK ambiguous
+/// mode fixed.
+///
+/// Const-evaluable: unlike [`pua_fast_width`], the CJK mode is a parameter
+/// instead of the global [`cjk_width`](crate::cjk_width) flag.
+#[inline(always)]
+#[must_use]
+#[doc(hidden)]
+pub const fn pua_fast_width_cjk(c: char, cjk: bool) -> Option<usize> {
     let cp = c as u32;
     // Each `wrapping_sub` range check wraps below its lower bound, so one `<`
     // covers the inclusive range (see `cjk_fast_width`).
@@ -438,7 +462,7 @@ pub fn pua_fast_width(c: char) -> Option<usize> {
         || cp.wrapping_sub(0xf0000) < (0xffffd - 0xf0000 + 1)
         || cp.wrapping_sub(0x100000) < (0x10fffd - 0x100000 + 1)
     {
-        return Some(if crate::cjk_width() { 2 } else { 1 });
+        return Some(if cjk { 2 } else { 1 });
     }
     None
 }
@@ -446,7 +470,17 @@ pub fn pua_fast_width(c: char) -> Option<usize> {
 /// Returns the CJK/PUA fast-path width, when `c` is in one of those blocks.
 #[inline]
 pub(crate) fn fast_width(c: char) -> Option<usize> {
-    cjk_fast_width(c).or_else(|| pua_fast_width(c))
+    fast_width_cjk(c, crate::cjk_width())
+}
+
+/// Returns the CJK/PUA fast-path width, with the CJK ambiguous mode fixed
+/// (const-evaluable).
+#[inline]
+pub(crate) const fn fast_width_cjk(c: char, cjk: bool) -> Option<usize> {
+    match cjk_fast_width(c) {
+        Some(w) => Some(w),
+        None => pua_fast_width_cjk(c, cjk),
+    }
 }
 
 /// Returns 2 if `c` is in the emoji-presentation blocks.
@@ -462,22 +496,7 @@ pub fn emoji_fast_width(c: char) -> Option<usize> {
     if matches!(c, '\u{1F3FB}'..='\u{1F3FF}') {
         return None;
     }
-    cfg_select! {
-        feature = "baked" => {
-            if crate::baked::ep_get(c as u32) != 0 {
-                Some(2)
-            } else {
-                None
-            }
-        }
-        _ => {
-            if Properties::get(c).is_emoji_presentation() {
-                Some(2)
-            } else {
-                None
-            }
-        }
-    }
+    if crate::baked::ep_get(c as u32) != 0 { Some(2) } else { None }
 }
 
 /// Returns the display cell width of a `char`.
@@ -487,15 +506,41 @@ pub fn emoji_fast_width(c: char) -> Option<usize> {
 ///
 /// Resolution order: ASCII, the terminal overrides (skin tones, halfwidth
 /// katakana, tags, regional indicators), the baked composite width, then
-/// ICU4X `Emoji_Presentation` (width-1 emoji widens to 2). The broader
-/// `Emoji` property is deliberately unused: it covers text-default symbols
-/// the mono font owns at one cell.
+/// the baked `Emoji_Presentation` flag (width-1 emoji widens to 2). The
+/// broader `Emoji` property is deliberately unused: it covers text-default
+/// symbols the mono font owns at one cell.
 #[inline]
 #[must_use]
 pub fn cell_width(c: char) -> Option<usize> {
+    cell_width_cjk(c, crate::cjk_width())
+}
+
+/// Returns the display cell width with the CJK ambiguous mode fixed.
+///
+/// `None` for control, `Some(0)` for a combining mark, `Some(1)`/`Some(2)`
+/// for printable. Unlike [`cell_width`], the CJK mode is a parameter rather
+/// than the global [`cjk_width`](crate::cjk_width) flag, so the width is a
+/// pure, const-evaluable function of `(c, cjk)`.
+///
+/// # Examples
+///
+/// ```
+/// use vtty_width::cell_width_cjk;
+///
+/// // U+00B7 MIDDLE DOT is East Asian Width "Ambiguous".
+/// const NARROW: Option<usize> = cell_width_cjk('·', false);
+/// assert_eq!(NARROW, Some(1));
+/// assert_eq!(cell_width_cjk('·', true), Some(2));
+/// ```
+#[inline]
+#[must_use]
+pub const fn cell_width_cjk(c: char, cjk: bool) -> Option<usize> {
     // The ASCII fast path gives printable 1 cell and control no width.
     if c.is_ascii() {
-        return (!c.is_ascii_control()).then_some(1);
+        return if c.is_ascii_control() { None } else { Some(1) };
     }
-    fast_width(c).or_else(|| Properties::get(c).cell_width(c))
+    match fast_width_cjk(c, cjk) {
+        Some(w) => Some(w),
+        None => Properties::get(c).cell_width_cjk(c, cjk),
+    }
 }

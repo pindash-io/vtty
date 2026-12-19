@@ -7,7 +7,6 @@ use vtty_simd::Scanner;
 
 use crate::*;
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cell_col_byte_widths_steps_over_a_broken_family() {
     // The broken family is 3 cells: the couple (2) + the text member (1).
@@ -59,7 +58,6 @@ fn cell_col_char_boundaries_floor_ceil_end() {
     assert_eq!(s.char_end(1), 1);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn cell_col_byte_widths_steps_over_merged_emoji() {
     // 泳 is 2 cells, so cell 2 is the byte after it (3 bytes).

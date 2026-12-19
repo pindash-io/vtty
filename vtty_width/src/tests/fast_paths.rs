@@ -6,7 +6,6 @@
 use super::cjk_guard;
 use crate::*;
 
-#[cfg(feature = "baked")]
 #[test]
 fn cjk_fast_width_matches_table() {
     let _guard = cjk_guard();
@@ -20,7 +19,7 @@ fn cjk_fast_width_matches_table() {
             continue;
         };
         let p = Properties::get(c);
-        assert_eq!(p.cell_width(c), Some(fast), "width mismatch U+{cp:04X}");
+        assert_eq!(p.cell_width_cjk(c, cjk_width()), Some(fast), "width mismatch U+{cp:04X}");
         assert_eq!(p.gcb(), Gcb::Other, "gcb mismatch U+{cp:04X}");
         assert!(!p.is_emoji_starter(c), "emoji starter U+{cp:04X}");
         assert!(!p.is_emoji(), "emoji U+{cp:04X}");
@@ -28,7 +27,6 @@ fn cjk_fast_width_matches_table() {
     }
 }
 
-#[cfg(feature = "baked")]
 #[test]
 fn pua_fast_width_matches_table() {
     let _guard = cjk_guard();
@@ -43,7 +41,7 @@ fn pua_fast_width_matches_table() {
             continue;
         };
         let p = Properties::get(c);
-        assert_eq!(p.cell_width(c), Some(fast), "width mismatch U+{cp:04X}");
+        assert_eq!(p.cell_width_cjk(c, cjk_width()), Some(fast), "width mismatch U+{cp:04X}");
         assert_eq!(p.gcb(), Gcb::Other, "gcb mismatch U+{cp:04X}");
         assert!(!p.is_emoji(), "emoji U+{cp:04X}");
         assert!(!p.is_emoji_presentation(), "epresent U+{cp:04X}");
@@ -51,7 +49,6 @@ fn pua_fast_width_matches_table() {
     }
 }
 
-#[cfg(feature = "baked")]
 #[test]
 fn emoji_fast_width_matches_table() {
     // The emoji fast path must match the baked table: width 2 and an emoji
@@ -64,12 +61,12 @@ fn emoji_fast_width_matches_table() {
             continue;
         };
         let p = Properties::get(c);
-        assert_eq!(p.cell_width(c), Some(fast), "width mismatch U+{cp:04X}");
+        assert_eq!(p.cell_width_cjk(c, cjk_width()), Some(fast), "width mismatch U+{cp:04X}");
         assert!(p.is_emoji_starter(c), "not an emoji starter U+{cp:04X}");
     }
 }
 
-#[cfg(all(feature = "baked", feature = "trie"))]
+#[cfg(feature = "trie")]
 #[test]
 fn trie_matches_packtab_for_every_codepoint() {
     // The CodePointTrie-style two-level table must reproduce the packtab

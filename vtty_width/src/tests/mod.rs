@@ -7,9 +7,11 @@
 //! paths, and the ICU4X agreement checks.
 
 mod columns;
+mod const_eval;
 mod emoji;
 mod fast_paths;
-#[cfg(feature = "icu")]
+mod grapheme;
+mod grapheme_differential;
 mod icu;
 mod properties;
 mod source_drift;

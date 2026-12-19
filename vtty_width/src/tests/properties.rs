@@ -5,7 +5,6 @@
 
 use crate::{Gcb, Properties, width_and_standalone};
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn gcb_classes_for_emoji_zwj_and_combining_marks() {
     assert_eq!(Gcb::get('👨'), Gcb::ExtPict);
@@ -16,7 +15,6 @@ fn gcb_classes_for_emoji_zwj_and_combining_marks() {
     assert_eq!(Gcb::get('.'), Gcb::Other);
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn regional_indicator_derives_from_gcb() {
     // The `Regional_Indicator` property is the GCB `RegionalIndicator` class,
@@ -30,7 +28,6 @@ fn regional_indicator_derives_from_gcb() {
     assert!(!Properties::get('👍').is_regional_indicator());
 }
 
-#[cfg(any(feature = "baked", feature = "icu"))]
 #[test]
 fn ext_pictographic_non_starter_is_standalone() {
     // `Extended_Pictographic` code points without any `Emoji` property (the

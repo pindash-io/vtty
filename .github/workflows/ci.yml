@@ -41,7 +41,6 @@ jobs:
           cargo rdme -w vtty_width --check
           cargo rdme -w vtty --check
           cargo rdme -w vtty_codec --check
-          cargo rdme -w vtty_grapheme --check
           cargo rdme -w vtty_screen --check
           cargo rdme -w vtty_ffi --check
 
@@ -87,7 +86,7 @@ jobs:
         working-directory: proofs
 
       - name: Rust golden (width)
-        run: cargo run --example golden -p vtty_width --features baked --quiet > /tmp/width.rs.txt
+        run: cargo run --example golden -p vtty_width --quiet > /tmp/width.rs.txt
 
       - name: Golden cross-check (width)
         run: diff <(tr -d '[:space:]' < /tmp/width.rs.txt) <(tr -d '[:space:]' < /tmp/width.lean.txt)
@@ -246,7 +245,7 @@ jobs:
             i686-linux) triple=i686-unknown-linux-gnu ;;
             x86_64-musl) triple=x86_64-unknown-linux-musl ;;
           esac
-          cross check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target "$triple" --all-features
+          cross check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target "$triple" --all-features
 
   bsd:
     # Compile-check the library crates for the BSDs the native matrix can't
@@ -284,11 +283,11 @@ jobs:
 
       - name: Check library crates (cross)
         if: matrix.os != 'openbsd'
-        run: cross check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target x86_64-unknown-${{ matrix.os }} --all-features
+        run: cross check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target x86_64-unknown-${{ matrix.os }} --all-features
 
       - name: Check library crates (build-std)
         if: matrix.os == 'openbsd'
-        run: cargo check -Z build-std -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target x86_64-unknown-openbsd --all-features
+        run: cargo check -Z build-std -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target x86_64-unknown-openbsd --all-features
 
   bsd-aarch64:
     # aarch64 BSD targets are all tier 3 with no cross-rs image and no rustup
@@ -307,7 +306,7 @@ jobs:
           components: rust-src
 
       - name: Check library crates (build-std)
-        run: cargo check -Z build-std -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target aarch64-unknown-${{ matrix.os }} --all-features
+        run: cargo check -Z build-std -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target aarch64-unknown-${{ matrix.os }} --all-features
 
   windows-aarch64:
     # aarch64-pc-windows-msvc is tier 2 with rustup std but no native runner,
@@ -322,7 +321,7 @@ jobs:
           targets: aarch64-pc-windows-msvc
 
       - name: Check library crates (aarch64 Windows)
-        run: cargo check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_grapheme -p vtty_screen --target aarch64-pc-windows-msvc --all-features
+        run: cargo check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target aarch64-pc-windows-msvc --all-features
 
   msrv:
     runs-on: ubuntu-latest
@@ -342,7 +341,6 @@ jobs:
             cargo msrv --path vtty_width verify
             cargo msrv --path vtty verify
             cargo msrv --path vtty_codec verify
-            cargo msrv --path vtty_grapheme verify
             cargo msrv --path vtty_screen verify
             cargo msrv --path vtty_ffi verify
 

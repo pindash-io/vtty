@@ -4,8 +4,8 @@
 //! Throughput comparison of grapheme cluster segmentation strategies.
 //!
 //! ```text
-//! cargo bench -p vtty_grapheme                       # all cases
-//! cargo bench -p vtty_grapheme -- "ascii"            # one case
+//! cargo bench -p vtty_width                       # all cases
+//! cargo bench -p vtty_width -- "ascii"            # one case
 //! ```
 
 #![allow(missing_docs, reason = "criterion_group! emits public fns in a bin")]
@@ -35,14 +35,14 @@ fn throughput(c: &mut Criterion) {
         group.throughput(Throughput::Bytes(text.len() as u64));
 
         group.bench_with_input(
-            BenchmarkId::new("vtty_grapheme graphemes().count()", case),
+            BenchmarkId::new("vtty_width graphemes().count()", case),
             &text,
-            |b, t| b.iter(|| vtty_grapheme::graphemes(t).count()),
+            |b, t| b.iter(|| vtty_width::graphemes(t).count()),
         );
         group.bench_with_input(
-            BenchmarkId::new("vtty_grapheme cluster_width_sum()", case),
+            BenchmarkId::new("vtty_width cluster_width_sum()", case),
             &text,
-            |b, t| b.iter(|| vtty_grapheme::cluster_width_sum(t)),
+            |b, t| b.iter(|| vtty_width::cluster_width_sum(t)),
         );
         group.bench_with_input(
             BenchmarkId::new("vtty_width cell_width_sum()", case),

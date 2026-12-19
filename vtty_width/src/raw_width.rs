@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The raw ICU4X width derivation and grapheme cluster break symbol, shared
-// by the baked-table generator (`build.rs`) and the runtime `icu` backend
-// (`icu::width_icu`, `Gcb::from_icu`).
+// by the baked-table generator (`build.rs`) and the ICU4X differential test
+// (`tests/icu.rs`).
 //
 // Included (not a normal module) so both compile the same code; the
-// differential test `baked_width_agrees_with_width_icu` pins the agreement.
+// differential test `baked_agrees_with_icu` pins the agreement.
 // It relies on the includer's `icu_properties::props::{EastAsianWidth,
 // GeneralCategory, GraphemeClusterBreak}` imports.
 
@@ -44,7 +44,7 @@ const fn is_curated_zero_width(cp: u32) -> bool {
 ///
 /// The properties are passed in so the caller controls how they are looked up
 /// (once per code point at generation time, or per call at runtime).
-fn raw_width(
+const fn raw_width(
     cp: u32,
     gc: GeneralCategory,
     eaw: EastAsianWidth,
@@ -67,7 +67,7 @@ fn raw_width(
                 | GeneralCategory::NonspacingMark
                 | GeneralCategory::EnclosingMark
         ) || default_ignorable
-            || gcb == GraphemeClusterBreak::Extend
+            || matches!(gcb, GraphemeClusterBreak::Extend)
             || is_curated_zero_width(cp) =>
         {
             0
@@ -81,7 +81,7 @@ fn raw_width(
 /// from the ICU4X `GraphemeClusterBreak` plus the `Extended_Pictographic`
 /// override (GB11 uses `ExtPict`; the retired emoji values fold into
 /// `Other`).
-fn gcb_symbol(gcb: GraphemeClusterBreak, is_ext_pict: bool) -> u8 {
+const fn gcb_symbol(gcb: GraphemeClusterBreak, is_ext_pict: bool) -> u8 {
     if is_ext_pict {
         return 14; // ExtPict
     }

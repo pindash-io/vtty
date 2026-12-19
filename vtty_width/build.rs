@@ -92,7 +92,8 @@ fn main() {
         best,
         "emoji_packtab",
         packtab::codegen::Language::Rust { unsafe_access: false },
-    );
+    )
+    .replace("fn emoji_packtab_get ", "const fn emoji_packtab_get ");
 
     let wrappers = format!(
         "// Copyright © Fangdun Tsai <fundon@pindash.io>\n\
@@ -105,7 +106,7 @@ fn main() {
          {code}\n\n\
          #[allow(missing_docs, reason = \"packtab generated code\")]\n\
          #[inline]\n\
-         pub(crate) fn composite_get(cp: u32) -> u16 {{\n\
+         pub(crate) const fn composite_get(cp: u32) -> u16 {{\n\
          \x20   emoji_packtab_get(cp as usize)\n\
          }}\n"
     );

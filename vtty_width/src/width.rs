@@ -135,7 +135,7 @@ impl<S: Source> WidthsIter<S> {
             src,
             pos: 0,
             ascii: 0,
-            base: BaseState::default(),
+            base: BaseState::DEFAULT,
             run: None,
             flush_lead: None,
             flush_zeros: 0,
@@ -279,7 +279,7 @@ impl<S: Source> WidthsIter<S> {
                 continue;
             }
             let p = Properties::get(c);
-            let w1 = p.cell_width(c);
+            let w1 = p.cell_width_cjk(c, crate::cjk_width());
             let Some(w) = self.fixed_width(p, c, w1, self.pos + len) else {
                 break;
             };
@@ -383,7 +383,7 @@ impl<S: Source> Iterator for WidthsIter<S> {
                 }
             }
 
-            let w1 = fast_width(c).or_else(|| p.cell_width(c));
+            let w1 = fast_width(c).or_else(|| p.cell_width_cjk(c, crate::cjk_width()));
             // A fixed-width base (a plain non-ASCII char, or a standalone emoji
             // starter with no continuation) emits directly, skipping the DFA.
             let fixed = self.fixed_width(p, c, w1, self.pos);
@@ -466,10 +466,7 @@ fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
 /// ```
 /// use vtty_width::cell_widths;
 ///
-/// # #[cfg(any(feature = "baked", feature = "icu"))]
-/// # {
 /// assert_eq!(cell_widths("ab👍"), vec![1, 1, 2]);
-/// # }
 /// ```
 #[must_use]
 pub fn cell_widths(text: &str) -> Vec<usize> {
@@ -490,10 +487,7 @@ pub fn cell_widths(text: &str) -> Vec<usize> {
 /// ```
 /// use vtty_width::cell_widths_from_codepoints;
 ///
-/// # #[cfg(any(feature = "baked", feature = "icu"))]
-/// # {
 /// assert_eq!(cell_widths_from_codepoints(&['a' as u32, '👍' as u32]), vec![1, 2]);
-/// # }
 /// ```
 #[must_use]
 pub fn cell_widths_from_codepoints(cps: &[u32]) -> Vec<usize> {
@@ -543,10 +537,7 @@ pub fn width_and_standalone(c: char, next: Option<u32>) -> (Option<usize>, bool)
 /// ```
 /// use vtty_width::cell_width_sum;
 ///
-/// # #[cfg(any(feature = "baked", feature = "icu"))]
-/// # {
 /// assert_eq!(cell_width_sum("ab👍"), 4);
-/// # }
 /// ```
 #[must_use]
 pub fn cell_width_sum(text: &str) -> usize {
@@ -763,11 +754,8 @@ impl<'a> TextWidths<'a> {
 /// ```
 /// use vtty_width::cell_col_byte_widths;
 ///
-/// # #[cfg(any(feature = "baked", feature = "icu"))]
-/// # {
 /// assert_eq!(cell_col_byte_widths("a👍b", 2), 1); // wide tail maps to lead
 /// assert_eq!(cell_col_byte_widths("a👍b", 3), 5);
-/// # }
 /// ```
 #[must_use]
 pub fn cell_col_byte_widths(text: &str, cell_col: usize) -> usize {

@@ -78,7 +78,7 @@ impl Perform for Screen {
         // Segment the run into grapheme clusters so ZWJ emoji families write
         // as one cell instead of separate glyphs.
         let text: String = codepoints.iter().filter_map(|&cp| char::from_u32(cp)).collect();
-        for grapheme in vtty_grapheme::graphemes(&text) {
+        for grapheme in vtty_width::graphemes(&text) {
             self.put_cluster(grapheme.as_str(&text));
         }
     }
