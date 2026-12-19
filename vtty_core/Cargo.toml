@@ -18,11 +18,14 @@ default = []
 reply = []
 # XTGETTCAP terminfo capability table (`Cap`/`CapValue`); implies `reply`.
 termcap = ["reply"]
+# `serde` `Serialize`/`Deserialize` impls for the model types.
+serde = ["dep:serde", "smallvec/serde", "compact_str/serde"]
 
 [dependencies]
 bitflags.workspace = true
 compact_str.workspace = true
 const-hex = { workspace = true, features = ["alloc"] }
+serde = { workspace = true, optional = true }
 smallvec.workspace = true
 
 [lints]

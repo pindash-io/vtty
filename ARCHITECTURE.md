@@ -9,7 +9,7 @@ A map of the `vtty` workspace: what each crate does and the invariants the code 
 - `vtty_simd`: SWAR + SIMD byte-scanning and UTF-8 transcoding primitives (byte classes, boundary scans, runtime SIMD dispatch) shared by `vtty` and `vtty_width`.
 - `vtty_width`: the three-layer display cell-width model; per-char width (Layer 1), the emoji DFA (Layer 2), and the write-order derived width (`write_order`, Layer 3), plus the `TextWidths` column/byte/grapheme mapping.
 - `vtty_status`: `OSC 7501` Program Status Protocol.
-- `vtty_codec`: `no_std` binary `Encode`/`Decode` codec (generic + `vtty_core` impls) *(experimental)*.
+- `vtty_codec`: `no_std` binary codec (`serde` + `postcard`; streaming decoder) *(experimental)*.
 - `vtty_grapheme`: UAX #29 grapheme cluster segmentation *(experimental)*.
 - `vtty_screen`: a minimal cell-grid terminal screen (`Screen` `Perform` sink) *(experimental)*.
 - `vtty_ffi`: raw C ABI over `vtty` *(experimental)*.

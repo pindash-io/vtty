@@ -10,11 +10,17 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
-[dependencies]
-vtty_core = { workspace = true, default-features = false, features = ["reply"] }
-vtty_status = { workspace = true }
+[package.metadata.docs.rs]
+all-features = true
 
-compact_str.workspace = true
+[dependencies]
+vtty_core = { workspace = true, default-features = false, features = ["reply", "serde"] }
+vtty_status = { workspace = true, features = ["serde"] }
+
+postcard.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
 smallvec.workspace = true
 
 [lints]

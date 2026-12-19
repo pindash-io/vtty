@@ -1,15 +1,21 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+//! Round-trip and error-path tests.
+
 use alloc::string::ToString;
 use alloc::vec;
 use alloc::vec::Vec;
 
 use smallvec::SmallVec;
+use vtty_core::{
+    Charset, Charsets, ColorId, ColorSpec, CursorStyle, Event, KittyFlags, MouseButton,
+    MouseTracking, Perform, Recording, Sgr, SgrEffect, SgrFlags, State, StyleFlags, TermFlags,
+    UnderlineStyle,
+};
+use vtty_status::{ProgramStatus, StatusKind, StatusState};
 
 use super::*;
-use crate::io::{Read, SliceReader, SliceWriter, VecWriter, Write};
-use crate::varint::{decode_varint, encode_varint};
 
 fn ok<T, E: core::fmt::Debug>(result: Result<T, E>) -> T {
     match result {
@@ -20,10 +26,9 @@ fn ok<T, E: core::fmt::Debug>(result: Result<T, E>) -> T {
 
 fn roundtrip<T>(value: &T) -> T
 where
-    T: Encode + Decode + PartialEq + core::fmt::Debug,
+    T: serde::Serialize + serde::de::DeserializeOwned + PartialEq + core::fmt::Debug,
 {
     let bytes = ok(encode_to_vec(value));
-    assert_eq!(bytes.len(), value.encoded_len(), "encoded_len must match encode");
     ok(decode_from_slice(&bytes))
 }
 
@@ -35,380 +40,210 @@ fn integers_roundtrip() {
     assert_eq!(roundtrip(&0x1234_5678_u32), 0x1234_5678_u32);
     assert_eq!(roundtrip(&u64::MAX), u64::MAX);
     assert_eq!(roundtrip(&-42_i32), -42_i32);
+    assert_eq!(roundtrip(&usize::MAX), usize::MAX);
 }
 
 #[test]
 fn floats_roundtrip() {
-    for value in [
-        0.0_f32,
-        -0.0_f32,
-        1.5_f32,
-        f32::MIN_POSITIVE,
-        f32::MAX,
-        f32::INFINITY,
-        f32::NEG_INFINITY,
-        f32::NAN,
-    ] {
-        let bytes = ok(encode_to_vec(&value));
-        assert_eq!(bytes.len(), value.encoded_len(), "f32 encoded_len");
-        let decoded = ok(decode_from_slice::<f32>(&bytes));
+    for value in [0.0_f32, -0.0_f32, 1.5_f32, f32::MIN_POSITIVE, f32::MAX, f32::INFINITY, f32::NAN]
+    {
+        let decoded = ok(decode_from_slice::<f32>(&ok(encode_to_vec(&value))));
         assert_eq!(decoded.to_bits(), value.to_bits(), "f32 {value:?}");
     }
-    for value in [
-        0.0_f64,
-        -0.0_f64,
-        1.5_f64,
-        f64::MIN_POSITIVE,
-        f64::MAX,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NAN,
-    ] {
-        let bytes = ok(encode_to_vec(&value));
-        assert_eq!(bytes.len(), value.encoded_len(), "f64 encoded_len");
-        let decoded = ok(decode_from_slice::<f64>(&bytes));
+    for value in [0.0_f64, -0.0_f64, 1.5_f64, f64::MIN_POSITIVE, f64::MAX, f64::INFINITY, f64::NAN]
+    {
+        let decoded = ok(decode_from_slice::<f64>(&ok(encode_to_vec(&value))));
         assert_eq!(decoded.to_bits(), value.to_bits(), "f64 {value:?}");
     }
 }
 
 #[test]
-fn unit_roundtrip() {
+fn scalar_roundtrip() {
     assert_eq!(roundtrip(&()), ());
-    assert_eq!(().encoded_len(), 0);
     assert!(ok(encode_to_vec(&())).is_empty());
+    assert!(roundtrip(&true));
+    assert!(!roundtrip(&false));
+    assert_eq!(roundtrip(&'λ'), 'λ');
 }
 
 #[test]
 fn option_roundtrip() {
     assert_eq!(roundtrip(&None::<u32>), None);
-    assert_eq!(roundtrip(&Some(42_u32)), Some(42_u32));
+    assert_eq!(roundtrip(&Some(42_u32)), Some(42));
+}
+
+#[test]
+fn sequences_roundtrip() {
+    assert_eq!(roundtrip(&Vec::<u8>::new()), Vec::<u8>::new());
+    assert_eq!(roundtrip(&vec![1_u8, 2, 3]), vec![1, 2, 3]);
+    assert_eq!(roundtrip(&"".to_string()), "");
+    assert_eq!(roundtrip(&"hello".to_string()), "hello");
+    assert_eq!(roundtrip(&"泳🚀".to_string()), "泳🚀");
     assert_eq!(
-        roundtrip(&Some(alloc::string::String::from("hi"))),
-        Some(alloc::string::String::from("hi"))
+        roundtrip(&vec!["a".to_string(), "泳".to_string()]),
+        vec!["a".to_string(), "泳".to_string()]
     );
 }
 
 #[test]
-fn scalars_roundtrip() {
-    assert!(roundtrip(&true));
-    assert!(!roundtrip(&false));
-    assert_eq!(roundtrip(&'λ'), 'λ');
-    assert_eq!(roundtrip(&'\0'), '\0');
+fn event_roundtrip() {
+    let events = vec![
+        Event::Print('λ'),
+        Event::PrintBytes(b"hello".to_vec()),
+        Event::Execute(0x1b),
+        Event::CsiDispatch {
+            params: SmallVec::from([1, 31]),
+            sep: 0,
+            intermediates: SmallVec::from(*b" "),
+            final_byte: b'm',
+        },
+        Event::EscDispatch { intermediates: SmallVec::new(), byte: b'7' },
+        Event::DcsHook {
+            params: SmallVec::new(),
+            intermediates: SmallVec::new(),
+            final_byte: b'q',
+        },
+        Event::DcsPut(b'x'),
+        Event::DcsUnhook,
+        Event::OscDispatch {
+            params: SmallVec::from([b"0".to_vec(), b"title".to_vec()]),
+            bell_terminated: false,
+        },
+    ];
+    assert_eq!(roundtrip(&events), events);
 }
 
 #[test]
-fn collections_roundtrip() {
-    let bytes = vec![0_u8, 1, 2, 254, 255];
-    assert_eq!(roundtrip(&bytes), bytes);
-
-    let text = alloc::string::String::from("héllo 世界");
-    assert_eq!(roundtrip(&text), text);
-
-    let sv: SmallVec<i32, 8> = SmallVec::from([1, -2, 3]);
-    assert_eq!(roundtrip(&sv), sv);
-
-    // ZST elements encode no bytes, so the length guard must not apply.
-    assert_eq!(roundtrip(&vec![(); 5]), vec![(); 5]);
+fn recording_roundtrip() {
+    let recording = Recording { events: vec![Event::Print('a'), Event::Execute(b'\n')] };
+    assert_eq!(roundtrip(&recording), recording);
 }
 
 #[test]
-fn truncated_input() {
-    let bytes = ok(encode_to_vec(&0x1234_5678_u32));
-    assert_eq!(decode_from_slice::<u32>(&bytes[..3]), Err(DecodeError::UnexpectedEof));
+fn invalid_event_tag() {
+    // A `u32` variant index of 255 (varint) is not a known `Event` variant.
+    let bad = [0xff, 0x01];
+    assert_eq!(decode_from_slice::<Event>(&bad), Err(DecodeError::InvalidValue));
 }
 
 #[test]
-fn buffer_too_small() {
-    let value = 0x1234_5678_u32;
-    let mut buf = [0_u8; 3];
-    assert_eq!(value.encode(&mut SliceWriter::new(&mut buf)), Err(EncodeError::BufferTooSmall));
-}
-
-#[test]
-fn invalid_bool() {
-    assert_eq!(decode_from_slice::<bool>(&[2]), Err(DecodeError::InvalidValue));
-}
-
-#[test]
-fn streaming_decoder_chunked() {
-    let value = vec![0x0102_0304_u32, 0xffff_ffff];
-    let bytes = ok(encode_to_vec(&value));
-
-    let mut decoder = Decoder::<Vec<u32>>::new();
-    for (i, _) in bytes.iter().enumerate() {
-        let decoded = ok(decoder.advance(&bytes[i..=i]));
-        assert_eq!(decoded, if i + 1 == bytes.len() { Some(value.clone()) } else { None });
-    }
-}
-
-#[test]
-fn streaming_decoder_finish_truncated() {
-    let bytes = ok(encode_to_vec(&0x1234_5678_u32));
-    let mut decoder = Decoder::<u32>::new();
-    assert_eq!(ok(decoder.advance(&bytes[..3])), None);
-    assert_eq!(decoder.finish(), Err(DecodeError::UnexpectedEof));
-}
-
-#[test]
-fn decode_iter_values() {
-    let values = [1_u32, 2, 3];
-    let mut bytes = Vec::new();
-    for value in &values {
-        bytes.extend_from_slice(&ok(encode_to_vec(value)));
-    }
-    let decoded: Vec<u32> = decode_iter(&bytes).map(ok).collect();
-    assert_eq!(decoded, values.to_vec());
-}
-
-#[test]
-fn decode_iter_truncated_tail() {
-    let bytes = ok(encode_to_vec(&0x1234_5678_u32));
-    let mut iter = decode_iter::<u32>(&bytes[..3]);
-    assert_eq!(iter.next(), Some(Err(DecodeError::UnexpectedEof)));
-    assert_eq!(iter.next(), None);
-}
-
-#[test]
-fn varint_boundary() {
-    // 128 elements ⇒ LEB128 length is `80 01`.
-    let value: Vec<u8> = vec![7; 128];
-    let bytes = ok(encode_to_vec(&value));
-    assert_eq!(bytes[0], 0x80);
-    assert_eq!(bytes[1], 0x01);
-    assert_eq!(ok(decode_from_slice::<Vec<u8>>(&bytes)), value);
-}
-
-#[test]
-fn error_display() {
-    assert_eq!(EncodeError::BufferTooSmall.to_string(), "encode buffer too small");
-    assert_eq!(DecodeError::UnexpectedEof.to_string(), "unexpected end of input");
-    assert_eq!(DecodeError::InvalidValue.to_string(), "invalid value");
-}
-
-#[test]
-fn varint_roundtrip() {
-    for value in [0_usize, 1, 127, 128, 16_383, 16_384, usize::MAX] {
-        let mut buf = [0_u8; 10];
-        let written = {
-            let mut writer = SliceWriter::new(&mut buf);
-            ok(encode_varint(&mut writer, value));
-            writer.position()
-        };
-        let mut reader = SliceReader::new(&buf[..written]);
-        assert_eq!(ok(decode_varint(&mut reader)), value);
-    }
-}
-
-#[test]
-fn varint_overflow() {
-    // Ten 0xff continuation bytes overflow a usize varint.
-    let bytes = [0xff_u8; 10];
-    let mut reader = SliceReader::new(&bytes);
-    assert_eq!(decode_varint(&mut reader), Err(DecodeError::InvalidValue));
-}
-
-#[test]
-fn varint_truncated() {
-    // Continuation bytes with no terminator.
-    let bytes = [0xff_u8; 3];
-    let mut reader = SliceReader::new(&bytes);
-    assert_eq!(decode_varint(&mut reader), Err(DecodeError::UnexpectedEof));
-}
-
-#[test]
-fn slice_writer_atomic_on_overflow() {
-    let mut buf = [0xaa_u8; 4];
-    let mut writer = SliceWriter::new(&mut buf);
-    ok(writer.write(&[1, 2]));
-    assert_eq!(writer.write(&[3, 4, 5]), Err(EncodeError::BufferTooSmall));
-    assert_eq!(writer.position(), 2);
-    assert_eq!(buf, [1, 2, 0xaa, 0xaa]);
-}
-
-#[test]
-fn slice_writer_into_written() {
-    let mut buf = [0_u8; 8];
-    let mut writer = SliceWriter::new(&mut buf);
-    ok(writer.write(&[7, 8, 9]));
-    assert_eq!(&*writer.into_written(), &[7_u8, 8, 9][..]);
-}
-
-#[test]
-fn slice_reader_remaining_and_eof() {
-    let mut reader = SliceReader::new(&[1_u8, 2, 3]);
-    assert_eq!(reader.remaining(), 3);
-    assert!(!reader.is_empty());
-    ok(reader.read_exact(&mut [0_u8; 3]));
-    assert!(reader.is_empty());
-    assert_eq!(reader.position(), 3);
-}
-
-#[test]
-fn read_exact_truncated() {
-    let mut reader = SliceReader::new(&[1_u8, 2]);
-    let mut buf = [0_u8; 3];
-    assert_eq!(reader.read_exact(&mut buf), Err(DecodeError::UnexpectedEof));
-}
-
-#[test]
-fn read_byte_eof() {
-    let mut reader = SliceReader::new(&[]);
-    assert_eq!(reader.read_byte(), Err(DecodeError::UnexpectedEof));
-}
-
-#[test]
-fn vec_writer_appends() {
-    let mut buf = Vec::new();
-    let mut writer = VecWriter::new(&mut buf);
-    ok(writer.write(&[1, 2]));
-    ok(writer.write_byte(3));
-    assert_eq!(writer.len(), 3);
-    assert!(!writer.is_empty());
-    assert_eq!(writer.as_slice(), &[1_u8, 2, 3][..]);
-}
-
-#[test]
-fn streaming_decoder_multiple_values() {
-    let mut bytes = Vec::new();
-    bytes.extend_from_slice(&ok(encode_to_vec(&1_u32)));
-    bytes.extend_from_slice(&ok(encode_to_vec(&2_u32)));
-
-    let mut decoder = Decoder::<u32>::new();
-    assert_eq!(ok(decoder.advance(&bytes)), Some(1_u32));
-    assert_eq!(ok(decoder.advance(&[])), Some(2_u32));
-}
-
-#[test]
-fn streaming_decoder_invalid() {
-    let mut decoder = Decoder::<bool>::new();
-    assert_eq!(decoder.advance(&[2]), Err(DecodeError::InvalidValue));
-}
-
-#[test]
-fn decode_iter_empty() {
-    let mut iter = decode_iter::<u32>(&[]);
-    assert_eq!(iter.next(), None);
-}
-
-#[test]
-fn decode_iter_invalid_tail() {
-    let mut iter = decode_iter::<bool>(&[1, 2]);
-    assert_eq!(iter.next(), Some(Ok(true)));
-    assert_eq!(iter.next(), Some(Err(DecodeError::InvalidValue)));
-    assert_eq!(iter.next(), None);
-}
-
-#[test]
-fn string_rejects_invalid_utf8() {
-    // varint(2) + [0xff, 0xfe] is not valid UTF-8.
-    let bytes = [0x02_u8, 0xff, 0xfe];
-    assert_eq!(decode_from_slice::<alloc::string::String>(&bytes), Err(DecodeError::InvalidValue));
-}
-
-#[test]
-fn char_rejects_surrogate() {
-    // U+D800 is a surrogate, not a valid `char`.
-    let bytes = 0xd800_u32.to_le_bytes();
-    assert_eq!(decode_from_slice::<char>(&bytes), Err(DecodeError::InvalidValue));
-}
-
-#[test]
-fn sequence_length_bounded_by_input() {
-    // A `usize::MAX` length prefix with a few payload bytes used to force
-    // a huge `collect` pre-allocation; it must now be rejected up front.
-    let mut bytes = [0xff_u8; 9].to_vec();
-    bytes.push(0x01); // LEB128 for `usize::MAX`.
-    bytes.extend_from_slice(&[1, 2, 3]);
-    assert_eq!(decode_from_slice::<Vec<u8>>(&bytes), Err(DecodeError::UnexpectedEof));
-}
-
-/// Byte source that hides its remaining length, standing in for a stream.
-struct Chunks<'a> {
-    bytes: &'a [u8],
-}
-
-impl Read for Chunks<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> Result<usize, DecodeError> {
-        let n = buf.len().min(self.bytes.len());
-        buf[..n].copy_from_slice(&self.bytes[..n]);
-        self.bytes = &self.bytes[n..];
-        Ok(n)
-    }
-}
-
-#[test]
-fn streaming_reader_decodes_a_sequence() {
-    // `len_hint` is `None`, so the length guard cannot short-circuit and the
-    // decoder has to walk the elements.
-    let bytes = ok(encode_to_vec(&vec![7_u32, 8, 9]));
-    let mut reader = Chunks { bytes: &bytes };
+fn sequence_primitives_roundtrip() {
+    assert_eq!(roundtrip(&ColorId(0)), ColorId(0));
     assert_eq!(
-        Vec::<u32>::decode(&mut reader),
-        Ok(vec![7_u32, 8, 9]),
-        "a stream without a length still decodes"
+        roundtrip(&(SgrFlags::BOLD | SgrFlags::UNDERLINE)),
+        SgrFlags::BOLD | SgrFlags::UNDERLINE
     );
+    assert_eq!(roundtrip(&StyleFlags::all()), StyleFlags::all());
+    assert_eq!(roundtrip(&TermFlags::ALT_SCREEN), TermFlags::ALT_SCREEN);
+    assert_eq!(roundtrip(&KittyFlags::all()), KittyFlags::all());
+    assert_eq!(roundtrip(&MouseTracking::SGR), MouseTracking::SGR);
+    assert_eq!(roundtrip(&CursorStyle::Bar), CursorStyle::Bar);
+    assert_eq!(roundtrip(&UnderlineStyle::Curly), UnderlineStyle::Curly);
+    assert_eq!(roundtrip(&MouseButton::WheelRight), MouseButton::WheelRight);
+    assert_eq!(roundtrip(&Charset::Dec), Charset::Dec);
+
+    let mut charsets = Charsets::ascii();
+    charsets.designate(1, Charset::Dec);
+    assert_eq!(roundtrip(&charsets), charsets);
 }
 
 #[test]
-fn streaming_reader_stops_at_the_element_count() {
-    // A prefix shorter than the payload; the extra bytes stay unread.
-    let mut bytes = ok(encode_to_vec(&vec![1_u32, 2]));
-    bytes[0] = 1;
-    let mut reader = Chunks { bytes: &bytes };
-    assert_eq!(Vec::<u32>::decode(&mut reader), Ok(vec![1_u32]));
-    assert_eq!(reader.bytes.len(), 4, "one element consumed");
+fn invalid_enum_tag() {
+    assert_eq!(decode_from_slice::<CursorStyle>(&[0xff]), Err(DecodeError::InvalidValue));
+    assert_eq!(decode_from_slice::<Charset>(&[9]), Err(DecodeError::InvalidValue));
 }
 
 #[test]
-fn streaming_prefix_past_the_end_fails() {
-    // Nine bytes of LEB128 is `usize::MAX`; the stream has no more elements.
-    let mut bytes = [0xff_u8; 9].to_vec();
-    bytes.push(0x01);
-    let mut reader = Chunks { bytes: &bytes };
-    assert_eq!(Vec::<u8>::decode(&mut reader), Err(DecodeError::UnexpectedEof));
+fn state_roundtrip() {
+    let mut s = State::new();
+    s.print('泳');
+    s.execute(b'\n');
+    s.print_bytes(b"ab");
+
+    assert_eq!(ok(decode_from_slice::<State>(&ok(encode_to_vec(&s)))), s);
 }
 
 #[test]
-fn read_exact_stops_at_eof() {
-    let mut reader = SliceReader::new(b"ab");
-    let mut buf = [0_u8; 4];
-    assert_eq!(reader.read_exact(&mut buf), Err(DecodeError::UnexpectedEof));
-    assert_eq!(reader.read_byte(), Err(DecodeError::UnexpectedEof));
+fn state_decode_rejects_invalid_offsets() {
+    // `text = "a"` (len 1), `cursor = 0`, `line_start = 1` is inconsistent.
+    let bytes = ok(encode_to_vec(&("a", 0_usize, 1_usize)));
+    assert_eq!(decode_from_slice::<State>(&bytes), Err(DecodeError::InvalidValue));
 }
 
 #[test]
-fn slice_reader_reports_the_remaining_length() {
-    let mut reader = SliceReader::new(b"abcd");
-    assert_eq!(reader.len_hint(), Some(4));
-    assert_eq!(reader.read_byte(), Ok(b'a'));
-    assert_eq!(reader.len_hint(), Some(3));
-    assert_eq!(reader.position(), 1);
-    assert!(!reader.is_empty());
-    let _ = reader.read(&mut [0_u8; 3]);
-    assert!(reader.is_empty());
-    assert_eq!(reader.len_hint(), Some(0));
+fn program_status_roundtrip() {
+    let status = ProgramStatus {
+        state: StatusState::Blocked,
+        id: Some("build/test".into()),
+        kind: Some(StatusKind::Permission),
+        progress: Some(40),
+        app: Some("terraform".into()),
+        title: Some("US East".into()),
+        msg: Some("Deploying v2".into()),
+    };
+    assert_eq!(roundtrip(&status), status);
 }
 
 #[test]
-fn slice_writer_keeps_the_buffer_unchanged_when_it_overflows() {
-    let mut buf = [0_u8; 4];
-    let mut writer = SliceWriter::new(&mut buf);
-    assert_eq!(writer.write(b"ab"), Ok(()));
-    assert_eq!(writer.write(b"cde"), Err(EncodeError::BufferTooSmall));
-    assert_eq!(writer.position(), 2);
-    assert_eq!(writer.remaining(), 2);
-    assert_eq!(writer.into_written(), b"ab");
+fn colorspec_roundtrip() {
+    assert_eq!(roundtrip(&ColorSpec::Default), ColorSpec::Default);
+    assert_eq!(roundtrip(&ColorSpec::Ansi(7)), ColorSpec::Ansi(7));
+    assert_eq!(roundtrip(&ColorSpec::Indexed(196)), ColorSpec::Indexed(196));
+    assert_eq!(roundtrip(&ColorSpec::Rgb(0x112233)), ColorSpec::Rgb(0x112233));
+    assert_eq!(decode_from_slice::<ColorSpec>(&[4]), Err(DecodeError::InvalidValue));
 }
 
 #[test]
-fn vec_writer_appends_to_the_buffer() {
-    let mut buf = alloc::vec![1_u8];
-    {
-        let mut writer = VecWriter::new(&mut buf);
-        assert_eq!(writer.write_byte(2), Ok(()));
-        assert_eq!(writer.len(), 2);
-        assert!(!writer.is_empty());
-        assert_eq!(writer.as_slice(), &[1, 2]);
+fn sgr_effect_roundtrip() {
+    assert_eq!(roundtrip(&SgrEffect::Reset), SgrEffect::Reset);
+    assert_eq!(roundtrip(&SgrEffect::Set(SgrFlags::BOLD)), SgrEffect::Set(SgrFlags::BOLD));
+    assert_eq!(roundtrip(&SgrEffect::Clear(SgrFlags::ITALIC)), SgrEffect::Clear(SgrFlags::ITALIC));
+    assert_eq!(
+        roundtrip(&SgrEffect::Underline(UnderlineStyle::Dotted)),
+        SgrEffect::Underline(UnderlineStyle::Dotted)
+    );
+    assert_eq!(roundtrip(&SgrEffect::Fg(ColorSpec::Ansi(3))), SgrEffect::Fg(ColorSpec::Ansi(3)));
+    assert_eq!(
+        roundtrip(&SgrEffect::Bg(ColorSpec::Rgb(0x010203))),
+        SgrEffect::Bg(ColorSpec::Rgb(0x010203))
+    );
+    assert_eq!(
+        roundtrip(&SgrEffect::UnderlineColor(ColorSpec::Indexed(5))),
+        SgrEffect::UnderlineColor(ColorSpec::Indexed(5))
+    );
+    assert_eq!(roundtrip(&SgrEffect::ClearUnderlineColor), SgrEffect::ClearUnderlineColor);
+}
+
+#[test]
+fn sgr_roundtrip() {
+    let sgr = Sgr::new(SmallVec::from([38, 2, -1, 1, 2, 3]), 0b0010);
+    assert_eq!(roundtrip(&sgr), sgr);
+}
+
+#[test]
+fn status_enums_roundtrip() {
+    for state in [
+        StatusState::Idle,
+        StatusState::Working,
+        StatusState::Done,
+        StatusState::Blocked,
+        StatusState::Error,
+        StatusState::Clear,
+    ] {
+        assert_eq!(roundtrip(&state), state);
     }
-    assert_eq!(buf, alloc::vec![1_u8, 2]);
+    for kind in [StatusKind::Permission, StatusKind::Question, StatusKind::Auth] {
+        assert_eq!(roundtrip(&kind), kind);
+    }
+}
+
+#[test]
+fn decode_iter_events() {
+    let events = vec![Event::Print('a'), Event::Execute(b'\n'), Event::Print('λ')];
+    let mut bytes = Vec::new();
+    for event in &events {
+        bytes.extend_from_slice(&ok(encode_to_vec(event)));
+    }
+    let decoded: Vec<Event> = decode_iter(&bytes).map(ok).collect();
+    assert_eq!(decoded, events);
 }

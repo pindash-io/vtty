@@ -31,6 +31,7 @@ use crate::perform::Perform;
 /// assert_eq!(s.cursor_col(), 5);
 /// ```
 #[derive(Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct State {
     /// Accumulated text (lines joined by `\n`).
     pub text: String,

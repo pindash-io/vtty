@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** `vtty_codec` is now `serde`/`postcard`-based: the hand-rolled
+  `Encode`/`Decode` traits are gone, replaced by `serde::Serialize`/`Deserialize`.
+  The wire format is now `postcard` (varint integers and lengths, varint enum
+  tags). `vtty_core` and `vtty_status` gained `serde` features with strict,
+  `#[non_exhaustive]`-safe tagged-enum impls.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
@@ -107,6 +117,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Initial release: the `vtty` DEC VT500 parser, the `vtty_core` terminal model, `vtty_width` display-width/emoji segmentation, `vtty_grapheme` UAX #29 segmentation, `vtty_status` OSC 7501, `vtty_codec` binary codec, and `vtty_ffi` C ABI.
 
+[Unreleased]: https://github.com/pindash-io/vtty/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/pindash-io/vtty/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/pindash-io/vtty/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/pindash-io/vtty/compare/v0.2.0...v0.1.0

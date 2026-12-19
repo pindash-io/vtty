@@ -46,6 +46,8 @@
 
 extern crate alloc;
 
+#[cfg(feature = "serde")]
+mod serde;
 mod status;
 
 pub use status::{PerformProgramStatus, ProgramStatus, StatusKind, StatusState};

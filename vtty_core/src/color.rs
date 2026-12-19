@@ -34,6 +34,7 @@ pub const DEFAULT_BG_ID: ColorId = ColorId(257);
 /// ```
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ColorId(pub u16);
 
 impl ColorId {

@@ -166,6 +166,7 @@ named_bytes!(
 /// A parsed `OSC 7501` report. No `id` addresses the root; each report
 /// replaces its record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ProgramStatus {
     /// The reported state. Required by the protocol.
     pub state: StatusState,

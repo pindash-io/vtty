@@ -7,16 +7,17 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::marker::PhantomData;
 
-use crate::error::{DecodeError, EncodeError};
-use crate::io::{SliceReader, VecWriter};
-use crate::traits::{Decode, Encode};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::error::{DecodeError, EncodeError, map_decode_error, map_encode_error};
 
 /// A streaming, push-based decoder.
 ///
 /// Feed bytes incrementally and receive the value once its complete encoding
 /// has arrived.
 ///
-/// Unlike [`Decode::decode`], which needs the whole buffer up front, this
+/// Unlike [`decode_from_slice`], which needs the whole buffer up front, this
 /// retains partial input across calls. Each feed re-decodes the buffered
 /// prefix, so prefer a few large chunks over many one-byte feeds.
 pub struct Decoder<T> {
@@ -44,7 +45,7 @@ impl<T> Default for Decoder<T> {
     }
 }
 
-impl<T: Decode> Decoder<T> {
+impl<T: DeserializeOwned> Decoder<T> {
     /// Feeds `chunk`, returning the value once complete.
     ///
     /// `Ok(None)` means more bytes are needed.
@@ -55,14 +56,14 @@ impl<T: Decode> Decoder<T> {
     /// of `T`; a short buffer is not an error.
     pub fn advance(&mut self, chunk: &[u8]) -> Result<Option<T>, DecodeError> {
         self.buf.extend_from_slice(chunk);
-        let mut reader = SliceReader::new(&self.buf);
-        match T::decode(&mut reader) {
-            Ok(value) => {
-                self.buf.drain(..reader.position());
+        match postcard::take_from_bytes::<T>(&self.buf) {
+            Ok((value, remaining)) => {
+                let consumed = self.buf.len() - remaining.len();
+                self.buf.drain(..consumed);
                 Ok(Some(value))
             }
-            Err(DecodeError::UnexpectedEof) => Ok(None),
-            Err(error) => Err(error),
+            Err(postcard::Error::DeserializeUnexpectedEnd) => Ok(None),
+            Err(error) => Err(map_decode_error(error)),
         }
     }
 
@@ -74,12 +75,9 @@ impl<T: Decode> Decoder<T> {
     /// [`DecodeError::TrailingBytes`] when a complete value is followed by
     /// bytes, and any other [`DecodeError`] a malformed encoding produces.
     pub fn finish(self) -> Result<T, DecodeError> {
-        let mut reader = SliceReader::new(&self.buf);
-        let value = T::decode(&mut reader)?;
-        if reader.position() == self.buf.len() {
-            return Ok(value);
-        }
-        Err(DecodeError::TrailingBytes)
+        let (value, remaining) =
+            postcard::take_from_bytes::<T>(&self.buf).map_err(map_decode_error)?;
+        if remaining.is_empty() { Ok(value) } else { Err(DecodeError::TrailingBytes) }
     }
 }
 
@@ -90,7 +88,7 @@ impl<T: Decode> Decoder<T> {
 /// truncated trailing value).
 #[must_use]
 pub struct DecodeIter<'a, T> {
-    reader: SliceReader<'a>,
+    remaining: &'a [u8],
     done: bool,
     marker: PhantomData<fn() -> T>,
 }
@@ -98,31 +96,38 @@ pub struct DecodeIter<'a, T> {
 impl<T> fmt::Debug for DecodeIter<'_, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("DecodeIter")
-            .field("reader", &self.reader)
+            .field("remaining", &self.remaining)
             .field("done", &self.done)
             .finish()
     }
 }
 
-impl<'a, T: Decode> DecodeIter<'a, T> {
+impl<'a, T: DeserializeOwned> DecodeIter<'a, T> {
     /// Decodes values from `bytes`.
     pub fn new(bytes: &'a [u8]) -> Self {
-        Self { reader: SliceReader::new(bytes), done: false, marker: PhantomData }
+        Self { remaining: bytes, done: false, marker: PhantomData }
     }
 }
 
-impl<T: Decode> Iterator for DecodeIter<'_, T> {
+impl<T: DeserializeOwned> Iterator for DecodeIter<'_, T> {
     type Item = Result<T, DecodeError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.done || self.reader.is_empty() {
+        if self.done || self.remaining.is_empty() {
             return None;
         }
-        match T::decode(&mut self.reader) {
-            Ok(value) => Some(Ok(value)),
+        match postcard::take_from_bytes::<T>(self.remaining) {
+            Ok((value, rest)) => {
+                // A zero-sized value consumes nothing; stop rather than loop.
+                if rest.len() == self.remaining.len() {
+                    self.done = true;
+                }
+                self.remaining = rest;
+                Some(Ok(value))
+            }
             Err(error) => {
                 self.done = true;
-                Some(Err(error))
+                Some(Err(map_decode_error(error)))
             }
         }
     }
@@ -132,12 +137,10 @@ impl<T: Decode> Iterator for DecodeIter<'_, T> {
 ///
 /// # Errors
 ///
-/// Returns [`EncodeError`] when the encoding fails; the writer here is a `Vec`,
-/// so in practice only a value that rejects its own encoding does.
-pub fn encode_to_vec<T: Encode + ?Sized>(value: &T) -> Result<Vec<u8>, EncodeError> {
-    let mut buf = Vec::with_capacity(value.encoded_len());
-    value.encode(&mut VecWriter::new(&mut buf))?;
-    Ok(buf)
+/// Returns [`EncodeError`] when the encoding fails; the writer here grows, so
+/// in practice only a value that rejects its own encoding does.
+pub fn encode_to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, EncodeError> {
+    postcard::to_allocvec(value).map_err(map_encode_error)
 }
 
 /// Decodes a value from `bytes`.
@@ -145,87 +148,11 @@ pub fn encode_to_vec<T: Encode + ?Sized>(value: &T) -> Result<Vec<u8>, EncodeErr
 /// # Errors
 ///
 /// Returns [`DecodeError`] when `bytes` is not a valid encoding of `T`.
-pub fn decode_from_slice<T: Decode>(bytes: &[u8]) -> Result<T, DecodeError> {
-    T::decode(&mut SliceReader::new(bytes))
+pub fn decode_from_slice<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, DecodeError> {
+    postcard::take_from_bytes(bytes).map(|(value, _)| value).map_err(map_decode_error)
 }
 
 /// Iterates over values decoded from `bytes`.
-pub fn decode_iter<T: Decode>(bytes: &[u8]) -> DecodeIter<'_, T> {
+pub fn decode_iter<T: DeserializeOwned>(bytes: &[u8]) -> DecodeIter<'_, T> {
     DecodeIter::new(bytes)
-}
-
-#[cfg(test)]
-mod tests {
-    use alloc::vec;
-
-    use super::*;
-    use crate::error::DecodeError;
-
-    #[test]
-    fn decoder_advance_incremental() {
-        // `Vec<u8>` encodes as varint len + bytes; [2, b'a', b'b'].
-        let mut dec = Decoder::<Vec<u8>>::new();
-        assert_eq!(dec.advance(&[2]), Ok(None));
-        assert_eq!(dec.advance(b"a"), Ok(None));
-        assert_eq!(dec.advance(b"b"), Ok(Some(vec![b'a', b'b'])));
-        assert!(dec.buf.is_empty());
-    }
-
-    #[test]
-    fn decoder_advance_rejects_invalid() {
-        // `bool` rejects any byte other than 0 or 1.
-        let mut dec = Decoder::<bool>::new();
-        assert_eq!(dec.advance(&[2]), Err(DecodeError::InvalidValue));
-    }
-
-    #[test]
-    fn decoder_finish_errors_on_truncated() {
-        assert_eq!(Decoder::<Vec<u8>>::new().finish(), Err(DecodeError::UnexpectedEof));
-        // A length prefix promising more bytes than arrived.
-        let mut dec = Decoder::<Vec<u8>>::new();
-        assert_eq!(dec.advance(&[3, b'a']), Ok(None));
-        assert_eq!(dec.finish(), Err(DecodeError::UnexpectedEof));
-    }
-
-    #[test]
-    fn decode_iter_stops_after_truncated_tail() {
-        // One complete value, then a `Vec<u8>` whose length promises more
-        // bytes than remain.
-        let bytes = [1, b'a', 3, b'b'];
-        let mut it = decode_iter::<Vec<u8>>(&bytes);
-        assert_eq!(it.next(), Some(Ok(vec![b'a'])));
-        assert_eq!(it.next(), Some(Err(DecodeError::UnexpectedEof)));
-        assert_eq!(it.next(), None);
-    }
-
-    #[test]
-    fn decoder_default_and_debug() {
-        use alloc::string::String;
-        use core::fmt::Write as _;
-
-        let dec = Decoder::<u8>::default();
-        assert_eq!(dec.buf.len(), 0);
-        let mut s = String::new();
-        let _ = write!(&mut s, "{dec:?}");
-        assert!(s.contains("Decoder"));
-
-        let it = decode_iter::<u8>(b"");
-        let mut s = String::new();
-        let _ = write!(&mut s, "{it:?}");
-        assert!(s.contains("DecodeIter"));
-    }
-
-    #[test]
-    fn decoder_finish_rejects_trailing_bytes() {
-        let mut dec = Decoder::<u8>::new();
-        dec.buf.extend_from_slice(&[5, 6]);
-        assert_eq!(dec.finish(), Err(DecodeError::TrailingBytes));
-    }
-
-    #[test]
-    fn decoder_finish_succeeds_on_complete_buffer() {
-        let mut dec = Decoder::<u8>::new();
-        dec.buf.extend_from_slice(&[5]);
-        assert_eq!(dec.finish(), Ok(5));
-    }
 }

@@ -9,11 +9,17 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = []
+# `serde` `Serialize`/`Deserialize` impls for the status types.
+serde = ["dep:serde", "compact_str/serde", "vtty_core/serde"]
+
 [dependencies]
 vtty_core.workspace = true
 
 bases.workspace = true
 compact_str.workspace = true
+serde = { workspace = true, optional = true }
 
 [lints]
 workspace = true
