@@ -44,7 +44,7 @@
 - **SIMD**: powered by [`fearless_simd`](https://github.com/linebender/fearless_simd) with runtime CPU detection (SSE4.2/SSE2/NEON); `simd` (default) enables boundary scanning and UTF-8 validation, and `simd_transcode` adds the UTF-8 to UTF-32 path.
 - **UTF-8 & Width**: maximal-subpart substitution, 8-bit C1 controls, cross-chunk split code point/sequence state, and streaming Unicode 18.0 display width (`vtty_width`).
 - **Replies**: `reply` (default) formats DECRQSS/DECRQM/XTGETTCAP answers; `termcap` adds the `Cap`/`CapValue` table; `status` adds the `OSC 7501` codec.
-- **Serialization**: compact, `no_std`, zero-allocation `Encode`/`Decode` codec ([`vtty_codec`](vtty_codec), experimental) for events, replies, and terminal state.
+- **Serialization**: compact, `no_std` `serde`/`postcard` codec ([`vtty_codec`](vtty_codec), experimental) for events, replies, and terminal state.
 
 ## Install
 

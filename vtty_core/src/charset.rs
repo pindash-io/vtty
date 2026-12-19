@@ -84,6 +84,7 @@ impl From<u8> for Charset {
 /// The four ISO 2022 designated sets (G0..=G3), selected by `ESC ( / ) / * / +`
 /// and the `SO`/`SI`/`SS2`/`SS3` shifts. DECSC/DECRC save all four together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Charsets([Charset; 4]);
 
 impl Charsets {

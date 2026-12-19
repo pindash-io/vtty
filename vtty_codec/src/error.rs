@@ -5,6 +5,8 @@
 
 use core::fmt;
 
+use postcard::Error as PostcardError;
+
 /// An error produced while encoding a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -49,3 +51,21 @@ impl fmt::Display for DecodeError {
 }
 
 impl core::error::Error for DecodeError {}
+
+/// Maps a `postcard` encode error to [`EncodeError`].
+pub(crate) fn map_encode_error(error: PostcardError) -> EncodeError {
+    match error {
+        PostcardError::SerializeBufferFull => EncodeError::BufferTooSmall,
+        // `SerdeSerCustom` is what a `#[non_exhaustive]` enum's derive emits
+        // for a variant this build does not know.
+        _ => EncodeError::UnknownVariant,
+    }
+}
+
+/// Maps a `postcard` decode error to [`DecodeError`].
+pub(crate) fn map_decode_error(error: PostcardError) -> DecodeError {
+    match error {
+        PostcardError::DeserializeUnexpectedEnd => DecodeError::UnexpectedEof,
+        _ => DecodeError::InvalidValue,
+    }
+}

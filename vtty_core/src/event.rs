@@ -32,6 +32,7 @@ use crate::perform::Perform;
 /// event, so re-parsing the output reproduces the original event (modulo the
 /// `-1` empty-param sentinel).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub enum Event {
     /// One printable code point.
@@ -160,6 +161,7 @@ impl Event {
 /// );
 /// ```
 #[derive(Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Recording {
     /// Decoded events in dispatch order.
     pub events: Vec<Event>,

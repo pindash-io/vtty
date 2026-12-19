@@ -276,6 +276,7 @@ impl CursorStyle {
 
 /// An unresolved SGR color (before palette interning).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ColorSpec {
     /// 39/49: restore the default fg/bg.
     Default,
@@ -307,6 +308,7 @@ impl ColorSpec {
 
 /// A single parsed SGR effect, in sequence order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SgrEffect {
     /// 0: reset all attributes and colors.
     Reset,
@@ -351,6 +353,7 @@ pub enum SgrEffect {
 /// assert_eq!(single_effect(&[0], 0), Some(SgrEffect::Reset));
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sgr {
     /// The SGR parameter values.
     pub params: SmallVec<i32, 8>,

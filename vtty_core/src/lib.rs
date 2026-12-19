@@ -68,6 +68,8 @@ mod num;
 mod perform;
 #[cfg(feature = "reply")]
 mod reply;
+#[cfg(feature = "serde")]
+mod serde;
 mod state;
 mod style;
 #[cfg(feature = "termcap")]

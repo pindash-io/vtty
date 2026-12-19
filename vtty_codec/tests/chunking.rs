@@ -6,12 +6,14 @@
 //! A value decodes the same no matter how its encoding is split across
 //! `Decoder::advance` calls.
 
-use vtty_codec::{Decode, Decoder, Encode, decode_from_slice, encode_to_vec};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use vtty_codec::{Decoder, decode_from_slice, encode_to_vec};
 use vtty_core::{Event, Recording};
 
 fn assert_chunking<T>(value: &T)
 where
-    T: Decode + Encode + PartialEq + core::fmt::Debug,
+    T: Serialize + DeserializeOwned + PartialEq + core::fmt::Debug,
 {
     let bytes = encode_to_vec(value).expect("encode");
 
