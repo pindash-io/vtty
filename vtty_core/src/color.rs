@@ -220,9 +220,9 @@ pub const fn parse_hex_to_rgba_array(bytes: &[u8]) -> Option<[u8; 4]> {
         [b'#', rest @ ..] => rest,
         bytes => bytes,
     };
-    let step = match hex.len() {
-        3 | 4 => 2,
-        6 | 8 => 1,
+    let (step, j) = match hex.len() {
+        3 | 4 => (2, 0),
+        6 | 8 => (1, 1),
         _ => return None,
     };
     // Shorthand repeats each nibble; 3/6-digit alpha stays `ff`.
@@ -230,8 +230,8 @@ pub const fn parse_hex_to_rgba_array(bytes: &[u8]) -> Option<[u8; 4]> {
     let mut i = 0;
     while i < hex.len() {
         color[i * step] = hex[i];
-        color[i * step + step - 1] = hex[i];
-        i += 1;
+        color[i * step + 1] = hex[i + j];
+        i += 1 + j;
     }
     let Ok(rgba) = const_hex::const_decode_to_array(&color) else {
         return None;
