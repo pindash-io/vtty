@@ -188,6 +188,14 @@ impl Properties {
             // Regional indicators render full-width even when isolated during
             // streaming, so the grid keeps 2 cells.
             '\u{1F1E6}'..='\u{1F1FF}' => return Some(2),
+            // Myanmar spacing marks (Mc) combine with the base consonant, so
+            // they take no cell: the vowel signs (U+102B..=U+1032), the
+            // anusvara/dot-below/visarga (U+1036..=U+1038), and the medials
+            // (U+103B..=U+103E). The asat/virama (U+1039/U+103A) are Mn and
+            // already zero via the baked width.
+            '\u{102B}'..='\u{1032}' | '\u{1036}'..='\u{1038}' | '\u{103B}'..='\u{103E}' => {
+                return Some(0);
+            }
             _ => {}
         }
 
