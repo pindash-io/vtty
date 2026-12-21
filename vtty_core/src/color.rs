@@ -345,14 +345,14 @@ pub fn rgb_spec(rgb: u32) -> CompactString {
 #[inline]
 #[must_use]
 pub fn format_osc_color_reply(code: u16, rgb: u32) -> CompactString {
-    format_seq!("\x1b]", code, ";", rgb_spec(rgb), "\x1b\\")
+    format_seq!("\x1b]", code, ';', rgb_spec(rgb), "\x1b\\")
 }
 
 /// Formats an `OSC 4` palette-entry reply `ESC]4;N;rgb:RRRR/GGGG/BBBB ESC\`.
 #[inline]
 #[must_use]
 pub fn format_osc_palette_reply(index: usize, rgb: u32) -> CompactString {
-    format_seq!("\x1b]4;", index, ";", rgb_spec(rgb), "\x1b\\")
+    format_seq!("\x1b]4;", index, ';', rgb_spec(rgb), "\x1b\\")
 }
 
 /// Formats the `OSC 11` reply as a fixed 25-byte buffer.
