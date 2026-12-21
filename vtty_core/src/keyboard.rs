@@ -368,9 +368,9 @@ fn kitty_csi(code: u32, trailer: char, encoded_mods: u32, event: Option<u32>) ->
     }
     match (has_mods, event) {
         (false, None) => push_seq!(&mut out, code),
-        (true, None) => push_seq!(&mut out, code, ";", encoded_mods),
+        (true, None) => push_seq!(&mut out, code, ';', encoded_mods),
         (false, Some(e)) => push_seq!(&mut out, code, ";1:", e),
-        (true, Some(e)) => push_seq!(&mut out, code, ";", encoded_mods, ":", e),
+        (true, Some(e)) => push_seq!(&mut out, code, ';', encoded_mods, ':', e),
     }
     out.push(trailer);
     out
@@ -411,7 +411,7 @@ fn encode_kitty_text(
     if flags & 4 != 0 && has_mods {
         if mods.shift() {
             let shifted = shifted_char(ch, text)?;
-            push_seq!(&mut out, ch as u32, ":", shifted as u32, ":", ch as u32);
+            push_seq!(&mut out, ch as u32, ':', shifted as u32, ':', ch as u32);
         } else {
             push_seq!(&mut out, ch as u32, "::", ch as u32);
         }
@@ -422,8 +422,8 @@ fn encode_kitty_text(
     // `;<mods>[:<event>]`.
     if has_mods || event.is_some() || embed_text {
         match (has_mods, event) {
-            (true, Some(e)) => push_seq!(&mut out, ";", encoded_mods, ":", e),
-            (true, None) => push_seq!(&mut out, ";", encoded_mods),
+            (true, Some(e)) => push_seq!(&mut out, ';', encoded_mods, ':', e),
+            (true, None) => push_seq!(&mut out, ';', encoded_mods),
             (false, Some(e)) => push_seq!(&mut out, ";1:", e),
             (false, None) => out.push(';'),
         }
@@ -433,9 +433,9 @@ fn encode_kitty_text(
     if embed_text && let Some(text) = text {
         let mut chars = text.chars();
         if let Some(first) = chars.next() {
-            push_seq!(&mut out, ";", first as u32);
+            push_seq!(&mut out, ';', first as u32);
             for c in chars {
-                push_seq!(&mut out, ":", c as u32);
+                push_seq!(&mut out, ':', c as u32);
             }
         }
     }
@@ -613,7 +613,7 @@ fn legacy_modified(base: CompactString, key: &Key, mods: Modifiers) -> Option<Co
                 push_seq!(&mut out, "\x1b[1;", xmod, letter);
             } else {
                 let cp = base.chars().next()? as u32;
-                push_seq!(&mut out, "\x1b[", cp, ";", xmod, 'u');
+                push_seq!(&mut out, "\x1b[", cp, ';', xmod, 'u');
             }
         }
         None => out.push_str(&base),
@@ -671,7 +671,7 @@ fn encode_modify_other_keys(
             Key::Character(c) => *c as u32,
             _ => return encode_modify_other_keys_mode1(key, xmod, mods, text),
         };
-        return Some(format_seq!("\x1b[27;", xmod, ";", code, '~'));
+        return Some(format_seq!("\x1b[27;", xmod, ';', code, '~'));
     }
     encode_modify_other_keys_mode1(key, xmod, mods, text)
 }
@@ -688,7 +688,7 @@ fn encode_modify_other_keys_mode1(
             return Some(format_seq!("\x1b[1;", xmod, *l));
         }
         Some(KeySpec::Csi(n @ (2 | 3 | 5 | 6))) => {
-            return Some(format_seq!("\x1b[", u32::from(*n), ";", xmod, '~'));
+            return Some(format_seq!("\x1b[", u32::from(*n), ';', xmod, '~'));
         }
         _ => {}
     }

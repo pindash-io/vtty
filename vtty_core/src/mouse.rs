@@ -89,7 +89,7 @@ impl MouseButton {
         let (x, y) = (x + 1, y + 1);
         // `Motion` is a drag (`cb=32`), `MotionNoButton` a hover (`cb=35`); the
         // code is used verbatim so drag and move stay distinguishable.
-        format_seq!("\x1b[<", u16::from(self as u8), ";", x, ";", y, final_byte)
+        format_seq!("\x1b[<", u16::from(self as u8), ';', x, ';', y, final_byte)
     }
 
     /// Encodes this event in X10 style (`CSI M Cb Cx Cy`, single bytes).

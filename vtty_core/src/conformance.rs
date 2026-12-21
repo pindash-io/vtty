@@ -81,7 +81,7 @@ impl crate::reply::Reply {
         if let Some((&first, tail)) = attrs.split_first() {
             push_seq!(&mut buf, first);
             for &attr in tail {
-                push_seq!(&mut buf, ";", attr);
+                push_seq!(&mut buf, ';', attr);
             }
         }
         buf.push('c');
@@ -96,7 +96,7 @@ impl crate::reply::Reply {
     /// (STD) or `1` (PC).
     #[must_use]
     pub fn da2(id: u32, firmware: u32, keyboard: u32) -> CompactString {
-        format_seq!("\x1b[>", id, ";", firmware, ";", keyboard, "c")
+        format_seq!("\x1b[>", id, ';', firmware, ';', keyboard, 'c')
     }
 
     /// Builds a DA3 answer (`DCS ! | {hex} ST`).
@@ -136,21 +136,21 @@ impl crate::reply::Reply {
                 u32::from(idx),
                 ";2;",
                 dec_percent(r),
-                ";",
+                ';',
                 dec_percent(g),
-                ";",
+                ';',
                 dec_percent(b),
             );
             for &(idx, r, g, b) in tail {
                 push_seq!(
                     &mut buf,
-                    "/",
+                    '/',
                     u32::from(idx),
                     ";2;",
                     dec_percent(r),
-                    ";",
+                    ';',
                     dec_percent(g),
-                    ";",
+                    ';',
                     dec_percent(b),
                 );
             }
@@ -178,7 +178,7 @@ impl crate::reply::Reply {
         if let Some((&first, tail)) = cols.split_first() {
             push_seq!(&mut buf, first);
             for &col in tail {
-                push_seq!(&mut buf, "/", col);
+                push_seq!(&mut buf, '/', col);
             }
         }
         buf.push_str(crate::reply::ST);

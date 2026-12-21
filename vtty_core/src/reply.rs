@@ -148,7 +148,7 @@ impl Reply {
     /// the `?`.
     #[must_use]
     pub fn decrqm(param: i32, private: bool, state: u8) -> CompactString {
-        format_seq!(if private { "\x1b[?" } else { "\x1b[" }, param, ";", i32::from(state), "$y")
+        format_seq!(if private { "\x1b[?" } else { "\x1b[" }, param, ';', i32::from(state), "$y")
     }
 }
 
@@ -192,13 +192,13 @@ fn push_sgr_color(
     default_id: ColorId,
     palette: &[u32],
 ) {
-    push_seq!(s, ";", u32::from(base));
+    push_seq!(s, ';', u32::from(base));
     match id.0 {
         n if n == default_id.0 => s.push('9'),
         0..=255 => push_seq!(s, "8;5;", u32::from(id.0)),
         n if let Some(&rgb) = palette.get(n as usize) => {
             let [r, g, b] = u32_to_array(rgb);
-            push_seq!(s, "8;2;", u32::from(r), ";", u32::from(g), ";", u32::from(b));
+            push_seq!(s, "8;2;", u32::from(r), ';', u32::from(g), ';', u32::from(b));
         }
         _ => s.push('9'),
     }
