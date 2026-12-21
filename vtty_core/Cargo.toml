@@ -28,5 +28,13 @@ const-hex = { workspace = true, features = ["alloc"] }
 serde = { workspace = true, optional = true }
 smallvec.workspace = true
 
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "replies"
+harness = false
+required-features = ["reply"]
+
 [lints]
 workspace = true

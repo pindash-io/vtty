@@ -7,6 +7,7 @@
 //! [`Perform`](crate::Perform) implementation.
 
 use alloc::vec::Vec;
+use core::fmt::NumBuffer;
 
 use smallvec::SmallVec;
 
@@ -375,8 +376,8 @@ pub(crate) fn push_param<const N: usize>(out: &mut SmallVec<u8, N>, p: i32) {
     if p < 0 {
         return;
     }
-    let mut buf = [0_u8; 10];
-    out.extend_from_slice_copy(crate::write_decimal(p as u32, &mut buf));
+    let mut buf = NumBuffer::<i32>::new();
+    out.extend_from_slice_copy(p.format_into(&mut buf).as_bytes());
 }
 
 #[cfg(test)]

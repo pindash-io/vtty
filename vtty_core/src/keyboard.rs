@@ -8,9 +8,9 @@
 //!
 //! [kitty keyboard protocol]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/
 
-use alloc::string::ToString;
+use compact_str::{CompactString, ToCompactString};
 
-use compact_str::{CompactString, ToCompactString, format_compact};
+use crate::{format_seq, push_seq};
 
 bitflags::bitflags! {
     /// Kitty keyboard protocol flags, reported by `CSI > flags u` and pushed
@@ -159,6 +159,11 @@ impl Modifiers {
     #[must_use]
     pub const fn encoded(self) -> u8 {
         1 + self.bits()
+    }
+    /// The xterm/kitty modifier bitfield, widened to `u32`.
+    #[must_use]
+    pub const fn encoded_u32(self) -> u32 {
+        self.encoded() as u32
     }
     /// Whether shift is held.
     #[must_use]
@@ -319,7 +324,7 @@ fn encode_kitty(
         return None;
     }
 
-    let encoded_mods = u32::from(mods.encoded());
+    let encoded_mods = mods.encoded_u32();
     let has_mods = encoded_mods != 1;
 
     // report_events (flag 2); repeat/release append `:event` (2/3).
@@ -354,17 +359,21 @@ fn encode_kitty(
 fn kitty_csi(code: u32, trailer: char, encoded_mods: u32, event: Option<u32>) -> CompactString {
     let has_mods = encoded_mods != 1;
     let omit_code = code == 1 && !has_mods && event.is_none();
-    match (has_mods, event, omit_code) {
-        (false, None, true) => format_compact!("\x1b[{trailer}"),
-        (false, None, false) => format_compact!("\x1b[{code}{trailer}"),
-        (true, None, _) => {
-            format_compact!("\x1b[{code};{encoded_mods}{trailer}")
-        }
-        (false, Some(e), _) => format_compact!("\x1b[{code};1:{e}{trailer}"),
-        (true, Some(e), _) => {
-            format_compact!("\x1b[{code};{encoded_mods}:{e}{trailer}")
-        }
+    let mut out = CompactString::new("\x1b[");
+    // `code == 1` with no mods and no event is the bare cursor/home/end form
+    // (`CSI <letter>`), so the code is omitted.
+    if omit_code {
+        out.push(trailer);
+        return out;
     }
+    match (has_mods, event) {
+        (false, None) => push_seq!(&mut out, code),
+        (true, None) => push_seq!(&mut out, code, ";", encoded_mods),
+        (false, Some(e)) => push_seq!(&mut out, code, ";1:", e),
+        (true, Some(e)) => push_seq!(&mut out, code, ";", encoded_mods, ":", e),
+    }
+    out.push(trailer);
+    out
 }
 
 /// Encodes a kitty text key (`report_alternates` / `report_text` /
@@ -378,7 +387,6 @@ fn encode_kitty_text(
     event: Option<u32>,
     text: Option<&str>,
 ) -> Option<CompactString> {
-    use core::fmt::Write as _;
     let embed_text = flags & 16 != 0 && text.is_some_and(|t| !t.is_empty());
 
     // A text key with only shift (or no modifier) stays text.
@@ -389,32 +397,35 @@ fn encode_kitty_text(
         && !mods.ctrl()
         && !mods.super_key()
     {
-        return Some(if mods.shift() { shifted_text(ch, text) } else { ch.to_string().into() });
+        return Some(if mods.shift() {
+            shifted_text(ch, text)
+        } else {
+            let mut out = CompactString::default();
+            out.push(ch);
+            out
+        });
     }
 
-    let mut b = CompactString::default();
-    let _ = write!(b, "\x1b[{}", ch as u32);
-
-    // report_alternates (flag 4); `:shifted:base`.
+    let mut out = CompactString::new("\x1b[");
+    // report_alternates (flag 4); `:shifted:base` after the base codepoint.
     if flags & 4 != 0 && has_mods {
         if mods.shift() {
             let shifted = shifted_char(ch, text)?;
-            let _ = write!(b, ":{}:{}", shifted as u32, ch as u32);
+            push_seq!(&mut out, ch as u32, ":", shifted as u32, ":", ch as u32);
         } else {
-            let _ = write!(b, "::{}", ch as u32);
+            push_seq!(&mut out, ch as u32, "::", ch as u32);
         }
+    } else {
+        push_seq!(&mut out, ch as u32);
     }
 
     // `;<mods>[:<event>]`.
     if has_mods || event.is_some() || embed_text {
-        b.push(';');
-        if has_mods {
-            let _ = write!(b, "{encoded_mods}");
-        } else if event.is_some() {
-            b.push('1');
-        }
-        if let Some(e) = event {
-            let _ = write!(b, ":{e}");
+        match (has_mods, event) {
+            (true, Some(e)) => push_seq!(&mut out, ";", encoded_mods, ":", e),
+            (true, None) => push_seq!(&mut out, ";", encoded_mods),
+            (false, Some(e)) => push_seq!(&mut out, ";1:", e),
+            (false, None) => out.push(';'),
         }
     }
 
@@ -422,15 +433,15 @@ fn encode_kitty_text(
     if embed_text && let Some(text) = text {
         let mut chars = text.chars();
         if let Some(first) = chars.next() {
-            let _ = write!(b, ";{}", first as u32);
+            push_seq!(&mut out, ";", first as u32);
             for c in chars {
-                let _ = write!(b, ":{}", c as u32);
+                push_seq!(&mut out, ":", c as u32);
             }
         }
     }
 
-    b.push('u');
-    Some(b)
+    out.push('u');
+    Some(out)
 }
 
 /// The shifted character of a Shift+key.
@@ -470,24 +481,26 @@ fn encode_keypad(
     mods: Modifiers,
     modes: KeyModes,
 ) -> Option<CompactString> {
-    let xmod = mods.encoded();
+    let xmod = mods.encoded_u32();
     if !modes.keypad_application() {
-        return Some(format_compact!("{plain}"));
+        return Some(plain.to_compact_string());
     }
-    if xmod == 1 {
-        Some(format_compact!("\x1bO{sym}"))
-    } else {
-        Some(format_compact!("\x1bO{xmod}{sym}"))
+    let mut out = CompactString::new("\x1bO");
+    if xmod != 1 {
+        push_seq!(&mut out, xmod);
     }
+    out.push(sym);
+    Some(out)
 }
 
 /// The unmodified legacy byte sequence for a [`KeySpec`].
 fn legacy_spec_bytes(spec: &KeySpec, app_cursor: bool) -> Option<CompactString> {
     Some(match spec {
         KeySpec::Cursor(letter) => legacy_arrow(*letter, app_cursor),
-        KeySpec::CsiLetter(letter) => format_compact!("\x1b[{letter}"),
-        KeySpec::Csi(code) => format_compact!("\x1b[{code}~"),
-        KeySpec::Pua { csi, .. } => format_compact!("\x1b[{csi}~"),
+        KeySpec::CsiLetter(letter) => format_seq!("\x1b[", *letter),
+        KeySpec::Csi(code) | KeySpec::Pua { csi: code, .. } => {
+            format_seq!("\x1b[", u32::from(*code), '~')
+        }
         KeySpec::Fixed { bytes, .. }
         | KeySpec::Fallback { bytes, .. }
         | KeySpec::LegacyOnly(bytes) => (*bytes).into(),
@@ -551,7 +564,7 @@ pub const fn legacy_ctrl(byte: u8) -> Option<char> {
 
 /// DECCKM normal- vs application-mode arrow sequence (`CSI A` / `SS3 A`).
 fn legacy_arrow(letter: char, app_cursor: bool) -> CompactString {
-    if app_cursor { format_compact!("\x1bO{letter}") } else { format_compact!("\x1b[{letter}") }
+    format_seq!(if app_cursor { "\x1bO" } else { "\x1b[" }, letter)
 }
 
 /// Applies legacy modifiers (Shift/Alt/Ctrl) to an unmodified base sequence.
@@ -571,7 +584,7 @@ fn legacy_modified(base: CompactString, key: &Key, mods: Modifiers) -> Option<Co
         && (shift || alt)
         && let Some(letter) = cursor_key_letter(key)
     {
-        return Some(format_compact!("\x1b[1;{}{letter}", mods.encoded()));
+        return Some(format_seq!("\x1b[1;", mods.encoded_u32(), letter));
     }
 
     if !ctrl && !alt {
@@ -595,12 +608,12 @@ fn legacy_modified(base: CompactString, key: &Key, mods: Modifiers) -> Option<Co
     match ctrl_char {
         Some(c) => out.push(c),
         None if ctrl => {
-            let xmod = mods.encoded();
+            let xmod = mods.encoded_u32();
             if let Some(letter) = cursor_key_letter(key) {
-                out.push_str(&format_compact!("\x1b[1;{xmod}{letter}"));
+                push_seq!(&mut out, "\x1b[1;", xmod, letter);
             } else {
                 let cp = base.chars().next()? as u32;
-                out.push_str(&format_compact!("\x1b[{cp};{xmod}u"));
+                push_seq!(&mut out, "\x1b[", cp, ";", xmod, 'u');
             }
         }
         None => out.push_str(&base),
@@ -639,7 +652,7 @@ fn encode_modify_other_keys(
     }
     // xterm modifier param; 1 none, 2 shift, 3 alt, 4 shift+alt, 5 ctrl, no
     // super bit.
-    let xmod = mods.encoded() & 0b111;
+    let xmod = mods.encoded_u32() & 0b111;
     if xmod == 1 {
         return encode_legacy(key, false, mods, modes, text);
     }
@@ -658,7 +671,7 @@ fn encode_modify_other_keys(
             Key::Character(c) => *c as u32,
             _ => return encode_modify_other_keys_mode1(key, xmod, mods, text),
         };
-        return Some(format_compact!("\x1b[27;{xmod};{code}~"));
+        return Some(format_seq!("\x1b[27;", xmod, ";", code, '~'));
     }
     encode_modify_other_keys_mode1(key, xmod, mods, text)
 }
@@ -666,16 +679,16 @@ fn encode_modify_other_keys(
 /// xterm modifyOtherKeys format 1 (`CSI 1;mod <letter>` / `CSI code;mod~`).
 fn encode_modify_other_keys_mode1(
     key: &Key,
-    xmod: u8,
+    xmod: u32,
     mods: Modifiers,
     text: Option<&str>,
 ) -> Option<CompactString> {
     match key.legacy_spec() {
         Some(KeySpec::Cursor(l) | KeySpec::CsiLetter(l)) => {
-            return Some(format_compact!("\x1b[1;{xmod}{l}"));
+            return Some(format_seq!("\x1b[1;", xmod, *l));
         }
         Some(KeySpec::Csi(n @ (2 | 3 | 5 | 6))) => {
-            return Some(format_compact!("\x1b[{n};{xmod}~"));
+            return Some(format_seq!("\x1b[", u32::from(*n), ";", xmod, '~'));
         }
         _ => {}
     }
@@ -713,7 +726,6 @@ mod tests {
                 KeyModes::default(),
                 text,
             )
-            .map(|s| s.to_string())
         };
 
         assert_eq!(

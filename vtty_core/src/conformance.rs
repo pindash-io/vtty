@@ -7,14 +7,10 @@
 //! (DECTSR / DECCTR / DECCIR / DECTABSR). EK-VT520-RM §5.
 
 #[cfg(feature = "reply")]
-use core::fmt::Display;
-#[cfg(feature = "reply")]
-use core::fmt::Write as _;
+use compact_str::CompactString;
 
 #[cfg(feature = "reply")]
-use compact_str::CompactString;
-#[cfg(feature = "reply")]
-use compact_str::format_compact;
+use crate::{format_seq, push_seq};
 
 /// DECTSR answer prefix (`DCS 1 $ s`). The final is lowercase, per the VT510 errata.
 #[cfg(feature = "reply")]
@@ -81,7 +77,15 @@ impl crate::reply::Reply {
     /// codes (EK-VT520-RM §5-9).
     #[must_use]
     pub fn da1(attrs: &[u32]) -> CompactString {
-        join_wrapped("\x1b[?", attrs, ';', "c")
+        let mut buf = CompactString::new("\x1b[?");
+        if let Some((&first, tail)) = attrs.split_first() {
+            push_seq!(&mut buf, first);
+            for &attr in tail {
+                push_seq!(&mut buf, ";", attr);
+            }
+        }
+        buf.push('c');
+        buf
     }
 
     /// Builds a DA2 (Secondary Device Attributes) answer.
@@ -92,7 +96,7 @@ impl crate::reply::Reply {
     /// (STD) or `1` (PC).
     #[must_use]
     pub fn da2(id: u32, firmware: u32, keyboard: u32) -> CompactString {
-        format_compact!("\x1b[>{id};{firmware};{keyboard}c")
+        format_seq!("\x1b[>", id, ";", firmware, ";", keyboard, "c")
     }
 
     /// Builds a DA3 answer (`DCS ! | {hex} ST`).
@@ -117,7 +121,7 @@ impl crate::reply::Reply {
     /// xterm-style).
     #[must_use]
     pub fn xtversion(name: &str, version: &str) -> CompactString {
-        format_compact!("\x1bP>|{name} {version}\x1b\\")
+        format_seq!("\x1bP>|", name, " ", version, "\x1b\\")
     }
 
     /// A DECCTR answer (`DCS 2 $ s … ST`).
@@ -127,13 +131,26 @@ impl crate::reply::Reply {
     pub fn decctr(entries: &[(u8, u8, u8, u8)]) -> CompactString {
         let mut buf = CompactString::new(DECCTR_PREFIX);
         if let Some((&(idx, r, g, b), tail)) = entries.split_first() {
-            let _ = write!(buf, "{idx};2;{};{};{}", dec_percent(r), dec_percent(g), dec_percent(b));
+            push_seq!(
+                &mut buf,
+                u32::from(idx),
+                ";2;",
+                dec_percent(r),
+                ";",
+                dec_percent(g),
+                ";",
+                dec_percent(b),
+            );
             for &(idx, r, g, b) in tail {
-                let _ = write!(
-                    buf,
-                    "/{idx};2;{};{};{}",
+                push_seq!(
+                    &mut buf,
+                    "/",
+                    u32::from(idx),
+                    ";2;",
                     dec_percent(r),
+                    ";",
                     dec_percent(g),
+                    ";",
                     dec_percent(b),
                 );
             }
@@ -157,38 +174,22 @@ impl crate::reply::Reply {
     /// `DCS 2 $ u {col/col/…} ST`, one decimal column number per tab stop.
     #[must_use]
     pub fn dectabsr(cols: &[u32]) -> CompactString {
-        join_wrapped(DECTABSR_PREFIX, cols, '/', crate::reply::ST)
+        let mut buf = CompactString::new(DECTABSR_PREFIX);
+        if let Some((&first, tail)) = cols.split_first() {
+            push_seq!(&mut buf, first);
+            for &col in tail {
+                push_seq!(&mut buf, "/", col);
+            }
+        }
+        buf.push_str(crate::reply::ST);
+        buf
     }
 }
 
 /// Builds `{prefix}{payload} ST` (a DCS/OSC string).
 #[cfg(feature = "reply")]
 fn dcs_string(prefix: &str, payload: &str) -> CompactString {
-    let mut buf = CompactString::new(prefix);
-    buf.push_str(payload);
-    buf.push_str(crate::reply::ST);
-    buf
-}
-
-/// Builds `{prefix}{items joined by sep}{suffix}` in a fresh buffer.
-#[cfg(feature = "reply")]
-fn join_wrapped<T: Display>(prefix: &str, items: &[T], sep: char, suffix: &str) -> CompactString {
-    let mut buf = CompactString::new(prefix);
-    join_display(&mut buf, items, sep);
-    buf.push_str(suffix);
-    buf
-}
-
-/// Appends `items` to `buf`, separated by `sep`.
-#[cfg(feature = "reply")]
-fn join_display<T: Display>(buf: &mut CompactString, items: &[T], sep: char) {
-    let [first, tail @ ..] = items else {
-        return;
-    };
-    let _ = write!(buf, "{first}");
-    for item in tail {
-        let _ = write!(buf, "{sep}{item}");
-    }
+    format_seq!(prefix, payload, crate::reply::ST)
 }
 
 /// Scales an 8-bit RGB channel (0-255) to the DEC 0-100 coordinate range used

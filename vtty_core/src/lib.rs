@@ -61,10 +61,12 @@ mod charset;
 mod color;
 mod conformance;
 mod event;
+mod format;
+#[doc(hidden)]
+pub use format::AppendPart;
 mod keyboard;
 mod mode;
 mod mouse;
-mod num;
 mod perform;
 #[cfg(feature = "reply")]
 mod reply;
@@ -90,7 +92,6 @@ pub use keyboard::{
 };
 pub use mode::TermFlags;
 pub use mouse::{MouseButton, MouseTracking};
-pub use num::write_decimal;
 pub use perform::Perform;
 #[cfg(feature = "reply")]
 #[cfg_attr(docsrs, doc(cfg(feature = "reply")))]
