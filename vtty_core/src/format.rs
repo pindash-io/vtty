@@ -64,9 +64,8 @@ impl_append_int!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 #[macro_export]
 macro_rules! push_seq {
     ($out:expr, $($part:expr),+ $(,)?) => {{
-        let out = &mut *$out;
         $(
-            $crate::AppendPart::append_to($part, out);
+            $crate::AppendPart::append_to($part, ($out));
         )+
     }};
 }
@@ -82,6 +81,15 @@ macro_rules! format_seq {
     }};
 }
 
+/// Formats a single integer into a fresh `CompactString`.
+#[macro_export]
+macro_rules! format_num {
+    ($n:expr $(,)?) => {{
+        let mut buf = ::core::fmt::NumBuffer::new();
+        ::compact_str::CompactString::new(($n).format_into(&mut buf))
+    }};
+}
+
 #[cfg(test)]
 mod tests {
     use compact_str::CompactString;
@@ -92,6 +100,12 @@ mod tests {
         let col = 20_u32;
         let s = format_seq!("\x1b[", row, ';', col, 'R');
         assert_eq!(s, "\x1b[10;20R");
+    }
+
+    #[test]
+    fn format_num_formats_one_integer() {
+        assert_eq!(format_num!(42_u32), "42");
+        assert_eq!(format_num!(-7_i32), "-7");
     }
 
     #[test]
