@@ -17,28 +17,28 @@ pub trait AppendPart {
 }
 
 impl AppendPart for char {
-    #[inline(always)]
+    #[inline]
     fn append_to(self, out: &mut CompactString) {
         out.push(self);
     }
 }
 
 impl AppendPart for &str {
-    #[inline(always)]
+    #[inline]
     fn append_to(self, out: &mut CompactString) {
         out.push_str(self);
     }
 }
 
 impl AppendPart for String {
-    #[inline(always)]
+    #[inline]
     fn append_to(self, out: &mut CompactString) {
         out.push_str(&self);
     }
 }
 
 impl AppendPart for CompactString {
-    #[inline(always)]
+    #[inline]
     fn append_to(self, out: &mut CompactString) {
         out.push_str(&self);
     }
@@ -48,7 +48,7 @@ macro_rules! impl_append_int {
     ($($ty:ty),+ $(,)?) => {
         $(
             impl AppendPart for $ty {
-                #[inline(always)]
+                #[inline]
                 fn append_to(self, out: &mut CompactString) {
                     let mut buf = NumBuffer::<Self>::new();
                     out.push_str(self.format_into(&mut buf));
