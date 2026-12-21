@@ -5,7 +5,9 @@
 
 use core::fmt;
 
-use compact_str::{CompactString, format_compact};
+use compact_str::CompactString;
+
+use crate::format_seq;
 
 /// Reserved palette index for the default foreground (SGR 39).
 pub const DEFAULT_FG_ID: ColorId = ColorId(256);
@@ -331,21 +333,26 @@ pub const fn osc_to_rgba_u32(bytes: &[u8]) -> Option<u32> {
 #[must_use]
 pub fn rgb_spec(rgb: u32) -> CompactString {
     let [r, g, b] = u32_to_array(rgb);
-    format_compact!("rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}")
+    let [rh, rl, gh, gl, bh, bl] =
+        *const_hex::const_encode::<3, false>(&[r, g, b]).as_byte_array::<6>();
+    CompactString::from_utf8_lossy(&[
+        b'r', b'g', b'b', b':', rh, rl, rh, rl, b'/', gh, gl, gh, gl, b'/', bh, bl, bh, bl,
+    ])
 }
 
-/// Formats an OSC color reply (`ESC]CODE;rgb:… ESC\`) from a `0xRRGGBBAA` value.
+/// Formats an OSC color reply (`ESC]CODE;rgb:... ESC\`) from a `0xRRGGBBAA`
+/// value.
 #[inline]
 #[must_use]
 pub fn format_osc_color_reply(code: u16, rgb: u32) -> CompactString {
-    format_compact!("\x1b]{code};{}\x1b\\", rgb_spec(rgb))
+    format_seq!("\x1b]", code, ";", rgb_spec(rgb), "\x1b\\")
 }
 
 /// Formats an `OSC 4` palette-entry reply `ESC]4;N;rgb:RRRR/GGGG/BBBB ESC\`.
 #[inline]
 #[must_use]
 pub fn format_osc_palette_reply(index: usize, rgb: u32) -> CompactString {
-    format_compact!("\x1b]4;{index};{}\x1b\\", rgb_spec(rgb))
+    format_seq!("\x1b]4;", index, ";", rgb_spec(rgb), "\x1b\\")
 }
 
 /// Formats the `OSC 11` reply as a fixed 25-byte buffer.

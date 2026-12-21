@@ -9,12 +9,11 @@
 //!
 //! [CSI/DCS tables]: https://vt100.net/emu/ctrlseq_dec.html
 
-use alloc::string::ToString;
-use core::fmt::Write as _;
+use core::fmt::NumBuffer;
 
-use compact_str::{CompactString, format_compact};
+use compact_str::CompactString;
 
-use crate::{ColorId, DEFAULT_BG_ID, DEFAULT_FG_ID, SgrFlags, u32_to_array};
+use crate::{ColorId, DEFAULT_BG_ID, DEFAULT_FG_ID, SgrFlags, format_seq, push_seq, u32_to_array};
 
 /// DCS/OSC string terminator (`ESC \`).
 pub(crate) const ST: &str = "\x1b\\";
@@ -59,7 +58,7 @@ impl Reply {
     /// `DCS {valid} $ r {value} ST`.
     #[must_use]
     pub fn decrqss(valid: bool, value: &str) -> CompactString {
-        format_compact!("{}{value}\x1b\\", if valid { DECRQSS_OK } else { DECRQSS_ERR })
+        format_seq!(if valid { DECRQSS_OK } else { DECRQSS_ERR }, value, ST)
     }
 
     /// Builds an XTGETTCAP answer.
@@ -149,31 +148,24 @@ impl Reply {
     /// the `?`.
     #[must_use]
     pub fn decrqm(param: i32, private: bool, state: u8) -> CompactString {
-        format_compact!("\x1b[{}{param};{state}$y", if private { "?" } else { "" })
+        format_seq!(if private { "\x1b[?" } else { "\x1b[" }, param, ";", i32::from(state), "$y")
     }
-}
-
-/// Terminates a DCS/OSC string with `ST`.
-#[inline]
-fn terminate(buf: &mut CompactString) {
-    buf.push_str(ST);
 }
 
 /// Appends an XTGETTCAP answer; `value` is omitted for booleans and failures.
-pub(crate) fn xtgettcap(buf: &mut CompactString, ok: bool, key: &[u8], value: Option<&[u8]>) {
-    buf.push_str(if ok { XTGETTCAP_OK } else { XTGETTCAP_ERR });
-    buf.push_str(&const_hex::encode(key));
+pub(crate) fn xtgettcap(s: &mut CompactString, ok: bool, key: &[u8], value: Option<&[u8]>) {
+    push_seq!(s, if ok { XTGETTCAP_OK } else { XTGETTCAP_ERR }, const_hex::encode(key));
     if let Some(value) = value {
-        buf.push('=');
-        buf.push_str(&const_hex::encode(value));
+        push_seq!(s, '=', const_hex::encode(value));
     }
-    terminate(buf);
+    s.push_str(ST);
 }
 
 /// Appends an XTGETTCAP decimal-integer answer, hex-encoding the digits of
 /// the decimal form (same bytes as [`xtgettcap`] with a numeric value).
-pub(crate) fn xtgettcap_num_append(buf: &mut CompactString, key: &[u8], n: usize) {
-    xtgettcap(buf, true, key, Some(n.to_string().as_bytes()));
+pub(crate) fn xtgettcap_num_append(s: &mut CompactString, key: &[u8], n: usize) {
+    let mut buf = NumBuffer::<usize>::new();
+    xtgettcap(s, true, key, Some(n.format_into(&mut buf).as_bytes()));
 }
 
 /// Builds an XTGETTCAP answer in a fresh buffer.
@@ -200,21 +192,15 @@ fn push_sgr_color(
     default_id: ColorId,
     palette: &[u32],
 ) {
-    let _ = write!(s, ";{base}");
+    push_seq!(s, ";", u32::from(base));
     match id.0 {
-        n if n == default_id.0 => {
-            let _ = write!(s, "9");
-        }
-        0..=255 => {
-            let _ = write!(s, "8;5;{id}");
-        }
+        n if n == default_id.0 => s.push('9'),
+        0..=255 => push_seq!(s, "8;5;", u32::from(id.0)),
         n if let Some(&rgb) = palette.get(n as usize) => {
             let [r, g, b] = u32_to_array(rgb);
-            let _ = write!(s, "8;2;{r};{g};{b}");
+            push_seq!(s, "8;2;", u32::from(r), ";", u32::from(g), ";", u32::from(b));
         }
-        _ => {
-            let _ = write!(s, "9");
-        }
+        _ => s.push('9'),
     }
 }
 

@@ -9,8 +9,10 @@
 //!
 //! [xterm control sequences]: https://invisible-island.net/xterm/ctlseqs/ctlseqs.html
 
-use compact_str::{CompactString, format_compact};
+use compact_str::CompactString;
 use smallvec::SmallVec;
+
+use crate::format_seq;
 
 /// Inline capacity for one mouse sequence; SGR is the longest at 19 bytes.
 const MOUSE_SEQ_INLINE: usize = 24;
@@ -87,7 +89,7 @@ impl MouseButton {
         let (x, y) = (x + 1, y + 1);
         // `Motion` is a drag (`cb=32`), `MotionNoButton` a hover (`cb=35`); the
         // code is used verbatim so drag and move stay distinguishable.
-        format_compact!("\x1b[<{};{};{}{}", self as u8, x, y, final_byte)
+        format_seq!("\x1b[<", u16::from(self as u8), ";", x, ";", y, final_byte)
     }
 
     /// Encodes this event in X10 style (`CSI M Cb Cx Cy`, single bytes).
@@ -105,11 +107,12 @@ impl MouseButton {
     #[must_use]
     pub fn encode_utf8(self, x: u16, y: u16) -> CompactString {
         let (cb, cx, cy) = self.x10_bytes(x, y);
-        let mut b = CompactString::new("\x1b[M");
-        b.push(cb as char);
-        b.push(char::from_u32(cx as u32).unwrap_or(char::REPLACEMENT_CHARACTER));
-        b.push(char::from_u32(cy as u32).unwrap_or(char::REPLACEMENT_CHARACTER));
-        b
+        format_seq!(
+            "\x1b[M",
+            char::from(cb),
+            char::from_u32(u32::from(cx)).unwrap_or(char::REPLACEMENT_CHARACTER),
+            char::from_u32(u32::from(cy)).unwrap_or(char::REPLACEMENT_CHARACTER),
+        )
     }
 
     /// Encodes a mouse event under the given tracking configuration, or `None`

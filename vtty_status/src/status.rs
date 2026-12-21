@@ -25,6 +25,7 @@
 //! See <https://www.superlogical.com/rex/docs/build/program-status>.
 
 use alloc::vec::Vec;
+use core::fmt::NumBuffer;
 
 use bases::{Base64, Base64Unpadded};
 use compact_str::CompactString;
@@ -287,8 +288,8 @@ impl ProgramStatus {
             self.kind.filter(|_| carries_kind(self.state)).map(StatusKind::as_bytes),
         );
         if let Some(progress) = self.progress.filter(|_| carries_progress(self.state)) {
-            let mut buf = [0_u8; 3];
-            push_field(out, b"progress", write_decimal(progress, &mut buf));
+            let mut buf = NumBuffer::new();
+            push_field(out, b"progress", progress.format_into(&mut buf).as_bytes());
         }
         push_opt_field(out, b"app", self.app.as_ref().map(CompactString::as_bytes));
         push_base64_field(out, b"title", self.title.as_ref());
@@ -400,12 +401,6 @@ fn push_field(out: &mut Vec<u8>, key: &[u8], value: &[u8]) {
     out.extend_from_slice(key);
     out.push(b'=');
     out.extend_from_slice(value);
-}
-
-/// Writes `n` (`0..=255`) as decimal into `buf`, returning the written digits.
-#[inline]
-fn write_decimal(n: u8, buf: &mut [u8; 3]) -> &[u8] {
-    vtty_core::write_decimal(u32::from(n), buf)
 }
 
 /// Appends `:key=value` when `value` is `Some`.
@@ -591,10 +586,10 @@ mod tests {
 
     #[test]
     fn progress_writes_three_digit_maximum() {
-        let mut buf = [0_u8; 3];
-        assert_eq!(write_decimal(0, &mut buf), b"0");
-        assert_eq!(write_decimal(40, &mut buf), b"40");
-        assert_eq!(write_decimal(255, &mut buf), b"255");
+        let mut buf = NumBuffer::new();
+        assert_eq!(0_u8.format_into(&mut buf), "0");
+        assert_eq!(40_u8.format_into(&mut buf), "40");
+        assert_eq!(255_u8.format_into(&mut buf), "255");
     }
 
     #[test]

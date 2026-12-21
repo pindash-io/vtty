@@ -1223,6 +1223,7 @@ dependencies = [
  "bitflags",
  "compact_str",
  "const-hex",
+ "criterion",
  "serde",
  "smallvec 2.0.0-rc.2",
 ]
