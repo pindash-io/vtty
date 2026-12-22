@@ -25,7 +25,7 @@ pub(crate) fn rows_from(
 }
 
 /// Re-wrap a row list at `width`, dropping trailing blank rows (viewport
-/// padding) so content stays anchored to the top when the grid shrinks.
+/// padding).
 pub(crate) fn reflow_rows(rows: &[(Vec<Cell>, bool)], width: usize) -> Vec<(Vec<Cell>, bool)> {
     let mut reflowed = rewrap_rows(rows, width);
     while reflowed.last().is_some_and(|(row, _)| row.iter().all(Cell::is_blank)) {

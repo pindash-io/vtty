@@ -20,8 +20,8 @@ pub const SEMICOLON: u8 = b';';
 
 /// Bits 5 and 6.
 ///
-/// Clear exactly on C0 (`0x00..=0x1f`) and C1 (`0x80..=0x9f`), so `b &
-/// C0_C1_MASK == 0` tests both ranges at once.
+/// Clear exactly on C0 (`0x00..=0x1f`) and C1 (`0x80..=0x9f`), so one mask
+/// tests both ranges.
 pub const C0_C1_MASK: u8 = 0x60;
 
 /// `DEL`: a C0 control, never printable and never part of a string payload.
@@ -93,9 +93,8 @@ pub(crate) mod transcode {
     pub(crate) const BLOCK_MAX_OUTPUT: usize = BLOCK_DECODE_LEN;
 
     /// Maximum bytes the block loop consumes per pass: [`BLOCK_DECODE_LEN`]
-    /// (64) minus the 12-byte tail overlap, so the final 16-byte load
-    /// (`consumed + 16 <= 68`) fits inside [`BLOCK_WINDOW_LEN`] (76) and
-    /// `end_mask` keeps its 12 overlap bits for `decode_utf8_12`.
+    /// (64) minus the 12-byte tail overlap, so the final 16-byte load fits in
+    /// [`BLOCK_WINDOW_LEN`] (76).
     pub(crate) const BLOCK_MAX_CONSUMED: usize =
         BLOCK_DECODE_LEN - (BLOCK_WINDOW_LEN - BLOCK_DECODE_LEN);
 

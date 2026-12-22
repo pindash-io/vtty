@@ -39,8 +39,7 @@ fn push_sgr_flags(out: &mut String, sgr: SgrFlags) {
     }
 }
 
-/// Emits truecolor fg/bg SGR, already resolved to `0xRRGGBBAA`; reverse video
-/// needs that so defaults swap as real RGB.
+/// Emits truecolor fg/bg SGR, already resolved to `0xRRGGBBAA`.
 pub(crate) fn push_rgb_sgr(out: &mut String, sgr: SgrFlags, fg: u32, bg: u32) {
     push_sgr_flags(out, sgr);
     let [r, g, b] = vtty_core::u32_to_array(fg);

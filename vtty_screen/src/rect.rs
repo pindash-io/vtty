@@ -23,7 +23,7 @@ impl Screen {
     }
 
     /// Extends a rectangle's column edges for row `r` to whole-glyph
-    /// boundaries, so a fill/erase never splits a double-width glyph.
+    /// boundaries.
     fn glyph_edges(&self, r: u32, c0: u32, c1: u32) -> (u32, u32) {
         let base = self.row_offset(r);
         let mut c0 = c0;

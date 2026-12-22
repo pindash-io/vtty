@@ -4,16 +4,14 @@
 //! Single source of truth for the parser's resource limits.
 //!
 //! These bounds are the code-side counterpart of the "Resource limits" table
-//! in `ARCHITECTURE.md`. Keeping them in one module, rather than scattered
-//! across `parser.rs` and `utf8.rs`, means the two cannot drift apart. Each
-//! constant documents why the bound exists and what happens when it is
-//! exceeded.
+//! in `ARCHITECTURE.md`. Each constant documents why the bound exists and
+//! what happens when it is exceeded.
 
 /// Maximum buffered OSC payload, in bytes.
 ///
-/// A hostile program can otherwise stream a gigabyte into `ESC ] … ST` and
-/// OOM the parser. 1 MiB comfortably fits the largest real OSC (`OSC 52`
-/// clipboard ≈ 128 KiB). On overflow the whole OSC is discarded.
+/// A hostile program can stream a gigabyte into `ESC ] … ST` and OOM the
+/// parser. 1 MiB fits the largest real OSC (`OSC 52` clipboard ≈ 128 KiB).
+/// On overflow the whole OSC is discarded.
 ///
 /// This is the default for [`Parser`](crate::Parser)'s `OSC_CAP` const
 /// generic; override it to tune the cap per parser.
@@ -21,8 +19,7 @@ pub const MAX_OSC_PAYLOAD: usize = 1_048_576;
 
 /// Default SIMD transcode buffer size, in code points.
 ///
-/// The buffer is zeroed once per parser and reused across windows, so the
-/// value only changes how many 64-byte blocks one transcode pass covers.
+/// The buffer is zeroed once per parser and reused across windows.
 ///
 /// This is the default for [`Parser`](crate::Parser)'s `BATCH` const generic;
 /// override it to tune the buffer per parser.

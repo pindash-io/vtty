@@ -18,8 +18,7 @@ SWAR and SIMD byte scanning and UTF-8 transcoding.
 
 Scanners return the index of the first byte matching a class, via a SWAR
 loop (8 bytes at a time) or a vectorized scan selected by [`dispatch!`](https://docs.rs/vtty_simd/latest/vtty_simd/macro.dispatch.html)
-(the `simd` feature, default). Both paths share the same byte classes, so
-they cannot drift.
+(the `simd` feature, default). Both paths share the same byte classes.
 
 - The vectorized backend runs on
   [fearless_simd](https://docs.rs/fearless_simd), re-exported for callers

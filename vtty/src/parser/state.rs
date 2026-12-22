@@ -66,14 +66,13 @@ impl Default for Intermediates {
 /// OSC payload accumulator.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Osc {
-    /// Accumulated payload bytes. Inline up to 56: nvim's longest OSC is 54
-    /// bytes (clipboard base64), so common OSC payloads stay inline.
+    /// Accumulated payload bytes. Inline up to 56.
     pub(super) payload: SmallVec<u8, 56>,
     /// Whether the payload overflowed the OSC cap; the whole OSC is
     /// then discarded.
     pub(super) overflow: bool,
     /// Offset of each OSC parameter's start in `payload`; the extra slot holds the last
-    /// end, so params past the cap are dropped.
+    /// end.
     pub(super) starts: [u32; MAX_OSC_PARAMS + 1],
     pub(super) num_starts: usize,
     /// Where the current payload lives.

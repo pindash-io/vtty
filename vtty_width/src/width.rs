@@ -188,10 +188,9 @@ impl<S: Source> WidthsIter<S> {
 
     /// Fills `out` with the remaining widths.
     ///
-    /// Printable-ASCII runs are bulk-filled with `1` (one `resize`) instead of
-    /// a `next()` + `push` per byte, and so are standalone-base runs (plain
-    /// non-ASCII plus standalone emoji). Only sequence chars go through
-    /// [`Iterator::next`].
+    /// Printable-ASCII runs are bulk-filled with `1` (one `resize`), and so are
+    /// standalone-base runs (plain non-ASCII plus standalone emoji). Only
+    /// sequence chars go through [`Iterator::next`].
     pub(crate) fn fill(&mut self, out: &mut Vec<usize>) {
         loop {
             if self.ascii > 0 {
@@ -217,8 +216,7 @@ impl<S: Source> WidthsIter<S> {
 
     /// Sums the remaining widths without allocating.
     ///
-    /// Mirrors [`Self::fill`], so the bulk ASCII and standalone-base paths
-    /// apply to the sum too (not just the `Vec` path).
+    /// Mirrors [`Self::fill`].
     pub(crate) fn sum_remaining(&mut self) -> usize {
         let mut total = 0;
         loop {
@@ -408,9 +406,8 @@ impl<S: Source> Iterator for WidthsIter<S> {
     }
 }
 
-/// Returns true if a printable-ASCII char is a plain base rather than a keycap
-/// base (`#`, `*`, `0..=9`), which starts a keycap sequence and must go
-/// through the DFA.
+/// Returns `true` if a printable-ASCII char is a plain base rather than a keycap
+/// base (`#`, `*`, `0..=9`).
 #[inline]
 const fn is_plain_ascii(cp: u32) -> bool {
     cp < 0x80 && is_plain_ascii_byte(cp as u8)
@@ -424,7 +421,7 @@ fn plain_ascii_run(bytes: &[u8]) -> usize {
 }
 
 /// Returns the `(char, byte_len)` decoded at `pos`. The input is a valid
-/// `&str`, so the manual decode needs no validation.
+/// `&str`.
 #[inline]
 fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
     let chunk = bytes.get(pos..)?;
@@ -442,7 +439,7 @@ fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
 }
 
 /// Per-char display cell widths, with emoji sequences merged by the UTS #51
-/// DFA ([`crate::EmojiDFA`]). The single source of truth
+/// [`crate::EmojiDFA`]. The single source of truth
 /// (keycap, modifier, RI flag, ZWJ, tag, VS16/VS15):
 ///
 /// - A lone char keeps its own width (`©` = 1, `👍` = 2); a lone width-0 mark
@@ -455,9 +452,8 @@ fn decode_at(bytes: &[u8], pos: usize) -> Option<(char, usize)> {
 /// - The first variation selector locks the width (`▶+VS16+VS15` = 2,
 ///   `😐+VS15+VS16` = 1).
 ///
-/// Returns one width per `char`, in char order, so callers can zip it with
-/// `char_indices()`; [`crate::cell_width`] is single-char and cannot see a
-/// following VS16/ZWJ.
+/// Returns one width per `char`, in char order; [`crate::cell_width`] is
+/// single-char and cannot see a following VS16/ZWJ.
 ///
 /// Implements layer 2 (`w₂`) of the [width model](crate::_documentation::width_model).
 ///
@@ -728,7 +724,7 @@ impl<'a> TextWidths<'a> {
     /// Returns the largest prefix fitting in `avail` cells, as `(bytes, cells)`.
     ///
     /// A wide char that would overflow `avail` is not included (it moves to the
-    /// next line), so the returned `cells` never exceeds `avail`.
+    /// next line).
     #[inline]
     #[must_use]
     pub fn prefix_fitting(&self, avail: usize) -> (usize, usize) {

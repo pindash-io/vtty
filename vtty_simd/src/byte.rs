@@ -55,8 +55,7 @@ pub const fn is_non_plain_ascii(b: u8) -> bool {
 
 /// Whether the byte is C0 (`0x00..=0x1f`) or C1 (`0x80..=0x9f`).
 ///
-/// Exactly the bytes with bits 5 and 6 both clear, so one mask covers both
-/// ranges.
+/// Exactly the bytes with bits 5 and 6 both clear.
 #[inline(always)]
 #[must_use]
 pub const fn is_c0_or_c1(b: u8) -> bool {

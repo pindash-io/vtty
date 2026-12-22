@@ -41,6 +41,7 @@
     clippy::cast_possible_wrap,
     reason = "terminal cell/pixel math truncates to fixed-size types where the range is known-safe"
 )]
+#![warn(rustdoc::unescaped_backticks)]
 
 extern crate alloc;
 
@@ -116,8 +117,7 @@ struct Buffer {
     scroll_top: u32,
     cursor: Position,
     saved: Position,
-    /// DECOM as it stood at DECSC time; DECRC puts it back, so a restored
-    /// position keeps meaning what it meant when it was saved.
+    /// DECOM as it stood at DECSC time; DECRC puts it back.
     saved_origin: bool,
     /// The rendition and DECSCA protection DECSC stores.
     ///
@@ -137,7 +137,7 @@ struct Buffer {
     /// DECOM origin.
     flags: BufferFlags,
     margins: Margins,
-    /// `continuation[r]` is true when row `r` continues row `r-1` (autowrap)
+    /// `continuation[r]` is `true` when row `r` continues row `r-1` (autowrap)
     /// rather than starting a new line; drives reflow.
     continuation: Vec<bool>,
 }
@@ -571,7 +571,7 @@ impl Screen {
     }
 
     /// Physical flat offset of logical `row`'s first cell, for the ring buffer.
-    /// The ring wraps at most once, so a branch beats `%` on this hot path.
+    /// The ring wraps at most once.
     #[inline]
     pub(crate) const fn row_offset(&self, row: u32) -> usize {
         let sum = self.active.scroll_top as usize + row as usize;
@@ -586,8 +586,7 @@ impl Screen {
         if sum >= self.rows as usize { sum - self.rows as usize } else { sum }
     }
 
-    /// Rotates the grid so logical row `0` is at physical offset `0`, which
-    /// region operations need before a contiguous memmove.
+    /// Rotates the grid so logical row `0` is at physical offset `0`.
     pub(crate) fn materialize(&mut self) {
         if self.active.scroll_top == 0 {
             return;

@@ -106,8 +106,7 @@ impl Screen {
     }
 }
 
-/// Parses an SGR list into `(sgr, fg, bg)`, appending truecolor specs to `rgb`
-/// so one sequence can apply to one cell or many.
+/// Parses an SGR list into `(sgr, fg, bg)`, appending truecolor specs to `rgb`.
 pub(crate) fn apply_sgr_to(
     params: &[i32],
     sgr: &mut SgrFlags,

@@ -4,7 +4,7 @@
 //! Bounded scrollback history.
 //!
 //! Scrolled-off lines, oldest first, each with its soft-wrap continuation
-//! flag so resize can reflow history too.
+//! flag.
 
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
@@ -58,8 +58,7 @@ impl Scrollback {
         }
     }
 
-    /// Retain a line, dropping the oldest when at capacity. Recycles the
-    /// oldest line's allocation instead of freeing and re-allocating.
+    /// Retain a line, dropping the oldest when at capacity.
     pub(crate) fn push(&mut self, cells: &[Cell], cont: bool) {
         if self.max == 0 {
             return;

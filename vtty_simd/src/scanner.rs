@@ -48,8 +48,7 @@ macro_rules! scan_with_level {
 /// Byte scanners bound to one SIMD dispatch level.
 ///
 /// Holds the level once; each method dispatches to it (or falls back to SWAR
-/// without `simd`), so callers never thread `S: Simd` or call
-/// [`dispatch!`](crate::dispatch) themselves.
+/// without `simd`).
 #[derive(Clone, Copy, Debug)]
 pub struct Scanner {
     /// The SIMD dispatch level.

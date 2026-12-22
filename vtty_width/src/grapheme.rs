@@ -3,9 +3,9 @@
 
 //! UAX #29 grapheme cluster segmentation with terminal cell widths.
 //!
-//! Per-cluster widths come from the cell-width layer ([`cell_width_sum`]). Implements the GB1–GB13 rules
-//! over its [`Gcb`] property (`Extended_Pictographic` folded in as
-//! [`Gcb::ExtPict`]).
+//! Per-cluster widths come from the cell-width layer's [`cell_width_sum`].
+//! Implements the GB1–GB13 rules over its [`Gcb`] property
+//! (`Extended_Pictographic` folded in as [`Gcb::ExtPict`]).
 //!
 //! ## Usage
 //!
@@ -41,8 +41,7 @@ impl Grapheme {
     /// Constructs a cluster spanning `[start, end)`.
     ///
     /// The range must satisfy `start <= end`. [`graphemes`] always produces
-    /// valid ranges; [`Self::len`] clamps so an inconsistent range reads as
-    /// empty rather than underflowing.
+    /// valid ranges; [`Self::len`] clamps.
     #[inline]
     pub const fn new(start: usize, end: usize) -> Self {
         Self { start, end }

@@ -112,7 +112,7 @@ impl PartialEq<u16> for ColorId {
     }
 }
 
-/// Dereferences to the `u16` index so `id < 8`-style comparisons read naturally.
+/// Dereferences to the `u16` index.
 impl core::ops::Deref for ColorId {
     type Target = u16;
 

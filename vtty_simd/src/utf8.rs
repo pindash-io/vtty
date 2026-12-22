@@ -8,7 +8,7 @@
 //!
 //! `SHUFUTF8` holds the 209 shuffle patterns and `UTF8BIGINDEX` the 4096-entry
 //! big-index used by the transcode 12-byte decoder; both are built by
-//! `const fn`, so no table data is checked in.
+//! `const fn`.
 
 /// 209 × 16-byte shuffle patterns, 16-byte aligned so a load never crosses a
 /// cache line.

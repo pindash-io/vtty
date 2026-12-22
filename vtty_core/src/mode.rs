@@ -201,8 +201,7 @@ impl TermFlags {
         NATIONAL_REPLACEMENT => 42,          // DECNRCM
     }
 
-    /// Mouse-tracking + protocol modes; reset on alt-screen entry so pagers
-    /// start clean.
+    /// Mouse-tracking + protocol modes; reset on alt-screen entry.
     pub const MOUSE_MASK: Self = Self::MOUSE_X10
         .union(Self::MOUSE_NORMAL)
         .union(Self::MOUSE_BUTTON)

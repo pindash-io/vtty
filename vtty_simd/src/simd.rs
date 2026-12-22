@@ -50,8 +50,8 @@ impl ScanKind {
 ///
 /// NEON on aarch64, WASM SIMD on wasm32, SSE4.2 (with an SSE2 fallback) on
 /// x86, selected at runtime from the level; the kernels use 128-bit lanes, so
-/// AVX2/AVX-512 downgrade to SSE4.2; a `Fallback` level (and any other target)
-/// runs the scalar kernels.
+/// AVX2/AVX-512 downgrade to SSE4.2; a `Fallback` level — and any other
+/// target — runs the scalar kernels.
 #[macro_export]
 macro_rules! dispatch {
     ($level:expr, $simd:pat => $op:expr) => {{
@@ -119,8 +119,8 @@ pub fn first_non_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
 /// Whether no byte in `bytes` matches `kind` ([`ScanKind::NonAscii`] or
 /// [`ScanKind::NonPrintable`]).
 ///
-/// ORs the [`classify_scan`] masks across `N`-byte chunks (plus 16-byte tail
-/// vectors) and runs a single `any_true` at the end. `N` is the unroll width
+/// ORs the [`classify_scan`] masks across `N`-byte chunks and 16-byte tail
+/// vectors, then runs a single `any_true` at the end. `N` is the unroll width
 /// (`32`, `64`, or `128`).
 #[inline(always)]
 #[must_use]
@@ -200,8 +200,8 @@ pub(crate) fn first_dcs_boundary<S: Simd>(simd: S, bytes: &[u8]) -> usize {
     first_matching(simd, bytes, ScanKind::DcsBoundary)
 }
 
-/// Runs a scan kernel on the scalar `Fallback` backend, outlined so the scalar
-/// kernel never inlines into a SIMD dispatch site and bloats its hot path.
+/// Runs a scan kernel on the scalar `Fallback` backend, outlined so it never
+/// inlines into a SIMD dispatch site.
 #[cold]
 #[inline(never)]
 pub(crate) fn fallback_scan<S: Simd>(

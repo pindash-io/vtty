@@ -179,7 +179,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
 
     /// CSI/DCS parameter run.
     ///
-    /// Digits, `;` and `:` never dispatch, so one loop consumes them.
+    /// Digits, `;` and `:` never dispatch.
     #[inline(always)]
     pub(super) fn advance_param_run<P: Perform>(
         &mut self,

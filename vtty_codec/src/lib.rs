@@ -44,6 +44,7 @@
 #![no_std]
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
+#![warn(rustdoc::unescaped_backticks)]
 
 extern crate alloc;
 
@@ -52,9 +53,7 @@ mod error;
 
 pub use decoder::{DecodeIter, Decoder, decode_from_slice, decode_iter, encode_to_vec};
 pub use error::{DecodeError, EncodeError};
-/// Re-exports the model crates whose `serde` impls this crate enables, so a
-/// downstream user can encode `vtty_core`/`vtty_status` types through this
-/// crate without adding the dependency themselves.
+/// Re-exports the model crates whose `serde` impls this crate enables.
 #[doc(hidden)]
 pub use {vtty_core, vtty_status};
 

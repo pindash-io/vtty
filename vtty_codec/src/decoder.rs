@@ -19,7 +19,7 @@ use crate::error::{DecodeError, EncodeError, map_decode_error, map_encode_error}
 ///
 /// Unlike [`decode_from_slice`], which needs the whole buffer up front, this
 /// retains partial input across calls. Each feed re-decodes the buffered
-/// prefix, so prefer a few large chunks over many one-byte feeds.
+/// prefix.
 pub struct Decoder<T> {
     buf: Vec<u8>,
     marker: PhantomData<fn() -> T>,

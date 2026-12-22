@@ -78,8 +78,7 @@ pub(crate) const fn is_printable_ascii(bytes: &[u8]) -> bool {
 
 /// Whether every byte is ASCII (`b < 0x80`).
 ///
-/// ORs the raw words and tests the high bit once; cheaper than
-/// [`is_printable_ascii`] because ASCII needs no range check.
+/// ORs the raw words and tests the high bit once.
 #[inline(always)]
 pub(crate) const fn is_ascii(bytes: &[u8]) -> bool {
     let (chunks, remainder) = bytes.as_chunks::<8>();
@@ -117,9 +116,9 @@ pub(crate) const fn non_plain_ascii_mask(w: u64) -> u64 {
 
 /// SWAR mask for bytes `>= K`.
 ///
-/// Forces high bits so the subtraction never borrows; low bytes then read
-/// `>= K` from the high bit of `(0x80 | b) - K`, and native high-bit bytes
-/// (`b >= 0x80`) are already `>= K` for `K < 0x80`.
+/// Bytes already `>= 0x80` are `>= K` directly. For the rest, forcing the
+/// high bit (`0x80 | b`) prevents the subtraction from borrowing, so the high
+/// bit survives `- K` exactly when `b >= K`.
 #[inline(always)]
 const fn ge_mask(w: u64, k: u8) -> u64 {
     (w & SPLAT_80) | ((w | SPLAT_80).wrapping_sub(SPLAT_01 * (k as u64)) & SPLAT_80)
@@ -138,7 +137,7 @@ const fn keycap_base_mask(w: u64) -> u64 {
 /// and the mask hits inside them, `None` otherwise.
 ///
 /// `N = 8` is the scalar short-run fast path; a longer window gates the vector
-/// dispatch, which only pays once the run is known to reach that far.
+/// dispatch.
 #[inline(always)]
 pub(crate) fn first_stop_in_word<const N: usize>(
     bytes: &[u8],

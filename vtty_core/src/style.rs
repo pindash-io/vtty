@@ -44,7 +44,7 @@ impl SgrFlags {
     /// No attributes set, the default SGR state.
     pub const DEFAULT: Self = Self::empty();
 
-    /// The decoration subset carried on a span/cell ([`StyleFlags`]).
+    /// The [`StyleFlags`] decoration subset carried on a span/cell.
     #[inline]
     #[must_use]
     pub const fn decorations(self) -> StyleFlags {
@@ -76,8 +76,7 @@ impl From<i32> for SgrFlags {
 }
 
 impl SgrFlags {
-    /// The flags an SGR code affects; "reset" codes carry [`SgrFlags::RESET`]
-    /// so the caller can tell clear from set.
+    /// The flags an SGR code affects; "reset" codes carry [`SgrFlags::RESET`].
     #[inline]
     #[must_use]
     pub const fn from_code(code: i32) -> Self {
@@ -333,8 +332,7 @@ pub enum SgrEffect {
 /// The parameter values plus the colon-separator bitfield (bit `i` =
 /// parameter `i` followed by `:`).
 ///
-/// Params are inline-allocated, so the common one-to-eight param SGR sequence
-/// never touches the heap.
+/// Params are inline-allocated.
 ///
 /// # Examples
 ///
@@ -376,8 +374,7 @@ impl Sgr {
     }
 }
 
-/// Parses an SGR sequence into `out`, which the caller reuses. Colors stay
-/// unresolved [`ColorSpec`]s for the consumer's palette.
+/// Parses an SGR sequence into `out`, which the caller reuses.
 pub fn parse_effects(params: &[i32], sep: u16, out: &mut SmallVec<SgrEffect, 8>) {
     out.extend(Effects::new(params, sep));
 }

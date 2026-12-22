@@ -52,6 +52,7 @@
     clippy::cast_possible_truncation,
     reason = "terminal model types use fixed-size casts where the range is known-safe"
 )]
+#![warn(rustdoc::unescaped_backticks)]
 
 extern crate alloc;
 

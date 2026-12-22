@@ -82,8 +82,7 @@ pub struct Cap;
 
 /// The terminfo capability table.
 ///
-/// Each entry generates its `Cap` const and `parse` arm, so the two cannot
-/// drift.
+/// Each entry generates its `Cap` const and `parse` arm.
 macro_rules! caps {
     ($(
         $name:ident => $bytes:literal => $value:ident $(, [$($alias:ident => $abytes:literal),+ $(,)?])*
