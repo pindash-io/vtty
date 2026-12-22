@@ -82,8 +82,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
 
     /// Accumulates one digit, clamped to 16 bits.
     ///
-    /// `param` is always ≤ `MAX_PARAM_VALUE` on entry, so `param * 10 + digit`
-    /// cannot overflow and the saturating arithmetic is unnecessary.
+    /// `param` is always ≤ `MAX_PARAM_VALUE` on entry.
     #[inline(always)]
     pub(super) const fn param_digit(&mut self, b: u8) {
         let param =
@@ -93,7 +92,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     }
 
     /// Ends a parameter on a `:` separator, pushing it (empty becomes `-1`) and
-    /// marking the `sep` bit so `4:2` stays distinct from `4;2`.
+    /// marking the `sep` bit.
     #[inline(always)]
     pub(super) const fn param_colon(&mut self) {
         self.push_param(if self.params.empty { -1 } else { self.params.param });
@@ -104,9 +103,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
 
     /// Ends a parameter on `;`; an empty one becomes `-2`.
     ///
-    /// That is distinct from the `-1` colon/trailing empty, so `CSI ; Pr s`
-    /// (DECSLRM) differs from `CSI 0;Pr s`, and SGR can tell `;1m` (reset) from
-    /// `48;2;r;g;b;m` (ignore).
+    /// That is distinct from the `-1` colon/trailing empty.
     #[inline(always)]
     pub(super) const fn param_semicolon(&mut self) {
         self.push_param(if self.params.empty { -2 } else { self.params.param });
@@ -116,7 +113,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
 
     /// Accumulates one CSI/DCS param byte (digit/`:`/`;`).
     ///
-    /// Returns `false` for any other byte so the caller can handle it.
+    /// Returns `false` for any other byte.
     #[inline(always)]
     pub(super) const fn param_byte(&mut self, b: u8) -> bool {
         match b {

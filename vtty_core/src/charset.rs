@@ -161,8 +161,7 @@ impl core::ops::IndexMut<usize> for Charsets {
 /// The full ISO 2022 SCS (Select Character Set) state.
 ///
 /// The four designated G-sets plus the GL locking-shift slot and the
-/// `SS2`/`SS3` single shift. A single `Copy` value, so DECSC/DECRC saves the
-/// whole selection at once.
+/// `SS2`/`SS3` single shift. A single `Copy` value.
 ///
 /// # Examples
 ///
@@ -185,8 +184,7 @@ pub struct Scs {
     pub gl: u8,
     /// `SS2`/`SS3` single shift for the next printable char only.
     pub single_shift: Option<u8>,
-    /// Cached `single_shift.is_none() && locked() == Ascii`, so the bulk
-    /// ASCII path reads one flag instead of the `Option` + the slot lookup.
+    /// Cached `single_shift.is_none() && locked() == Ascii`.
     pub ascii_fast: bool,
 }
 
@@ -255,7 +253,7 @@ impl Scs {
     }
 
     /// Translates a char through the active charset. An `SS2`/`SS3` single
-    /// shift is consumed here, so it affects only this one char.
+    /// shift is consumed here.
     #[must_use]
     pub const fn map(&mut self, c: char) -> char {
         let charset = self.active();

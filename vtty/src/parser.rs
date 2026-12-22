@@ -33,12 +33,11 @@ use state::{Intermediates, Osc, Params};
 ///
 /// UTF-8 decoding plus inline dispatch to a [`Perform`] sink.
 ///
-/// All parsing state is inline, so construction never allocates; only an OSC
-/// payload past 56 bytes grows the heap. [`Parser::advance`] feeds a sink
-/// directly, [`Parser::parse_events`] collects `Vec<Event>` instead.
+/// All parsing state is inline; only an OSC payload past 56 bytes grows the
+/// heap. [`Parser::advance`] feeds a sink directly,
+/// [`Parser::parse_events`] collects `Vec<Event>` instead.
 ///
-/// The [`scanner`](Self::scanner) field is public so callers can reuse the
-/// parser's ASCII and UTF-8 scans between [`advance`](Self::advance) calls.
+/// The [`scanner`](Self::scanner) field is public.
 ///
 /// # Type parameters
 ///
@@ -48,8 +47,7 @@ use state::{Intermediates, Osc, Params};
 /// # Streaming
 ///
 /// Chunks may split a code point or a sequence at any boundary; both are
-/// reassembled. Call [`Parser::flush`] after the last chunk so a trailing
-/// partial code point becomes U+FFFD.
+/// reassembled. Call [`Parser::flush`] after the last chunk.
 ///
 /// # Panics
 ///
@@ -94,7 +92,7 @@ pub struct Parser<const BATCH: usize = DEFAULT_BATCH, const OSC_CAP: usize = MAX
     /// continuation bytes held until the rest arrive).
     partial: PartialUtf8,
     /// Routes the escape states through the table instead of the inline
-    /// handlers, so a test can differential the two. Test-only.
+    /// handlers. Test-only.
     #[cfg(test)]
     cold: bool,
 }
@@ -176,7 +174,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     /// The trait-free form.
     ///
     /// It wraps a [`Recording`] sink and returns the events. One [`Event`] is
-    /// allocated per dispatch, so prefer [`Parser::advance`] on the hot path.
+    /// allocated per dispatch.
     ///
     /// # Examples
     ///
@@ -200,8 +198,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     ///
     /// Nothing is materialized as [`Event`]; [`Parser::parse_events`] is the
     /// owned alternative. Chunks may split a code point or a sequence at any
-    /// boundary; call [`Parser::flush`] after the last chunk so a trailing
-    /// partial code point becomes U+FFFD.
+    /// boundary; call [`Parser::flush`] after the last chunk.
     ///
     /// # Examples
     ///

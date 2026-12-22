@@ -35,8 +35,7 @@ impl Screen {
 
     /// Writes a printable-ASCII run as width-1 cells.
     ///
-    /// `print_bytes` only sees `0x20..=0x7e`, so the width lookup is dead
-    /// work. This is the bulk text hot path.
+    /// `print_bytes` only sees `0x20..=0x7e`.
     pub(crate) fn put_ascii(&mut self, s: &[u8]) {
         // Insert mode writes one cell at a time so each glyph shifts the row
         // right; the bulk path below is the non-insert fast path.
@@ -145,8 +144,7 @@ impl Screen {
         self.active.cells[start..start + cols].copy_within(col..cols - shift, col + shift);
     }
 
-    /// Writes a grapheme cluster as one cell (base plus trailing marks), so a ZWJ
-    /// family occupies one cell.
+    /// Writes a grapheme cluster as one cell (base plus trailing marks).
     pub(crate) fn put_cluster(&mut self, cluster: &str) {
         let mut chars = cluster.chars();
         let Some(base) = chars.next() else {

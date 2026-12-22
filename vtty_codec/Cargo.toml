@@ -1,6 +1,6 @@
 [package]
 name = "vtty_codec"
-description = "Compact no_std binary Encode and Decode."
+description = "Compact `no_std` binary codec, `serde`-backed via `postcard`."
 keywords = ["serialization", "codec", "binary", "no-std"]
 categories = ["encoding"]
 version.workspace = true

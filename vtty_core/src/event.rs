@@ -30,8 +30,7 @@ use crate::perform::Perform;
 /// # Round-tripping
 ///
 /// [`Event::write_bytes`] writes the canonical escape-sequence bytes for an
-/// event, so re-parsing the output reproduces the original event (modulo the
-/// `-1` empty-param sentinel).
+/// event (modulo the `-1` empty-param sentinel).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
@@ -270,7 +269,7 @@ impl Recording {
     }
 
     /// Replays every recorded event onto `target` in order, leaving the log
-    /// intact so the same recording can be replayed onto multiple sinks.
+    /// intact.
     pub fn replay<P: Perform>(&self, target: &mut P) {
         for event in &self.events {
             match event {

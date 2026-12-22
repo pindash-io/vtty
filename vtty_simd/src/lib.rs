@@ -5,8 +5,7 @@
 //!
 //! Scanners return the index of the first byte matching a class, via a SWAR
 //! loop (8 bytes at a time) or a vectorized scan selected by [`dispatch!`]
-//! (the `simd` feature, default). Both paths share the same byte classes, so
-//! they cannot drift.
+//! (the `simd` feature, default). Both paths share the same byte classes.
 //!
 //! - The vectorized backend runs on
 //!   [fearless_simd](https://docs.rs/fearless_simd), re-exported for callers
@@ -37,6 +36,7 @@
 #![no_std]
 #![deny(missing_docs)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![warn(rustdoc::unescaped_backticks)]
 
 #[cfg(test)]
 extern crate alloc;
@@ -66,7 +66,7 @@ pub use transcode::{first_control, transcode_utf8};
 pub use utf8_helpers::decode_utf8_n;
 
 /// Runs `f` on the native, static-baseline, and scalar-fallback dispatch
-/// levels, so tests cover every SIMD backend and the scalar fallback.
+/// levels.
 #[cfg(all(test, feature = "simd"))]
 pub(crate) fn for_each_level(mut f: impl FnMut(&'static str, fearless_simd::Level)) {
     f("native", fearless_simd::Level::new());

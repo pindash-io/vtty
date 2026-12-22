@@ -112,9 +112,7 @@ impl_serde_bitflags!(
 );
 
 /// Deserializes [`Event`] from its externally tagged wire form (a `u32`
-/// variant index then the payload), rejecting unknown tags. [`Event`] derives
-/// `Serialize`; the `#[non_exhaustive]` enum needs a manual `Deserialize` to
-/// keep that strictness instead of a `#[serde(other)]` fallback.
+/// variant index then the payload), rejecting unknown tags.
 impl<'de> Deserialize<'de> for Event {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct EventVisitor;
@@ -231,8 +229,7 @@ impl<'de> Deserialize<'de> for Event {
     }
 }
 
-/// Deserializes [`State`] and re-validates the cursor offsets, so a corrupt
-/// stream cannot produce an inconsistent cursor. `State` derives `Serialize`.
+/// Deserializes [`State`] and re-validates the cursor offsets.
 impl<'de> Deserialize<'de> for State {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let (text, cursor, line_start) = <(String, usize, usize)>::deserialize(deserializer)?;

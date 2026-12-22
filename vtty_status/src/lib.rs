@@ -43,6 +43,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![warn(missing_debug_implementations)]
 #![deny(missing_docs)]
+#![warn(rustdoc::unescaped_backticks)]
 
 extern crate alloc;
 

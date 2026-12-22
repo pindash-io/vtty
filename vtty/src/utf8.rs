@@ -16,9 +16,9 @@ use crate::limits::MAX_UTF8_CONTINUATIONS;
 ///
 /// Multi-byte code points are decoded incrementally.
 ///
-/// A lead byte (plus any already-arrived continuation bytes) at the end of
-/// one chunk is held here until the remaining continuation bytes arrive in a
-/// later chunk.
+/// The lead byte at the end of one chunk, and any continuation bytes that
+/// already arrived, are held here until the remaining continuation bytes
+/// arrive in a later chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PartialUtf8 {
     /// The code point bits accumulated so far.
@@ -364,7 +364,7 @@ fn decode_utf8_simd<S: Simd, P: Perform>(
 ///
 /// With `simd`, a window is validated by `simdutf8` and dispatched in bulk;
 /// scalar decodes one code point at a time. The window ends at the next `ESC`,
-/// which is never a continuation byte, so the escape state always sees it.
+/// which is never a continuation byte.
 ///
 /// Both paths follow W3C "Substitution of Maximal Subparts".
 ///

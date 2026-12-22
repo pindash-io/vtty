@@ -80,8 +80,8 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
         }
     }
 
-    /// Records the start of the next OSC param. `;` separators are not buffered,
-    /// so adjacent ranges merge; params past the 16th are dropped.
+    /// Records the start of the next OSC param. `;` separators are not buffered;
+    /// params past the 16th are dropped.
     #[inline]
     pub(super) const fn osc_param_boundary(&mut self, offset: u32) {
         if self.osc.num_starts > MAX_OSC_PARAMS {

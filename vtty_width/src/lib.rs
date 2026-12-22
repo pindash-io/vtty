@@ -72,6 +72,7 @@
     clippy::cast_possible_truncation,
     reason = "terminal cell/pixel math truncates to fixed-size types where the range is known-safe"
 )]
+#![warn(rustdoc::unescaped_backticks)]
 
 extern crate alloc;
 #[cfg(test)]
@@ -93,8 +94,7 @@ pub use emoji::{
 pub use grapheme::{
     ClusterWidths, Grapheme, Graphemes, cluster_count, cluster_width_sum, cluster_widths, graphemes,
 };
-/// Re-exports the `parley_emoji` DFA + categories so callers don't depend
-/// on `parley_emoji` directly.
+/// Re-exports the `parley_emoji` DFA + categories.
 pub use parley_emoji::{EmojiDFA, EmojiPresentationStyle, EmojiSegmentationCategory};
 pub use properties::{
     Gcb, Insc, Properties, cell_width, cell_width_cjk, cjk_fast_width, emoji_fast_width,

@@ -25,28 +25,28 @@ impl Properties {
         self.0
     }
 
-    /// Returns true if the character has the `Emoji` property.
+    /// Returns `true` if the character has the `Emoji` property.
     #[inline]
     #[must_use]
     pub const fn is_emoji(self) -> bool {
         self.0 & EMOJI != 0
     }
 
-    /// Returns true if the character has the `Emoji_Modifier_Base` property.
+    /// Returns `true` if the character has the `Emoji_Modifier_Base` property.
     #[inline]
     #[must_use]
     pub const fn is_modifier_base(self) -> bool {
         self.0 & MODIFIER_BASE != 0
     }
 
-    /// Returns true if the character has the `Emoji_Presentation` property.
+    /// Returns `true` if the character has the `Emoji_Presentation` property.
     #[inline]
     #[must_use]
     pub const fn is_emoji_presentation(self) -> bool {
         self.0 & EMOJI_PRESENTATION != 0
     }
 
-    /// Returns true if the character has the `Emoji_Modifier` property
+    /// Returns `true` if the character has the `Emoji_Modifier` property
     /// (Fitzpatrick skin tone).
     #[inline]
     #[must_use]
@@ -54,7 +54,7 @@ impl Properties {
         self.0 & EMOJI_MODIFIER != 0
     }
 
-    /// Returns true if the character has the `Regional_Indicator` property,
+    /// Returns `true` if the character has the `Regional_Indicator` property,
     /// derived from the grapheme cluster break symbol (the two cover the same
     /// code points).
     #[inline]
@@ -63,7 +63,7 @@ impl Properties {
         matches!(self.gcb(), Gcb::RegionalIndicator)
     }
 
-    /// Returns true if the character has the `Extended_Pictographic` property
+    /// Returns `true` if the character has the `Extended_Pictographic` property
     /// (includes the reserved emoji ranges, the VS15/VS16 base predicate),
     /// folded into the grapheme cluster break symbol as [`Gcb::ExtPict`].
     #[inline]
@@ -79,7 +79,7 @@ impl Properties {
         ((self.0 >> WIDTH_SHIFT) & WIDTH_MASK) as u8
     }
 
-    /// Returns true if the character has East Asian Width "Ambiguous" (`A`).
+    /// Returns `true` if the character has East Asian Width "Ambiguous" (`A`).
     ///
     /// One cell by default, two under CJK width mode.
     #[inline]
@@ -102,7 +102,7 @@ impl Properties {
         Insc::from_u8(((self.0 >> INSC_SHIFT) & INSC_MASK) as u8)
     }
 
-    /// Returns true if `c` can start an emoji sequence, from these packed
+    /// Returns `true` if `c` can start an emoji sequence, from these packed
     /// properties.
     ///
     /// The hot form of the category-based `is_emoji_starter`.
@@ -115,7 +115,7 @@ impl Properties {
             || matches!(c as u32, 0x30..=0x39 | 0x23 | 0x2a | 0x1f3f4)
     }
 
-    /// Returns true if `c` is an emoji continuation, from these packed
+    /// Returns `true` if `c` is an emoji continuation, from these packed
     /// properties.
     ///
     /// The hot form of the category-based `is_emoji_continuation`.
@@ -139,8 +139,7 @@ impl Properties {
         self.standalone_cjk(c, crate::cjk_width(), next)
     }
 
-    /// Returns `(width, standalone)` with the CJK ambiguous mode fixed, so the
-    /// result is a pure, const-evaluable function of `(c, cjk, next)`.
+    /// Returns `(width, standalone)` with the CJK ambiguous mode fixed.
     #[inline]
     #[must_use]
     pub const fn standalone_cjk(
@@ -175,7 +174,7 @@ impl Properties {
     }
 
     /// Returns the width for a non-ASCII char with the CJK ambiguous mode
-    /// fixed, so the width is a pure, const-evaluable function of `(c, cjk)`.
+    /// fixed.
     #[inline]
     pub(crate) const fn cell_width_cjk(self, c: char, cjk: bool) -> Option<usize> {
         // Terminal width overrides, where the Unicode tables disagree with the
@@ -202,7 +201,7 @@ impl Properties {
         Some(w)
     }
 
-    /// Returns true if `next_c` continues a fresh emoji run led by `c`.
+    /// Returns `true` if `next_c` continues a fresh emoji run led by `c`.
     #[inline]
     pub(crate) const fn continues_with(self, c: char, next: Self, next_c: char) -> bool {
         match c as u32 {
@@ -213,16 +212,15 @@ impl Properties {
     }
 }
 
-/// Returns true if `c` is a halfwidth sound mark (U+FF9E/U+FF9F).
+/// Returns `true` if `c` is a halfwidth sound mark (U+FF9E/U+FF9F).
 ///
-/// Both are `Grapheme_Extend`, but terminals render them in one halfwidth cell,
-/// so the DFA must not treat them as continuations.
+/// Both are `Grapheme_Extend`, but terminals render them in one halfwidth cell.
 #[inline]
 pub(crate) const fn is_halfwidth_sound_mark(c: char) -> bool {
     matches!(c, '\u{FF9E}' | '\u{FF9F}')
 }
 
-/// Returns true if a combining mark (`Extend`/`SpacingMark`) attaches to an
+/// Returns `true` if a combining mark (`Extend`/`SpacingMark`) attaches to an
 /// emoji base; the halfwidth sound marks are excluded (one cell, not a
 /// continuation).
 #[inline]
@@ -280,7 +278,7 @@ impl Gcb {
         Properties::get(c).gcb()
     }
 
-    /// Returns true if this symbol is a C0 control, CR, or LF (GB4/GB5).
+    /// Returns `true` if this symbol is a C0 control, CR, or LF (GB4/GB5).
     #[inline]
     #[must_use]
     pub const fn is_control(self) -> bool {
@@ -325,8 +323,7 @@ impl Gcb {
 /// Indic syllabic category, folded to the classes the terminal's syllable
 /// model needs.
 ///
-/// The full 37-value property collapses to four classes because the joins
-/// predicate only cares whether a char joins the preceding or following base.
+/// The full 37-value property collapses to four classes.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Insc {
@@ -360,7 +357,7 @@ impl Insc {
     }
 }
 
-/// Returns true if a char takes no cell.
+/// Returns `true` if a char takes no cell.
 ///
 /// A combining mark, selector, ZWJ, skin tone, tag char or control.
 #[inline]
@@ -369,21 +366,19 @@ pub fn is_zero_width(c: char) -> bool {
     is_zero_width_cjk(c, crate::cjk_width())
 }
 
-/// Returns true if a char takes no cell, with the CJK ambiguous mode fixed.
+/// Returns `true` if a char takes no cell, with the CJK ambiguous mode fixed.
 ///
 /// A combining mark, selector, ZWJ, skin tone, tag char or control. Unlike
 /// [`is_zero_width`], the CJK mode is a parameter rather than the global
-/// [`cjk_width`](crate::cjk_width) flag, so the result is a pure,
-/// const-evaluable function of `(c, cjk)`.
+/// [`cjk_width`](crate::cjk_width) flag.
 #[inline]
 #[must_use]
 pub const fn is_zero_width_cjk(c: char, cjk: bool) -> bool {
     !matches!(cell_width_cjk(c, cjk), Some(1) | Some(2))
 }
 
-/// Returns true if `base` + `mark` would be composed by the shaper into a
-/// precomposed glyph (canonical NFC composition), so the renderer must insert
-/// a grapheme break (ZWSP) to keep the mark's separate glyph.
+/// Returns `true` if `base` + `mark` would be composed by the shaper into a
+/// precomposed glyph (canonical NFC composition).
 ///
 /// Scoped to the combining diacritical marks U+0300..=U+036F, the block
 /// where the `ccmp` precomposed composition happens (e + U+0301 forms é). Emoji
@@ -410,8 +405,7 @@ pub fn has_precomposed(base: char, mark: char) -> bool {
 /// Returns the width a VS15/VS16 selector forces onto an emoji base.
 ///
 /// `2` for emoji presentation (VS16), `1` for text presentation (VS15), `0`
-/// for anything else. Mirrors [`crate::EmojiDFA::presentation_style`], the
-/// single source of truth for which selector means which presentation.
+/// for anything else. Mirrors [`crate::EmojiDFA::presentation_style`].
 #[inline]
 #[must_use]
 pub const fn vs_width(selector: char) -> usize {
@@ -424,8 +418,7 @@ pub const fn vs_width(selector: char) -> usize {
 
 /// Returns 2 if `c` is in the common CJK/kana/fullwidth blocks.
 ///
-/// Width 2, a standalone base, not an emoji starter, so the table lookup is
-/// pure overhead. Baked-table derived.
+/// Width 2, a standalone base, not an emoji starter. Baked-table derived.
 #[inline(always)]
 #[must_use]
 #[doc(hidden)]
@@ -482,8 +475,7 @@ pub const fn cjk_fast_width(c: char) -> Option<usize> {
 
 /// Returns the width if `c` is in a Private Use Area.
 ///
-/// EAW ambiguous, never emoji or combining, a standalone base, so one range
-/// check replaces the table lookup.
+/// EAW ambiguous, never emoji or combining, a standalone base.
 #[inline(always)]
 #[must_use]
 #[doc(hidden)]
@@ -564,8 +556,7 @@ pub fn cell_width(c: char) -> Option<usize> {
 ///
 /// `None` for control, `Some(0)` for a combining mark, `Some(1)`/`Some(2)`
 /// for printable. Unlike [`cell_width`], the CJK mode is a parameter rather
-/// than the global [`cjk_width`](crate::cjk_width) flag, so the width is a
-/// pure, const-evaluable function of `(c, cjk)`.
+/// than the global [`cjk_width`](crate::cjk_width) flag.
 ///
 /// # Examples
 ///

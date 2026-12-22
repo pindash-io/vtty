@@ -3,7 +3,7 @@
 
 //! Layer 3 of the width model: cell width from write order.
 //!
-//! A control resets the whole-text [`crate::cell_widths`] DFA scope, so the
+//! A control resets the whole-text [`crate::cell_widths`] DFA scope; the
 //! same text can carry different widths. See §3.2/§3.3 of the
 //! [width model](crate::_documentation::width_model).
 
@@ -119,16 +119,14 @@ impl SplitBoundaries {
 pub struct EmojiTrace {
     /// A grapheme is open.
     ///
-    /// The previous print was its base, so a following VS16/VS15 or mark
-    /// attaches there, not at the cursor.
+    /// The previous print was its base.
     pub grapheme_open: bool,
     /// The previous printed char was a width-2 emoji.
     pub prev_emoji: bool,
     /// The previous printed char was a ZWJ that followed a width-2 emoji (a
     /// width-2 emoji after it is a ZWJ-sequence continuation, 0 cells).
     pub prev_zwj: bool,
-    /// A wide ZWJ base was dropped at the right margin, so its continuations
-    /// have no base and are dropped too.
+    /// A wide ZWJ base was dropped at the right margin.
     pub drop_next_zwj: bool,
     /// A control closed an open ZWJ.
     ///
@@ -151,8 +149,6 @@ impl EmojiTrace {
     }
 
     /// Moves a fresh-base flag from `pos` to `pos + diff`.
-    ///
-    /// An ICH shifts the content, so the flag moves past the inserted blanks.
     pub fn shift_fresh_over_insert(&mut self, pos: usize, diff: usize) {
         if diff == 0 {
             return;

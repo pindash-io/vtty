@@ -32,7 +32,7 @@
 
 | crate                            | purpose                                    |
 | -------------------------------- | ------------------------------------------ |
-| [`vtty_codec`](vtty_codec)       | Compact `no_std` binary `Encode`/`Decode`. |
+| [`vtty_codec`](vtty_codec)       | Compact `no_std` binary codec (`serde`/`postcard`). |
 | [`vtty_screen`](vtty_screen)     | Minimal cell-grid terminal screen.         |
 | [`vtty_ffi`](vtty_ffi)           | C ABI bindings over the parser.            |
 

@@ -11,14 +11,13 @@
 
 /// A sink for the byte parser's decoded output.
 ///
-/// Every method has a no-op default, so a sink overrides only the callbacks it
-/// needs. [`Event`](crate::Event) is the owned alternative: `parse_events`
-/// returns a `Vec<Event>` instead of calling back.
+/// Every method has a no-op default. [`Event`](crate::Event) is the owned
+/// alternative: `parse_events` returns a `Vec<Event>` instead of calling back.
 ///
 /// # Fused callbacks
 ///
-/// Four callbacks carry a statement and the printable run after it, so a screen
-/// can apply both in one pass: [`print_line`](Perform::print_line) and
+/// Four callbacks carry a statement and the printable run after it:
+/// [`print_line`](Perform::print_line) and
 /// [`print_crlf_line`](Perform::print_crlf_line) with the line ending,
 /// [`print_cup`](Perform::print_cup) with a CUP/HVP position, and
 /// [`print_sgr`](Perform::print_sgr) with an SGR.
@@ -62,8 +61,7 @@ pub trait Perform {
 
     /// A contiguous printable ASCII run (`0x20..=0x7e`), the bulk hot path.
     ///
-    /// Valid UTF-8 by construction, so it needs no re-validation. Ignored by
-    /// default.
+    /// Valid UTF-8 by construction. Ignored by default.
     fn print_bytes(&mut self, _s: &[u8]) {}
 
     /// A run of pre-decoded printable code points.

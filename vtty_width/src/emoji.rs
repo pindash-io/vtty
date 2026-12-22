@@ -16,8 +16,7 @@ pub(crate) const fn emoji_category(c: char) -> EmojiSegmentationCategory {
     emoji_category_from(Properties::get(c), c)
 }
 
-/// Returns [`emoji_category`] from an already-looked-up [`Properties`]:
-/// callers that also need the width can do one table lookup instead of two.
+/// Returns [`emoji_category`] from an already-looked-up [`Properties`].
 #[inline]
 pub(crate) const fn emoji_category_from(p: Properties, c: char) -> EmojiSegmentationCategory {
     EmojiSegmentationCategory::from_codepoint(
@@ -60,7 +59,7 @@ impl Selector {
         }
     }
 
-    /// Returns true if this is [`Self::None`] (a combining mark, not a
+    /// Returns `true` if this is [`Self::None`] (a combining mark, not a
     /// selector).
     #[inline]
     #[must_use]
@@ -68,22 +67,24 @@ impl Selector {
         matches!(self, Self::None)
     }
 
-    /// Returns true if this is a variation selector (VS15 or VS16).
+    /// Returns `true` if this is a variation selector (VS15 or VS16).
     #[inline]
     #[must_use]
     pub const fn is_vs(self) -> bool {
         matches!(self, Self::Vs15 | Self::Vs16)
     }
 
-    /// Returns true if this is a zero-width joiner (ZWJ).
+    /// Returns `true` if this is a zero-width joiner (ZWJ).
     #[inline]
     #[must_use]
     pub const fn is_zwj(self) -> bool {
         matches!(self, Self::Zwj)
     }
 
-    /// Returns true if the selector is attachable to `base`; a stray selector
-    /// is dropped. VS15/VS16 use [`is_vs_base`], ZWJ uses [`is_zwj_target`].
+    /// Returns `true` if the selector is attachable to `base`; a stray selector
+    /// is dropped. VS15/VS16 use [`is_vs_base`] plus the keycap bases (a
+    /// `#`/`*`/digit takes a VS16 in the keycap sequence), ZWJ uses
+    /// [`is_zwj_target`].
     #[inline]
     #[must_use]
     pub const fn is_attachable_to(self, base: char) -> bool {
@@ -223,17 +224,16 @@ impl Run {
         }
     }
 
-    /// Returns true if `c` (already classified as `cat` and `gcb`) continues
+    /// Returns `true` if `c` (already classified as `cat` and `gcb`) continues
     /// this open run.
     ///
     /// The spec's `cont_t` predicate.
     ///
     /// The parley DFA's transition from the run's accumulated state (a keycap
-    /// or RI lead has no transition on `ZWJ`, so a ZWJ after it is a stray),
-    /// plus the deliberate combining-mark exception: a `w₁ = 0` non-selector
-    /// attaches to any emoji base. `next_is_vs15` is the one-char lookahead
-    /// for UTS #51 §2.7.1, where a VS15 on the next char breaks the ZWJ
-    /// sequence at `c`.
+    /// or RI lead has no transition on `ZWJ`), plus the deliberate combining-mark
+    /// exception: a `w₁ = 0` non-selector attaches to any emoji base.
+    /// `next_is_vs15` is the one-char lookahead for UTS #51 §2.7.1, where a
+    /// VS15 on the next char breaks the ZWJ sequence at `c`.
     #[inline]
     pub(crate) const fn continues(
         &self,
@@ -322,7 +322,7 @@ impl Run {
     }
 }
 
-/// Returns true if the zero-width `mark` is attachable to `base`.
+/// Returns `true` if the zero-width `mark` is attachable to `base`.
 ///
 /// A ZWJ needs an emoji ZWJ target, VS15/VS16 an emoji base, and a combining
 /// mark any non-space base.
@@ -332,7 +332,7 @@ pub const fn is_attachable_to_base(mark: char, base: char) -> bool {
     Selector::from_char(mark).is_attachable_to(base)
 }
 
-/// Returns true if `c` can carry a VS15/VS16 selector.
+/// Returns `true` if `c` can carry a VS15/VS16 selector.
 ///
 /// `Extended_Pictographic`, which excludes keycap bases.
 #[inline]
@@ -341,7 +341,7 @@ pub const fn is_vs_base(c: char) -> bool {
     Properties::get(c).is_extended_pictographic()
 }
 
-/// Returns true if a VS15/VS16 changes the width of `c`.
+/// Returns `true` if a VS15/VS16 changes the width of `c`.
 ///
 /// The `Emoji` property minus keycap bases.
 #[inline]
@@ -351,7 +351,7 @@ pub const fn is_vs_target(c: char) -> bool {
         && !matches!(emoji_category(c), EmojiSegmentationCategory::KeycapBase)
 }
 
-/// Returns true if `c` is a keycap base (`#`, `*`, `0-9`).
+/// Returns `true` if `c` is a keycap base (`#`, `*`, `0-9`).
 ///
 /// A buffered VS16/VS15 after it attaches; a lone selector is dropped.
 #[inline]
@@ -360,7 +360,7 @@ pub const fn is_keycap_base(c: char) -> bool {
     matches!(emoji_category(c), EmojiSegmentationCategory::KeycapBase)
 }
 
-/// Returns true if `c` can be the target of a preceding ZWJ, i.e. continue a
+/// Returns `true` if `c` can be the target of a preceding ZWJ, i.e. continue a
 /// ZWJ sequence.
 #[inline]
 #[must_use]
@@ -378,7 +378,7 @@ pub const fn is_zwj_target(c: char) -> bool {
     )
 }
 
-/// Returns true if a category continues the current emoji run, costing zero
+/// Returns `true` if a category continues the current emoji run, costing zero
 /// cells.
 #[inline]
 const fn is_emoji_continuation(cat: EmojiSegmentationCategory) -> bool {
@@ -389,7 +389,7 @@ const fn is_emoji_continuation(cat: EmojiSegmentationCategory) -> bool {
     )
 }
 
-/// Returns true if a category can start an emoji sequence (a real base
+/// Returns `true` if a category can start an emoji sequence (a real base
 /// glyph).
 #[inline]
 pub(crate) const fn is_emoji_starter(cat: EmojiSegmentationCategory) -> bool {

@@ -10,7 +10,7 @@
 // It relies on the includer's `icu_properties::props::{EastAsianWidth,
 // GeneralCategory, GraphemeClusterBreak, IndicSyllabicCategory}` imports.
 
-/// Returns true if `cp` is one of unicode-width's curated zero-width
+/// Returns `true` if `cp` is one of unicode-width's curated zero-width
 /// format/spacing marks that the raw Unicode properties (GC /
 /// `Default_Ignorable` / `Grapheme_Extend`) don't express.
 const fn is_curated_zero_width(cp: u32) -> bool {
@@ -42,8 +42,7 @@ const fn is_curated_zero_width(cp: u32) -> bool {
 /// Returns the raw display width (0/1/2) from the Unicode properties, before
 /// the terminal overrides in `Properties::cell_width`.
 ///
-/// The properties are passed in so the caller controls how they are looked up
-/// (once per code point at generation time, or per call at runtime).
+/// The properties are passed in.
 const fn raw_width(
     cp: u32,
     gc: GeneralCategory,

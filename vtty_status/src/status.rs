@@ -195,8 +195,7 @@ impl ProgramStatus {
     /// Feature-detection reply.
     ///
     /// `ESC ] 7501 ; ? : states=… : kinds=… ESC \`. vtty supports exactly the
-    /// five states and three kinds the protocol defines, so the reply lists
-    /// them.
+    /// five states and three kinds the protocol defines.
     pub const DETECTION_REPLY: &[u8] =
         b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
 

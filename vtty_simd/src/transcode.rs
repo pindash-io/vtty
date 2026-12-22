@@ -12,8 +12,7 @@
 //!
 //! The ASCII, 2-byte, and 4-byte fast paths adapt [xutf]'s kernels; the
 //! 3-byte path and shuffle/big-index tables reimplement [simdutf]'s `0x924`
-//! fast path and `shufutf8`/`utf8bigindex` tables as `const fn`, so no table
-//! data is checked in.
+//! fast path and `shufutf8`/`utf8bigindex` tables as `const fn`.
 //!
 //! [simdutf]: <https://github.com/simdutf/simdutf>
 //! [xutf]: <https://github.com/can1357/xutf>
@@ -39,7 +38,7 @@ use crate::utf8_helpers::decode_utf8_n;
 /// output slots remain.
 ///
 /// Returns `(code_points_written, bytes_consumed)`; the caller advances by the
-/// byte count and passes the unconsumed remainder (plus any further input) to
+/// byte count and passes the unconsumed remainder, plus any further input, to
 /// the next call.
 ///
 /// # Validated-UTF-8 Contract
@@ -469,8 +468,7 @@ fn decode_utf8_12<S: Simd>(
 }
 
 /// Decodes 16 consecutive two-byte code points from deinterleaved lead and
-/// tail bytes; each code point fits in `u16`, so the u8 arithmetic widens
-/// once to `u16` and once more to `u32`.
+/// tail bytes; each code point fits in `u16`.
 #[inline(always)]
 fn decode_2byte16<S: Simd>(simd: S, leads: u8x16<S>, tails: u8x16<S>, out: &mut [u32; 16]) {
     let lead = leads & simd.splat_u8x16(LEAD2_PAYLOAD as u8);
@@ -540,8 +538,7 @@ fn widen_ascii16<S: Simd>(v: u8x16<S>, out: &mut [u32; 16]) {
 }
 
 /// Widens the leading run of ASCII bytes in the final tail with SIMD
-/// (16-byte chunks), so `transcode_scalar` only handles the non-ASCII and
-/// sub-16-byte remainder. Returns `(code_points_written, bytes_consumed)`.
+/// (16-byte chunks). Returns `(code_points_written, bytes_consumed)`.
 #[inline(always)]
 fn ascii_tail<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
