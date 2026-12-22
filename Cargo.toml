@@ -33,7 +33,7 @@ vtty_codec = { path = "vtty_codec", version = "0.3.0" }
 vtty_screen = { path = "vtty_screen", version = "0.3.0" }
 
 # Optional SIMD ground-state run classifier.
-fearless_simd = { version = "1.3.0", default-features = false }
+fearless_simd = { version = "1.4.0", default-features = false }
 # Optional SIMD UTF-8 validation.
 simdutf8 = "0.1"
 
