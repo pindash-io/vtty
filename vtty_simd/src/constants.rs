@@ -64,6 +64,14 @@ pub(crate) mod simd {
     /// Packs four consecutive 3-byte code points into four little-endian `u32`
     /// lanes: lane `i` holds `[b2, b1, b0, 0]` of code point `i`.
     pub(crate) const SHUF_3BYTE: [u8; 16] = [2, 1, 0, 0, 5, 4, 3, 0, 8, 7, 6, 0, 11, 10, 9, 0];
+
+    /// Even byte indices of a 16-byte span: the two-byte lead bytes, repeated
+    /// in the high lanes.
+    pub(crate) const LEAD_IDX_16: [u8; 16] = [0, 2, 4, 6, 8, 10, 12, 14, 0, 2, 4, 6, 8, 10, 12, 14];
+
+    /// Odd byte indices of a 16-byte span: the two-byte tail bytes, repeated
+    /// in the high lanes.
+    pub(crate) const TAIL_IDX_16: [u8; 16] = [1, 3, 5, 7, 9, 11, 13, 15, 1, 3, 5, 7, 9, 11, 13, 15];
 }
 
 #[cfg(feature = "transcode")]

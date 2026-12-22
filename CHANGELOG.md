@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Added `vtty_simd::decode_2byte_run`, a SIMD batch decoder for consecutive
+  2-byte UTF-8 code points (Cyrillic, Greek, Hebrew, Arabic, …); the parser's
+  2-byte decode path now batches runs and keeps isolated 2-byte code points
+  (e.g. combining marks) on the scalar path.
+
 ### Changed
 
 - **Breaking:** `vtty_codec` is now `serde`/`postcard`-based: the hand-rolled

@@ -9,8 +9,10 @@ use fearless_simd::{Simd, mask8x16, u8x16, u32x4};
 use crate::byte::{
     is_dcs_boundary, is_esc, is_non_ascii, is_non_plain_ascii, is_non_printable, is_osc_boundary,
 };
-use crate::constants::simd::SHUF_3BYTE;
-use crate::constants::{C0_C1_MASK, CAN, DEL, ESC, PAYLOAD_MASK, SEMICOLON, SPACE, SUB};
+use crate::constants::simd::{LEAD_IDX_16, SHUF_3BYTE, TAIL_IDX_16};
+use crate::constants::{
+    C0_C1_MASK, CAN, CONT_PAYLOAD, DEL, ESC, LEAD2_PAYLOAD, PAYLOAD_MASK, SEMICOLON, SPACE, SUB,
+};
 
 /// What terminates the scan run.
 #[derive(Clone, Copy)]
@@ -343,6 +345,58 @@ fn first_set<S: Simd>(mask: mask8x16<S>) -> usize {
     <[i8; 16]>::from(mask).iter().position(|&m| m != 0).unwrap_or(16)
 }
 
+/// Batch-decodes consecutive runs of eight 2-byte UTF-8 code points (16 bytes
+/// per run) into `out`, returning `(code_points_written, bytes_consumed)`.
+///
+/// Stops cleanly as soon as any of the eight lead bytes is outside `0xc2..=0xdf`,
+/// any code point is a C1 control (dispatched through `execute`, not
+/// `print_codepoints`), fewer than 16 input bytes remain, or fewer than 8
+/// output slots remain in `out`.
+#[inline(always)]
+#[must_use]
+pub fn decode_2byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
+    let mut written = 0;
+    let mut pos = 0;
+
+    // Hoist the splats and shuffles so LLVM keeps them in vector registers;
+    // 2-byte runs are long enough that per-iteration re-splatting matters.
+    let lead_sh = u8x16::load_array(simd, LEAD_IDX_16);
+    let tail_sh = u8x16::load_array(simd, TAIL_IDX_16);
+    let lead_lo = simd.splat_u8x16(0xc2);
+    let lead_span = simd.splat_u8x16(0xdf - 0xc2);
+    let lead_mask = simd.splat_u8x16(LEAD2_PAYLOAD as u8);
+    let tail_mask = simd.splat_u8x16(CONT_PAYLOAD as u8);
+    let c1_end = simd.splat_u16x8(0x9f);
+
+    while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<8>())
+        && let Some(&chunk) = bytes.get(pos..).and_then(|rem| rem.first_chunk::<16>())
+    {
+        let v = u8x16::load_array(simd, chunk);
+        let leads = simd.swizzle_dyn_u8x16(v, lead_sh);
+        // Every lead must be `0xc2..=0xdf`: one wrapping subtract + compare.
+        if simd.any_true_mask8x16(simd.simd_gt_u8x16(simd.sub_u8x16(leads, lead_lo), lead_span)) {
+            break;
+        }
+        let tails = simd.swizzle_dyn_u8x16(v, tail_sh);
+        let (lead, _) = (leads & lead_mask).widen();
+        let (tail, _) = (tails & tail_mask).widen();
+        let cps = simd.shl_u16x8(lead, 6) | tail;
+        // C1 controls dispatch through `execute`, not `print_codepoints`; leave
+        // them for the scalar fallback.
+        if simd.any_true_mask16x8(simd.simd_le_u16x8(cps, c1_end)) {
+            break;
+        }
+        let (lo, hi) = cps.widen();
+        let dchunks = dst.as_chunks_mut::<4>().0;
+        dchunks[0] = lo.into();
+        dchunks[1] = hi.into();
+        written += 8;
+        pos += 16;
+    }
+
+    (written, pos)
+}
+
 /// Batch-decodes consecutive runs of four 3-byte UTF-8 code points (12 bytes
 /// per run) into `out`, returning `(code_points_written, bytes_consumed)`.
 ///
@@ -551,6 +605,57 @@ mod tests {
                     );
                 }
             }
+        });
+    }
+
+    /// `decode_2byte_run` batches eight 2-byte code points per 16-byte load.
+    #[test]
+    fn decode_2byte_run_batches_two_byte_text() {
+        // Cyrillic "ПриветПривет": 12 code points, 24 bytes.
+        let text = "ПриветПривет";
+        let cps: Vec<u32> = text.chars().map(|c| c as u32).collect();
+        crate::for_each_level(|label, level| {
+            let mut out = [0_u32; 16];
+            let (written, consumed) =
+                crate::dispatch!(level, simd => decode_2byte_run(simd, text.as_bytes(), &mut out));
+            assert_eq!((written, consumed), (8, 16), "{label}: one 16-byte batch");
+            assert_eq!(&out[..8], &cps[..8], "{label}: cyrillic decoded");
+        });
+    }
+
+    /// A 1-, 3-, or 4-byte lead in any of the eight lead positions stops the
+    /// run before that group.
+    #[test]
+    fn decode_2byte_run_stops_at_non_2byte_leads() {
+        let base: Vec<u8> = "ПриветПривет".as_bytes().to_vec();
+        let non_2byte: [u8; 3] = [b'a', 0xe4, 0xf0];
+        crate::for_each_level(|label, level| {
+            for &lead in &non_2byte {
+                for &lane in &[0, 2, 4, 6, 8, 10, 12, 14] {
+                    let mut input = base.clone();
+                    input[lane] = lead;
+                    let mut out = [0_u32; 8];
+                    let (written, consumed) =
+                        crate::dispatch!(level, simd => decode_2byte_run(simd, &input, &mut out));
+                    assert_eq!((written, consumed), (0, 0), "{label}: {lead:#x} at lane {lane}");
+                }
+            }
+        });
+    }
+
+    /// A C1 control (`U+0080..=U+009F`) in a batch is not batched: it must
+    /// dispatch through `execute`, not `print_codepoints`.
+    #[test]
+    fn decode_2byte_run_stops_at_c1_controls() {
+        // U+0085 (NEL) is a C1 control, encoded as `0xc2 0x85`.
+        let mut input: Vec<u8> = "ПриветПривет".as_bytes().to_vec();
+        input[0] = 0xc2;
+        input[1] = 0x85;
+        crate::for_each_level(|label, level| {
+            let mut out = [0_u32; 8];
+            let (written, consumed) =
+                crate::dispatch!(level, simd => decode_2byte_run(simd, &input, &mut out));
+            assert_eq!((written, consumed), (0, 0), "{label}: C1 not batched");
         });
     }
 }

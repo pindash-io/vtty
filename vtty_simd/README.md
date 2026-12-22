@@ -23,6 +23,9 @@ loop (8 bytes at a time) or a vectorized scan selected by [`dispatch!`](https://
 - The vectorized backend runs on
   [fearless_simd](https://docs.rs/fearless_simd), re-exported for callers
   that need a `Simd` token.
+- The `simd` feature batches consecutive 2-byte ([`decode_2byte_run`](https://docs.rs/vtty_simd/latest/vtty_simd/simd/fn.decode_2byte_run.html)) and
+  3-byte ([`decode_3byte_run`](https://docs.rs/vtty_simd/latest/vtty_simd/simd/fn.decode_3byte_run.html)) UTF-8 code points for the parser's
+  non-ASCII decode path.
 - The `transcode` feature adds SIMD UTF-8 to UTF-32 transcoding:
   - The ASCII, 2-byte, and 4-byte fast paths adapt
     [xutf](https://github.com/can1357/xutf)'s kernels.

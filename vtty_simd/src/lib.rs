@@ -10,6 +10,9 @@
 //! - The vectorized backend runs on
 //!   [fearless_simd](https://docs.rs/fearless_simd), re-exported for callers
 //!   that need a `Simd` token.
+//! - The `simd` feature batches consecutive 2-byte ([`decode_2byte_run`]) and
+//!   3-byte ([`decode_3byte_run`]) UTF-8 code points for the parser's
+//!   non-ASCII decode path.
 //! - The `transcode` feature adds SIMD UTF-8 to UTF-32 transcoding:
 //!   - The ASCII, 2-byte, and 4-byte fast paths adapt
 //!     [xutf](https://github.com/can1357/xutf)'s kernels.
@@ -60,7 +63,7 @@ pub use byte::*;
 pub use constants::{C0_C1_MASK, CAN, DEL, ESC, SEMICOLON, SPACE, SUB};
 pub use scanner::Scanner;
 #[cfg(feature = "simd")]
-pub use simd::{decode_3byte_run, first_esc, first_non_printable_ascii};
+pub use simd::{decode_2byte_run, decode_3byte_run, first_esc, first_non_printable_ascii};
 #[cfg(feature = "transcode")]
 pub use transcode::{first_control, transcode_utf8};
 pub use utf8_helpers::decode_utf8_n;
