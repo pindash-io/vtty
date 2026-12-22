@@ -251,6 +251,23 @@ fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mu
             }
             // 2-byte lead (may decode to a 2-byte C1 control U+0080..=U+009F).
             0xc2..=0xdf if let Some(chunk) = rem.first_chunk::<2>() => {
+                // 8-wide SIMD batch fast path, tried only for 2-byte runs;
+                // probing is slower than scalar for isolated code points.
+                let batch = rem.len() >= 16 && matches!(rem[2], 0xc2..=0xdf);
+                let (count, consumed) = if batch {
+                    vtty_simd::decode_2byte_run(simd, rem, &mut buf[n..])
+                } else {
+                    (0, 0)
+                };
+                if count > 0 {
+                    n += count;
+                    i += consumed;
+                    if n == buf.len() {
+                        p.print_codepoints(buf);
+                        n = 0;
+                    }
+                    continue;
+                }
                 let cp = decode_utf8_n(chunk);
                 if cp <= 0x9f {
                     flush_cps(p, buf, &mut n);
@@ -501,6 +518,72 @@ mod utf8_tests {
         // Out-of-range second bytes are invalid, not partial.
         assert_eq!(trailing_partial(b"\xf4\x90\x80"), None);
         assert_eq!(trailing_partial(b"\xe0\x80"), None);
+    }
+
+    /// `decode_utf8` batches consecutive 2-byte code points through
+    /// `decode_2byte_run` on the default `simd` path, and routes a C1 control
+    /// through `execute` rather than `print_codepoints`.
+    #[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
+    #[test]
+    fn decode_utf8_batches_two_byte_runs() {
+        struct Sink {
+            cps: alloc::vec::Vec<u32>,
+            execs: alloc::vec::Vec<u8>,
+        }
+        impl Perform for Sink {
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+            }
+            fn print_bytes(&mut self, _s: &[u8]) {}
+            fn execute(&mut self, b: u8) {
+                self.execs.push(b);
+            }
+        }
+
+        // Cyrillic with a C1 control (U+0085) in the middle.
+        let text =
+            "\u{041f}\u{0440}\u{0438}\u{0432}\u{0435}\u{0442}\u{0085}\u{041f}\u{0440}\u{0438}";
+        let bytes = text.as_bytes();
+        let expected: alloc::vec::Vec<u32> =
+            text.chars().filter(|&c| c != '\u{0085}').map(|c| c as u32).collect();
+
+        let mut sink = Sink { cps: alloc::vec::Vec::new(), execs: alloc::vec::Vec::new() };
+        let consumed =
+            decode_utf8(Scanner::new(), &mut sink, bytes, bytes.len(), 0, &mut [0_u32; 256]);
+        assert_eq!(consumed, bytes.len());
+        assert_eq!(sink.cps, expected, "2-byte code points batched, C1 filtered");
+        assert_eq!(sink.execs, alloc::vec![0x85], "C1 dispatched via execute");
+    }
+
+    /// A pure run of 2-byte code points decodes in full via the SIMD batch.
+    #[cfg(all(feature = "simd", not(feature = "simd_transcode")))]
+    #[test]
+    fn decode_utf8_batches_pure_two_byte_run() {
+        struct Sink {
+            cps: alloc::vec::Vec<u32>,
+        }
+        impl Perform for Sink {
+            fn print_codepoints(&mut self, cps: &[u32]) {
+                self.cps.extend_from_slice(cps);
+            }
+            fn print_bytes(&mut self, _s: &[u8]) {}
+            fn execute(&mut self, _b: u8) {}
+        }
+
+        // "ПриветПриветПривет": 18 Cyrillic code points, 36 bytes.
+        let text = "ПриветПриветПривет";
+        let expected: alloc::vec::Vec<u32> = text.chars().map(|c| c as u32).collect();
+        let mut sink = Sink { cps: alloc::vec::Vec::new() };
+        let consumed = decode_utf8(
+            Scanner::new(),
+            &mut sink,
+            text.as_bytes(),
+            text.len(),
+            0,
+            &mut [0_u32; 256],
+        );
+        assert_eq!(consumed, text.len());
+        assert_eq!(sink.cps, expected);
     }
 }
 

@@ -97,6 +97,7 @@ The DEC VT500 grammar is expanded at compile time into `[state][byte]` (14 × 25
 - `trailing_partial` detects a split code point; the partial is carried in `Parser`. `decode_utf8` dispatches multi-byte runs; with `simd` it validates a window via `simdutf8` and batch-dispatches (ASCII via `print_bytes`, non-ASCII via `print_codepoints`, C1 via `execute`).
 - Malformed input follows W3C "Substitution of Maximal Subparts": one `U+FFFD` per invalid maximal subpart; standalone C1 keeps `execute` semantics (same as `vte`, `rio-vt`, ghostty).
 - `simd`: `vtty_simd` provides the boundary scans; SWAR for short runs, `fearless_simd` runtime dispatch (SSE4.2 / SSE2 on x86, NEON on aarch64 — 128-bit lanes only; a `Fallback` level runs the scalar kernels; `with_baseline()` for `const` contexts) for long ones.
+- `simd` decode: `decode_2byte_run` and `decode_3byte_run` batch consecutive 2-byte (Cyrillic/Greek) and 3-byte (CJK) code points in 128-bit vectors; a gate keeps isolated 2-byte code points (combining marks) on the scalar path.
 - `simd_transcode`: `vtty_simd::transcode_utf8` transcodes a validated window in 76-byte lookahead blocks (64-byte end-of-code-point mask + 12-byte overlap) via a 16-byte ASCII `widen` fast path, the `0x924` 4×3-byte fast path, and `UTF8BIGINDEX`/`SHUFUTF8` shuffle tables computed by `const fn`.
 
 ## Public API

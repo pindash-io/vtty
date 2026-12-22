@@ -167,14 +167,17 @@ fn plain(total: usize) -> Vec<u8> {
     line.repeat(total / line.len() + 1).into_bytes()
 }
 
-/// ASCII plus multibyte UTF-8 (CJK + emoji + combining marks).
+/// ASCII plus multibyte UTF-8 covering every width class: 2-byte Cyrillic and
+/// Greek runs, 3-byte CJK, 4-byte emoji, and an isolated 2-byte combining mark.
 fn utf8_mixed(total: usize) -> Vec<u8> {
     let mut line = String::new();
     for i in 0..40 {
-        line += &format!("ascii{i} ");
-        line += "詠泳咏怺栐咏水 ";
-        line += "🚀✨🎯 ";
-        line += "e\u{301} ";
+        line += &format!("ascii{i} "); // 1-byte ASCII
+        line += "Приветмир "; // 2-byte Cyrillic run
+        line += "αβγδεζηθικ "; // 2-byte Greek run
+        line += "詠泳咏怺栐咏水 "; // 3-byte CJK
+        line += "🚀✨🎯 "; // 4-byte emoji
+        line += "e\u{301} "; // 1-byte + isolated 2-byte combining mark
     }
     line += "\r\n";
     line.repeat(total / line.len() + 1).into_bytes()
