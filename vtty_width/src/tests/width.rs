@@ -58,6 +58,26 @@ fn cjk_width_makes_ambiguous_wide() {
 }
 
 #[test]
+fn superscripts_and_subscripts_match_their_eaw() {
+    let _guard = cjk_guard();
+    // The six Ambiguous chars widen in CJK mode; the rest of the block is
+    // Neutral and stays one cell.
+    const AMBIGUOUS: [char; 6] = ['⁴', 'ⁿ', '₁', '₂', '₃', '₄'];
+    let ambiguous = |c: char| AMBIGUOUS.contains(&c);
+
+    for c in '\u{2070}'..='\u{209F}' {
+        assert_eq!(cell_width(c), Some(1), "U+{:04X} {c} is one cell by default", c as u32);
+    }
+
+    let _wide = core::mem::DropGuard::new(cjk_width(), set_cjk_width);
+    set_cjk_width(true);
+    for c in '\u{2070}'..='\u{209F}' {
+        let want = if ambiguous(c) { 2 } else { 1 };
+        assert_eq!(cell_width(c), Some(want), "U+{:04X} {c} CJK width", c as u32);
+    }
+}
+
+#[test]
 fn supplemental_arrows_a_are_narrow() {
     // EAW Neutral: one cell across the whole block, matching `wcwidth` and
     // the apps' column model.
