@@ -31,8 +31,8 @@ loop (8 bytes at a time) or a vectorized scan selected by [`dispatch!`](https://
     [xutf](https://github.com/can1357/xutf)'s kernels.
   - The 3-byte path reimplements
     [simdutf](https://github.com/simdutf/simdutf)'s compile-time tables.
-- [`Scanner::is_printable_ascii`](https://docs.rs/vtty_simd/latest/vtty_simd/scanner/struct.Scanner.html#method.is_printable_ascii) applies the branchless OR-fold technique described in
-  [UTF-8 vs. ASCII validation in Rust](https://gendx.dev/blog/2026/12/14/ascii-validation.html)
+- [`Scanner::is_printable_ascii`](https://docs.rs/vtty_simd/latest/vtty_simd/scanner/struct.Scanner.html#method.is_printable_ascii): the branchless OR-fold is adapted from
+  [ascii-validation](https://codeberg.org/gendx/ascii-validation)
   to printable ASCII (`0x20..=0x7e`).
 
 ## Features
