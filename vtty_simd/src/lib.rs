@@ -1,6 +1,15 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+// Adapted from simdutf (MIT/Apache-2.0, Copyright 2021 The simdutf authors):
+// <https://github.com/simdutf/simdutf>.
+//
+// Adapted from xutf (MIT, Copyright 2026 Can Bölük):
+// <https://github.com/can1357/xutf>.
+//
+// Adapted from ascii-validation (MIT, Copyright 2026 Guillaume Endignoux):
+// <https://codeberg.org/gendx/ascii-validation>.
+
 //! SWAR and SIMD byte scanning and UTF-8 transcoding.
 //!
 //! Scanners return the index of the first byte matching a class, via a SWAR
@@ -18,8 +27,8 @@
 //!     [xutf](https://github.com/can1357/xutf)'s kernels.
 //!   - The 3-byte path reimplements
 //!     [simdutf](https://github.com/simdutf/simdutf)'s compile-time tables.
-//! - [`Scanner::is_printable_ascii`] applies the branchless OR-fold technique described in
-//!   [UTF-8 vs. ASCII validation in Rust](https://gendx.dev/blog/2026/12/14/ascii-validation.html)
+//! - [`Scanner::is_printable_ascii`]: the branchless OR-fold is adapted from
+//!   [ascii-validation](https://codeberg.org/gendx/ascii-validation)
 //!   to printable ASCII (`0x20..=0x7e`).
 //!
 //! ## Features

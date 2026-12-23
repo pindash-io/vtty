@@ -1,12 +1,6 @@
 // Copyright © Fangdun Tsai <fundon@pindash.io>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// Adapted from simdutf (MIT/Apache-2.0, Copyright 2021 The simdutf authors):
-// <https://github.com/simdutf/simdutf>.
-//
-// Adapted from xutf (MIT, Copyright 2026 Can Bölük):
-// <https://github.com/can1357/xutf>.
-
 //! SIMD UTF-8 to UTF-32 transcode: per-width streak and block fast paths plus
 //! a scalar fallback.
 //!
