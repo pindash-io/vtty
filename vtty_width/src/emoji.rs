@@ -92,7 +92,7 @@ impl Selector {
             return is_zwj_target(base);
         }
         if self.is_vs() {
-            return is_vs_base(base);
+            return is_vs_base(base) || is_keycap_base(base);
         }
         true
     }

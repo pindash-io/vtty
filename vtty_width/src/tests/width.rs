@@ -158,14 +158,15 @@ fn spacing_marks_are_one_width() {
 
 #[test]
 fn myanmar_signs_keep_the_cell_model() {
-    // Myanmar medials/vowels (Mc) are one cell (wcwidth); the asat (Mn) is zero.
-    assert_eq!(cell_width('\u{1031}'), Some(1)); // ေ preposed vowel
-    assert_eq!(cell_width('\u{102C}'), Some(1)); // ာ
-    assert_eq!(cell_width('\u{103B}'), Some(1)); // ျ medial ya
+    // Myanmar medials/vowels (Mc) combine with the base consonant, so they
+    // take no cell; the asat (Mn) is zero too.
+    assert_eq!(cell_width('\u{1031}'), Some(0)); // ေ preposed vowel
+    assert_eq!(cell_width('\u{102C}'), Some(0)); // ာ
+    assert_eq!(cell_width('\u{103B}'), Some(0)); // ျ medial ya
     assert_eq!(cell_width('\u{103A}'), Some(0)); // ် asat
     // A base consonant still takes one cell.
     assert_eq!(cell_width('\u{1010}'), Some(1)); // တ
-    assert_eq!(cell_widths("\u{1010}\u{1031}\u{102C}"), vec![1, 1, 1]);
+    assert_eq!(cell_widths("\u{1010}\u{1031}\u{102C}"), vec![1, 0, 0]);
 }
 
 #[test]
