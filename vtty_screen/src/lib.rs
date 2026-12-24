@@ -224,7 +224,7 @@ impl Screen {
 
     /// Homes the cursor, clears SGR state, and resets the scroll margins (the
     /// per-buffer part of `reset`, DECALN, and alt-screen entry).
-    fn reset_cursor_style_margins(&mut self) {
+    const fn reset_cursor_style_margins(&mut self) {
         self.active.cursor.row = 0;
         self.active.cursor.col = 0;
         self.active.sgr = SgrFlags::DEFAULT;
@@ -702,7 +702,7 @@ impl Screen {
     /// The number of scrollback lines (oldest first).
     #[must_use]
     #[inline]
-    pub fn scrollback_len(&self) -> usize {
+    pub const fn scrollback_len(&self) -> usize {
         self.scrollback.len()
     }
 

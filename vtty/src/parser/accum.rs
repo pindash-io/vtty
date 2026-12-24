@@ -147,13 +147,13 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
 
     /// Returns the collected CSI/DCS parameters.
     #[inline]
-    pub(super) fn params(&self) -> &[i32] {
-        &self.params.values[..self.params.len]
+    pub(super) const fn params(&self) -> &[i32] {
+        self.params.values.split_at(self.params.len).0
     }
 
     /// Returns the collected CSI/DCS/ESC intermediates.
     #[inline]
-    pub(super) fn intermediates(&self) -> &[u8] {
-        &self.intermediates.bytes[..self.intermediates.len]
+    pub(super) const fn intermediates(&self) -> &[u8] {
+        self.intermediates.bytes.split_at(self.intermediates.len).0
     }
 }

@@ -53,7 +53,7 @@ impl fmt::Display for DecodeError {
 impl core::error::Error for DecodeError {}
 
 /// Maps a `postcard` encode error to [`EncodeError`].
-pub(crate) fn map_encode_error(error: PostcardError) -> EncodeError {
+pub(crate) const fn map_encode_error(error: PostcardError) -> EncodeError {
     match error {
         PostcardError::SerializeBufferFull => EncodeError::BufferTooSmall,
         // `SerdeSerCustom` is what a `#[non_exhaustive]` enum's derive emits
@@ -63,7 +63,7 @@ pub(crate) fn map_encode_error(error: PostcardError) -> EncodeError {
 }
 
 /// Maps a `postcard` decode error to [`DecodeError`].
-pub(crate) fn map_decode_error(error: PostcardError) -> DecodeError {
+pub(crate) const fn map_decode_error(error: PostcardError) -> DecodeError {
     match error {
         PostcardError::DeserializeUnexpectedEnd => DecodeError::UnexpectedEof,
         _ => DecodeError::InvalidValue,

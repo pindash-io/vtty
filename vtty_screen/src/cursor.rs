@@ -10,7 +10,7 @@ impl Screen {
     /// Consumes a pending wrap (the cursor one past the last column) by
     /// clamping the cursor back to the last column.
     #[inline]
-    pub(crate) fn clear_wrap(&mut self) {
+    pub(crate) const fn clear_wrap(&mut self) {
         if self.active.cursor.col == self.cols {
             self.active.cursor.col = self.cols - 1;
         }
@@ -143,7 +143,7 @@ impl Screen {
     }
 
     /// The scroll margins `[top, bottom]`, then homes the cursor.
-    pub(crate) fn apply_margins(&mut self, top: u32, bottom: u32) {
+    pub(crate) const fn apply_margins(&mut self, top: u32, bottom: u32) {
         self.clear_wrap();
         self.active.margins.top = top;
         self.active.margins.bottom = bottom;
