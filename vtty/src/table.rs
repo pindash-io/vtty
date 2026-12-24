@@ -236,7 +236,7 @@ const fn build_table() -> [(Action, ParseState); 14 * 256] {
 ///
 /// One indexed load into [`TABLE`], no per-byte match or unpacking.
 #[inline]
-pub(crate) fn transition(state: ParseState, b: u8) -> (Action, ParseState) {
+pub(crate) const fn transition(state: ParseState, b: u8) -> (Action, ParseState) {
     TABLE[(state as usize) << 8 | b as usize]
 }
 

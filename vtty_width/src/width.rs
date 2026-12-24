@@ -110,27 +110,27 @@ struct WidthsIter<S> {
 
 impl<'a> WidthsIter<&'a [u8]> {
     /// Creates a width iterator over UTF-8 bytes.
-    fn from_str(text: &'a str) -> Self {
+    const fn from_str(text: &'a str) -> Self {
         Self::new(text.as_bytes())
     }
 }
 
 impl<'a> WidthsIter<&'a [u32]> {
     /// Creates a width iterator over decoded code points.
-    fn from_codepoints(cps: &'a [u32]) -> Self {
+    const fn from_codepoints(cps: &'a [u32]) -> Self {
         Self::new(cps)
     }
 }
 
 impl<'a> WidthsIter<&'a [char]> {
     /// Creates a width iterator over decoded chars.
-    fn from_chars(chars: &'a [char]) -> Self {
+    const fn from_chars(chars: &'a [char]) -> Self {
         Self::new(chars)
     }
 }
 
 impl<S: Source> WidthsIter<S> {
-    fn new(src: S) -> Self {
+    const fn new(src: S) -> Self {
         Self {
             src,
             pos: 0,
@@ -296,7 +296,7 @@ impl<S: Source> WidthsIter<S> {
     /// Emits a standalone width-1/2 base, buffering it behind a pending run when
     /// there is one. `None` means "buffered, keep looping".
     #[inline]
-    fn emit_base(&mut self, w: usize) -> Option<usize> {
+    const fn emit_base(&mut self, w: usize) -> Option<usize> {
         match self.run.take() {
             None => {
                 self.base.record_visible_base();

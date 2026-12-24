@@ -24,13 +24,13 @@ pub(crate) struct Scrollback {
 
 impl Scrollback {
     /// An empty scrollback with capacity `max`.
-    pub(crate) fn new(max: usize) -> Self {
+    pub(crate) const fn new(max: usize) -> Self {
         Self { lines: VecDeque::new(), max }
     }
 
     /// The number of retained lines.
     #[inline]
-    pub(crate) fn len(&self) -> usize {
+    pub(crate) const fn len(&self) -> usize {
         self.lines.len()
     }
 

@@ -6,6 +6,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Pinned so a future cross release can't silently break CI.
+  CROSS_VERSION: v0.2.5
 
 jobs:
   lint:
@@ -20,37 +22,27 @@ jobs:
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: typos-cli,taplo,cargo-hack
+          tool: typos-cli,taplo,cargo-hack,just
 
-      - name: Spell-check
-        run: typos
-
-      - name: TOML format check
-        run: taplo fmt --check
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-rdme intralink toolchain
-        # cargo-rdme resolves intra-doc links with a pinned nightly rustdoc;
-        # install exactly the toolchain the installed cargo-rdme expects.
         run: cargo +nightly install cargo-rdme --force
 
-      - name: README sync check
-        run: |
-          cargo rdme -w vtty_core --check
-          cargo rdme -w vtty_status --check
-          cargo rdme -w vtty_simd --check
-          cargo rdme -w vtty_width --check
-          cargo rdme -w vtty --check
-          cargo rdme -w vtty_codec --check
-          cargo rdme -w vtty_screen --check
-          cargo rdme -w vtty_ffi --check
+      - name: Format
+        run: just fmt
 
-      - name: Rust format check
-        run: cargo fmt --check --all
+      - name: Spell-check
+        run: just typos
+
+      - name: README sync check
+        run: just rdme --check
 
       - name: Feature-powerset check
-        # Every feature combination compiles (catches e.g. simd × no_std
-        # interactions that --all-features/--no-default-features miss).
-        run: cargo hack check --workspace --feature-powerset --skip default
+        run: just check
 
   lean:
     # The SIMD and width-model Lean proofs (proofs/) must build, and each
@@ -67,29 +59,18 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
       - name: Build proofs
-        run: lake build
-        working-directory: proofs
+        run: just lean-build
 
-      - name: Lean golden (simd)
-        run: lake env lean SimdGolden.lean > /tmp/simd.lean.txt
-        working-directory: proofs
+      - name: Lean golden cross-check (simd)
+        run: just lean-simd
 
-      - name: Rust golden (simd)
-        run: cargo run --example golden -p vtty_simd --quiet > /tmp/simd.rs.txt
-
-      - name: Golden cross-check (simd)
-        run: diff <(tr -d '[:space:]' < /tmp/simd.rs.txt) <(tr -d '[:space:]' < /tmp/simd.lean.txt)
-
-      - name: Lean golden (width)
-        run: lake env lean WidthGolden.lean > /tmp/width.lean.txt
-        working-directory: proofs
-
-      - name: Rust golden (width)
-        run: cargo run --example golden -p vtty_width --quiet > /tmp/width.rs.txt
-
-      - name: Golden cross-check (width)
-        run: diff <(tr -d '[:space:]' < /tmp/width.rs.txt) <(tr -d '[:space:]' < /tmp/width.lean.txt)
+      - name: Lean golden cross-check (width)
+        run: just lean-width
 
   test:
     # Compile + test natively on x86_64 Linux, ARM64 Linux, ARM64 macOS, and
@@ -115,22 +96,29 @@ jobs:
         with:
           components: clippy
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        run: just clippy
 
       - name: Tests
-        run: cargo test --workspace
+        run: just test
 
       - name: Tests (all features)
-        run: cargo test --workspace --all-features
+        run: just test-all
 
       - name: Tests (no default features)
-        run: cargo test --workspace --no-default-features
+        run: just test-no-default
 
       - name: Docs
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --workspace --all-features --no-deps
+        run: just doc
 
   no-std:
     # True no_std check against a bare-metal target (no allocator, no std).
@@ -139,11 +127,20 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabihf
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: no_std check (bare-metal target)
-        run: |
-          rustup target add thumbv7em-none-eabihf
-          cargo check -p vtty --no-default-features --target thumbv7em-none-eabihf
+        run: just no-std
 
   fuzz-smoke:
     # Native runners only: libFuzzer needs rustc's `-Z sanitizer=fuzzer`,
@@ -177,35 +174,17 @@ jobs:
       - name: Install target
         run: rustup target add "$TRIPLE"
 
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-fuzz
+          tool: cargo-fuzz,just
 
-      - name: Seed corpus
-        run: |
-          mkdir -p fuzz/corpus/differential fuzz/corpus/differential-simd fuzz/corpus/differential-rio fuzz/corpus/codec
-          cp fuzz/seeds/* fuzz/corpus/differential/
-          cp fuzz/seeds/* fuzz/corpus/differential-simd/
-          cp fuzz/seeds/* fuzz/corpus/differential-rio/
-          cp fuzz/seeds/* fuzz/corpus/codec/
-
-      - name: "Fuzz smoke: vtty vs vte"
-        run: cargo fuzz run differential --target "$TRIPLE" -- -max_total_time=30
-
-      - name: "Fuzz smoke: vtty-simd vs vte"
-        run: cargo fuzz run differential-simd --target "$TRIPLE" -- -max_total_time=30
-
-      - name: "Fuzz smoke: vtty vs rio-vt"
-        run: cargo fuzz run differential-rio --target "$TRIPLE" -- -max_total_time=30
-
-      - name: "Fuzz smoke: structured random"
-        run: cargo fuzz run random --target "$TRIPLE" -- -max_total_time=30
-
-      - name: "Fuzz smoke: no-panic"
-        run: cargo fuzz run robustness --target "$TRIPLE" -- -max_total_time=30
-
-      - name: "Fuzz smoke: codec round-trip"
-        run: cargo fuzz run codec --target "$TRIPLE" -- -max_total_time=30
+      - name: Fuzz smoke
+        run: just fuzz "$TRIPLE"
 
   cross:
     # Cross-check the library crates for Linux targets the native matrix
@@ -213,9 +192,6 @@ jobs:
     # script only lives in vtty's dev-deps and is built natively by the test
     # job, so this needs no cross C/C++ toolchain. (cross-rs's aarch64 g++
     # is too old for simdutf's `vld1q_u32_x2` NEON intrinsic anyway.)
-    env:
-      # Pinned so a future cross release can't silently break CI.
-      CROSS_VERSION: v0.2.5
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -238,6 +214,15 @@ jobs:
           curl -LO "https://github.com/cross-rs/cross/releases/download/$CROSS_VERSION/cross-x86_64-unknown-linux-musl.tar.gz"
           tar xf cross-x86_64-unknown-linux-musl.tar.gz
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - name: Check library crates (cross)
         run: |
           case "${{ matrix.target }}" in
@@ -245,7 +230,7 @@ jobs:
             i686-linux) triple=i686-unknown-linux-gnu ;;
             x86_64-musl) triple=x86_64-unknown-linux-musl ;;
           esac
-          cross check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target "$triple" --all-features
+          just check-lib "$triple" cross
 
   bsd:
     # Compile-check the library crates for the BSDs the native matrix can't
@@ -257,9 +242,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [freebsd, netbsd, openbsd]
-    env:
-      # Pinned so a future cross release can't silently break CI.
-      CROSS_VERSION: v0.2.5
     steps:
       - uses: actions/checkout@v4
 
@@ -281,13 +263,22 @@ jobs:
           curl -LO "https://github.com/cross-rs/cross/releases/download/$CROSS_VERSION/cross-x86_64-unknown-linux-musl.tar.gz"
           tar xf cross-x86_64-unknown-linux-musl.tar.gz
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - name: Check library crates (cross)
         if: matrix.os != 'openbsd'
-        run: cross check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target x86_64-unknown-${{ matrix.os }} --all-features
+        run: just check-lib "x86_64-unknown-${{ matrix.os }}" cross
 
       - name: Check library crates (build-std)
         if: matrix.os == 'openbsd'
-        run: cargo check -Z build-std -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target x86_64-unknown-openbsd --all-features
+        run: just check-lib x86_64-unknown-openbsd cargo "-Z build-std"
 
   bsd-aarch64:
     # aarch64 BSD targets are all tier 3 with no cross-rs image and no rustup
@@ -305,8 +296,17 @@ jobs:
         with:
           components: rust-src
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - name: Check library crates (build-std)
-        run: cargo check -Z build-std -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target aarch64-unknown-${{ matrix.os }} --all-features
+        run: just check-lib "aarch64-unknown-${{ matrix.os }}" cargo "-Z build-std"
 
   windows-aarch64:
     # aarch64-pc-windows-msvc is tier 2 with rustup std but no native runner,
@@ -320,8 +320,17 @@ jobs:
         with:
           targets: aarch64-pc-windows-msvc
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - name: Check library crates (aarch64 Windows)
-        run: cargo check -p vtty_core -p vtty_status -p vtty_simd -p vtty_width -p vtty -p vtty_codec -p vtty_screen --target aarch64-pc-windows-msvc --all-features
+        run: just check-lib aarch64-pc-windows-msvc
 
   msrv:
     runs-on: ubuntu-latest
@@ -330,19 +339,20 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - name: Install cargo-msrv
         run: cargo install cargo-msrv
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
       - name: Check (MSRV)
-        run: |
-            cargo msrv --path vtty_core verify
-            cargo msrv --path vtty_status verify
-            cargo msrv --path vtty_simd verify
-            cargo msrv --path vtty_width verify
-            cargo msrv --path vtty verify
-            cargo msrv --path vtty_codec verify
-            cargo msrv --path vtty_screen verify
-            cargo msrv --path vtty_ffi verify
+        run: just msrv
 
   security:
     runs-on: ubuntu-latest
@@ -351,13 +361,10 @@ jobs:
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-audit,cargo-deny
+          tool: cargo-audit,cargo-deny,just
 
-      - name: Audit RustSec advisories
-        run: cargo audit
-
-      - name: Deny vulnerable dependencies
-        run: cargo deny check advisories
+      - name: Audit
+        run: just audit
 
   bench:
     runs-on: ubuntu-latest
@@ -366,5 +373,14 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - name: Compile benchmarks
-        run: cargo bench -p vtty_bench --no-run
+        run: just bench

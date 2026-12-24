@@ -359,7 +359,7 @@ pub fn has_osc_verbatim_divergence(data: &[u8]) -> bool {
     /// is already filtered upstream), and a nested `ESC`. After any run of
     /// these, a `]` still introduces an OSC sequence (`ESC <C0>... ]`); an
     /// intermediate or final byte does not.
-    fn stays_in_escape(b: u8) -> bool {
+    const fn stays_in_escape(b: u8) -> bool {
         matches!(
             b,
             0x00..=0x17 | 0x19 | 0x1c..=0x1f | 0x7f | 0x80..=0xff | 0x1b
