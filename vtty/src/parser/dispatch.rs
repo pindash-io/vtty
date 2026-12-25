@@ -57,6 +57,16 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
         match seq.first()? {
             b'?' if let Some(consumed) = self.dispatch_dec_mode(p, seq) => Some(consumed),
             b'0'..=b'9' if let Some(consumed) = self.dispatch_params(p, seq) => Some(consumed),
+            // A bare `H`/`f` (CUP/HVP) or `m` (SGR) fuses a following
+            // printable run, as `dispatch_final` does for the 1-2 param shapes.
+            b'm' if let Some(end) = printable_ascii_run(seq, 1) => {
+                p.print_sgr(&[], &seq[1..end]);
+                Some(end)
+            }
+            &b @ (b'H' | b'f') if let Some(end) = printable_ascii_run(seq, 1) => {
+                p.print_cup(&[], b, &seq[1..end]);
+                Some(end)
+            }
             &b @ 0x40..=0x7e => {
                 // `CSI <final>`: no params or intermediates, so no accumulator to
                 // touch.
