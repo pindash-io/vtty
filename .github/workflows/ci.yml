@@ -6,8 +6,6 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # Pinned so a future cross release can't silently break CI.
-  CROSS_VERSION: v0.2.5
 
 jobs:
   lint:
@@ -188,10 +186,8 @@ jobs:
 
   cross:
     # Cross-check the library crates for Linux targets the native matrix
-    # doesn't cover. The library is pure Rust; rio-vt's simdutf C++ build
-    # script only lives in vtty's dev-deps and is built natively by the test
-    # job, so this needs no cross C/C++ toolchain. (cross-rs's aarch64 g++
-    # is too old for simdutf's `vld1q_u32_x2` NEON intrinsic anyway.)
+    # doesn't cover. The library is pure Rust and this is a compile-check, so
+    # `cargo check` with a rustup target is enough — no Docker image.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -205,14 +201,15 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install cross
+      - name: Resolve target triple
         run: |
-          dir="$RUNNER_TEMP/cross-download"
-          mkdir "$dir"
-          echo "$dir" >> "$GITHUB_PATH"
-          cd "$dir"
-          curl -LO "https://github.com/cross-rs/cross/releases/download/$CROSS_VERSION/cross-x86_64-unknown-linux-musl.tar.gz"
-          tar xf cross-x86_64-unknown-linux-musl.tar.gz
+          case "${{ matrix.target }}" in
+            aarch64-linux) triple=aarch64-unknown-linux-gnu ;;
+            i686-linux) triple=i686-unknown-linux-gnu ;;
+            x86_64-musl) triple=x86_64-unknown-linux-musl ;;
+          esac
+          echo "TRIPLE=$triple" >> "$GITHUB_ENV"
+          rustup target add "$triple"
 
       - uses: taiki-e/install-action@v2
         with:
@@ -224,13 +221,7 @@ jobs:
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Check library crates (cross)
-        run: |
-          case "${{ matrix.target }}" in
-            aarch64-linux) triple=aarch64-unknown-linux-gnu ;;
-            i686-linux) triple=i686-unknown-linux-gnu ;;
-            x86_64-musl) triple=x86_64-unknown-linux-musl ;;
-          esac
-          just check-lib "$triple" cross
+        run: just check-lib "$TRIPLE" cargo
 
   bsd:
     # Compile-check the library crates for the BSDs the native matrix can't
@@ -253,19 +244,13 @@ jobs:
         with:
           components: rust-src
 
-      - name: Install cross
-        if: matrix.os != 'openbsd'
-        run: |
-          dir="$RUNNER_TEMP/cross-download"
-          mkdir "$dir"
-          echo "$dir" >> "$GITHUB_PATH"
-          cd "$dir"
-          curl -LO "https://github.com/cross-rs/cross/releases/download/$CROSS_VERSION/cross-x86_64-unknown-linux-musl.tar.gz"
-          tar xf cross-x86_64-unknown-linux-musl.tar.gz
-
       - uses: taiki-e/install-action@v2
         with:
-          tool: just
+          tool: cargo-binstall,just
+
+      - name: Install cross
+        if: matrix.os != 'openbsd'
+        run: cargo binstall cross --no-confirm
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
