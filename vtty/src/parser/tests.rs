@@ -331,6 +331,7 @@ fn osc_payload_overflow_is_capped() {
 struct CupSink {
     cups: Vec<(Vec<i32>, u8, Vec<u8>)>,
     sgrs: Vec<(Vec<i32>, Vec<u8>)>,
+    sgrs_batch: Vec<(Vec<Vec<i32>>, Vec<u8>)>,
     csi: usize,
     printed: usize,
 }
@@ -342,6 +343,11 @@ impl crate::Perform for CupSink {
 
     fn print_sgr(&mut self, params: &[i32], bytes: &[u8]) {
         self.sgrs.push((params.to_vec(), bytes.to_vec()));
+    }
+
+    fn print_sgrs(&mut self, params: &[i32], ends: &[usize], bytes: &[u8]) {
+        let groups = ends.windows(2).map(|w| params[w[0]..w[1]].to_vec()).collect();
+        self.sgrs_batch.push((groups, bytes.to_vec()));
     }
 
     fn csi_dispatch(&mut self, _params: &[i32], _sep: u16, _intermediates: &[u8], _final_byte: u8) {
@@ -417,4 +423,50 @@ fn bare_cup_fuses_following_printable_run() {
     p.advance(&mut sink, b"\x1b[Hhome");
     assert_eq!(sink.cups, vec![(vec![], b'H', b"home".to_vec())]);
     assert_eq!(sink.csi, 0);
+}
+
+#[test]
+fn consecutive_sgr_folds_into_one_print_sgrs() {
+    let mut p = Parser::new();
+    let mut sink = CupSink::default();
+    p.advance(&mut sink, b"\x1b[38;5;1m\x1b[48;5;2mword");
+    assert_eq!(sink.sgrs_batch, vec![(vec![vec![38, 5, 1], vec![48, 5, 2]], b"word".to_vec())]);
+    assert!(sink.sgrs.is_empty());
+    assert_eq!(sink.csi, 0);
+    assert_eq!(sink.printed, 0);
+}
+
+#[test]
+fn consecutive_sgr_without_text_dispatches_in_order() {
+    let mut p = Parser::new();
+    let mut sink = CupSink::default();
+    p.advance(&mut sink, b"\x1b[1m\x1b[31m");
+    assert!(sink.sgrs_batch.is_empty());
+    // Two standalone `csi_dispatch` calls, one per SGR.
+    assert_eq!(sink.csi, 2);
+}
+
+#[test]
+fn consecutive_sgr_stops_at_a_non_sgr_csi() {
+    let mut p = Parser::new();
+    let mut sink = CupSink::default();
+    p.advance(&mut sink, b"\x1b[38;5;1m\x1b[2J");
+    assert!(sink.sgrs_batch.is_empty());
+    assert_eq!(sink.csi, 2);
+}
+
+#[test]
+fn consecutive_sgr_params_capped_at_max_param_count() {
+    // 16 + 16 + 1 params across three back-to-back SGRs exceed
+    // `MAX_PARAM_COUNT` (32); the fold must stop instead of writing past the
+    // flattened buffer.
+    let mut p = Parser::new();
+    let mut sink = CupSink::default();
+    let mut input = Vec::new();
+    input.extend_from_slice(b"\x1b[1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16m");
+    input.extend_from_slice(b"\x1b[1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16m");
+    input.extend_from_slice(b"\x1b[1m");
+    p.advance(&mut sink, &input);
+    // The two full SGRs fold and dispatch as groups; the third is standalone.
+    assert_eq!(sink.csi, 3);
 }

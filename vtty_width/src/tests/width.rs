@@ -192,6 +192,8 @@ fn cell_widths_from_codepoints_matches_str() {
 
 #[test]
 fn text_default_emoji_stay_one_cell() {
+    // `↕` is Ambiguous; serialize with the CJK-flag tests.
+    let _guard = cjk_guard();
     // ❤ U+2764 is Emoji=Yes but Emoji_Presentation=No: one cell until VS16 or
     // a ZWJ family widens it.
     assert_eq!(cell_width('❤'), Some(1));

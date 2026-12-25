@@ -6,7 +6,7 @@
 use vtty_core::Perform;
 
 use super::Parser;
-use crate::limits::{MAX_PARAM_COUNT, MAX_PARAM_VALUE};
+use crate::limits::{MAX_PARAM_COUNT, MAX_PARAM_VALUE, MAX_SGR_GROUPS};
 
 impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     /// Dispatches `CSI a;b;c… m`, three or more parameters. `k` points at the `;`
@@ -16,49 +16,32 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
         &mut self,
         p: &mut P,
         seq: &[u8],
-        mut k: usize,
+        k: usize,
         first: i32,
         second: i32,
     ) -> Option<usize> {
         self.params.values[0] = first;
         self.params.values[1] = second;
-        let mut n = 2;
-        while n < MAX_PARAM_COUNT && seq.get(k) == Some(&b';') {
-            let mut next = k + 1;
-            if !seq.get(next).is_some_and(u8::is_ascii_digit) {
-                break;
-            }
-            self.params.values[n] = param_at(seq, &mut next);
-            n += 1;
-            k = next;
-        }
-        if seq.get(k) != Some(&b'm') {
-            return None;
-        }
+        let (n, m) = self.parse_sgr_tail(seq, k, 2)?;
         // Fuse the following run into `print_sgr`, as `dispatch_final` does
         // for 1-2 params.
-        if let Some(end) = printable_ascii_run(seq, k + 1) {
-            p.print_sgr(&self.params.values[..n], &seq[k + 1..end]);
+        if let Some(end) = printable_ascii_run(seq, m + 1) {
+            p.print_sgr(&self.params.values[..n], &seq[m + 1..end]);
             self.params.len = 0;
             return Some(end);
         }
-        p.csi_dispatch(&self.params.values[..n], 0, &[], b'm');
-        // Dispatch is the last step here, so clearing the length restores the
-        // ground invariant.
-        self.params.len = 0;
-        Some(k + 1)
+        // No text follows: fold consecutive `CSI … m` into one `print_sgrs`.
+        Some(self.fuse_sgr(p, seq, m, n))
     }
 
-    /// Dispatches a complete CSI from the printable run after `ESC [` and
-    /// returns the bytes consumed. `None` hands the shape to the state machine:
-    /// an intermediate, a marker, C0/DEL, a high byte, or an end past this run.
+    /// Dispatches a complete CSI from the run after `ESC [`, returning the bytes
+    /// consumed, or `None` to fall back to the state machine.
     #[inline(always)]
     pub(super) fn try_dispatch_csi<P: Perform>(&mut self, p: &mut P, seq: &[u8]) -> Option<usize> {
         match seq.first()? {
             b'?' if let Some(consumed) = self.dispatch_dec_mode(p, seq) => Some(consumed),
             b'0'..=b'9' if let Some(consumed) = self.dispatch_params(p, seq) => Some(consumed),
-            // A bare `H`/`f` (CUP/HVP) or `m` (SGR) fuses a following
-            // printable run, as `dispatch_final` does for the 1-2 param shapes.
+            // Bare `m`/`H`/`f` fuse a following printable run, like `dispatch_final`.
             b'm' if let Some(end) = printable_ascii_run(seq, 1) => {
                 p.print_sgr(&[], &seq[1..end]);
                 Some(end)
@@ -100,7 +83,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
         let first = param_at(seq, &mut i);
 
         match seq.get(i) {
-            Some(&(0x40..=0x7e)) => return Some(dispatch_final(p, &[first], seq, i)),
+            Some(&(0x40..=0x7e)) => return Some(self.dispatch_final(p, &[first], seq, i)),
             Some(&b';') => {
                 let mut j = i + 1;
                 let second = param_at(seq, &mut j);
@@ -108,7 +91,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
                 // would push.
                 match seq.get(j) {
                     Some(&(0x40..=0x7e)) if j > i + 1 => {
-                        return Some(dispatch_final(p, &[first, second], seq, j));
+                        return Some(self.dispatch_final(p, &[first, second], seq, j));
                     }
                     Some(&b';')
                         if let Some(consumed) =
@@ -185,6 +168,113 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
         p.esc_dispatch(self.intermediates(), final_byte);
         self.clear_seq_state();
     }
+
+    /// Dispatches a CSI ending at `final_pos`: fuses a following printable run
+    /// into `print_cup`/`print_sgr`, or folds consecutive SGRs for a bare `m`.
+    /// Returns the bytes consumed.
+    #[inline(always)]
+    fn dispatch_final<P: Perform>(
+        &mut self,
+        p: &mut P,
+        params: &[i32],
+        seq: &[u8],
+        final_pos: usize,
+    ) -> usize {
+        let final_byte = seq[final_pos];
+        if let Some(end) = fusion_end(seq, final_pos) {
+            match final_byte {
+                b'H' | b'f' => p.print_cup(params, final_byte, &seq[final_pos + 1..end]),
+                _ => p.print_sgr(params, &seq[final_pos + 1..end]),
+            }
+            return end;
+        }
+        if final_byte == b'm' {
+            let n = params.len();
+            self.params.values[..n].copy_from_slice(params);
+            return self.fuse_sgr(p, seq, final_pos, n);
+        }
+        p.csi_dispatch(params, 0, &[], final_byte);
+        final_pos + 1
+    }
+
+    /// Folds the SGR at `final_pos` (params in `values[..n]`) with consecutive
+    /// `CSI … m` and the following printable run into one dispatch. Returns the
+    /// bytes consumed.
+    #[inline]
+    fn fuse_sgr<P: Perform>(&mut self, p: &mut P, seq: &[u8], final_pos: usize, n: usize) -> usize {
+        let (ends, count, pos) = self.accumulate_sgr(seq, final_pos, n);
+
+        let end = match printable_ascii_run(seq, pos) {
+            Some(end) => {
+                p.print_sgrs(
+                    &self.params.values[..ends[count]],
+                    &ends[..count + 1],
+                    &seq[pos..end],
+                );
+                end
+            }
+            None => {
+                for i in 0..count {
+                    p.csi_dispatch(&self.params.values[ends[i]..ends[i + 1]], 0, &[], b'm');
+                }
+                pos
+            }
+        };
+        self.params.len = 0;
+        end
+    }
+
+    /// Accumulates consecutive SGRs after `final_pos` into `values`, returning
+    /// the group ends, the count, and the position after the last SGR.
+    #[inline]
+    fn accumulate_sgr(
+        &mut self,
+        seq: &[u8],
+        final_pos: usize,
+        n: usize,
+    ) -> ([usize; MAX_SGR_GROUPS + 1], usize, usize) {
+        let mut ends = [0_usize; MAX_SGR_GROUPS + 1];
+        let mut count = 1;
+        let mut pos = final_pos + 1;
+
+        ends[count] = n;
+
+        while count < MAX_SGR_GROUPS
+            && matches!(seq.get(pos..pos + 3), Some([b'\x1b', b'[', b'0'..=b'9']))
+            && let Some((end, m)) = self.parse_sgr(seq, pos + 2, ends[count])
+        {
+            count += 1;
+            pos = m + 1;
+            ends[count] = end;
+        }
+        (ends, count, pos)
+    }
+
+    /// Parses the `;`-separated tail into `values[n..]`, returning
+    /// `(params_end, m)` — the params end and `m` offset — or `None`.
+    #[inline(always)]
+    fn parse_sgr_tail(&mut self, seq: &[u8], mut k: usize, mut n: usize) -> Option<(usize, usize)> {
+        while n < MAX_PARAM_COUNT && matches!(seq.get(k..k + 2), Some([b';', b'0'..=b'9'])) {
+            let mut next = k + 1;
+            self.params.values[n] = param_at(seq, &mut next);
+            n += 1;
+            k = next;
+        }
+        (seq.get(k) == Some(&b'm')).then_some((n, k))
+    }
+
+    /// Parses one SGR from `seq[start..]` into `values[base..]`, returning
+    /// `(params_end, m)`, or `None` for a non-`;`-separated shape or when the
+    /// buffer is full.
+    #[inline(always)]
+    fn parse_sgr(&mut self, seq: &[u8], start: usize, base: usize) -> Option<(usize, usize)> {
+        if base >= MAX_PARAM_COUNT {
+            return None;
+        }
+        let mut i = start;
+        self.params.values[base] = param_at(seq, &mut i);
+        self.parse_sgr_tail(seq, i, base + 1)
+    }
 }
 
 /// Parses one decimal CSI parameter at `*i`, clamped to [`MAX_PARAM_VALUE`].
@@ -231,22 +321,4 @@ const fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
     } else {
         None
     }
-}
-
-/// Dispatches a parsed CSI ending at `final_pos` and returns the bytes consumed.
-///
-/// A following printable run is fused into [`Perform::print_cup`] (CUP/HVP) or
-/// [`Perform::print_sgr`] (SGR).
-#[inline(always)]
-fn dispatch_final<P: Perform>(p: &mut P, params: &[i32], seq: &[u8], final_pos: usize) -> usize {
-    let final_byte = seq[final_pos];
-    if let Some(end) = fusion_end(seq, final_pos) {
-        match final_byte {
-            b'H' | b'f' => p.print_cup(params, final_byte, &seq[final_pos + 1..end]),
-            _ => p.print_sgr(params, &seq[final_pos + 1..end]),
-        }
-        return end;
-    }
-    p.csi_dispatch(params, 0, &[], final_byte);
-    final_pos + 1
 }
