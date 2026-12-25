@@ -399,3 +399,22 @@ fn sgr_without_following_printable_stays_split() {
     assert!(sink.sgrs.is_empty());
     assert_eq!(sink.csi, 1);
 }
+
+#[test]
+fn bare_sgr_fuses_following_printable_run() {
+    let mut p = Parser::new();
+    let mut sink = CupSink::default();
+    p.advance(&mut sink, b"\x1b[mword ");
+    assert_eq!(sink.sgrs, vec![(vec![], b"word ".to_vec())]);
+    assert_eq!(sink.csi, 0);
+    assert_eq!(sink.printed, 0);
+}
+
+#[test]
+fn bare_cup_fuses_following_printable_run() {
+    let mut p = Parser::new();
+    let mut sink = CupSink::default();
+    p.advance(&mut sink, b"\x1b[Hhome");
+    assert_eq!(sink.cups, vec![(vec![], b'H', b"home".to_vec())]);
+    assert_eq!(sink.csi, 0);
+}
