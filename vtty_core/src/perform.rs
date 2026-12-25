@@ -113,6 +113,19 @@ pub trait Perform {
         self.print_bytes(bytes);
     }
 
+    /// A run of consecutive SGR sequences (`CSI … m` …) and the printable run
+    /// after them; `params` is the flattened buffer and `ends` its group
+    /// boundaries (`params[ends[i]..ends[i + 1]]`).
+    ///
+    /// Defaults to [`csi_dispatch`](Perform::csi_dispatch) for each SGR, then
+    /// [`print_bytes`](Perform::print_bytes).
+    fn print_sgrs(&mut self, params: &[i32], ends: &[usize], bytes: &[u8]) {
+        for w in ends.windows(2) {
+            self.csi_dispatch(&params[w[0]..w[1]], 0, &[], b'm');
+        }
+        self.print_bytes(bytes);
+    }
+
     /// A complete CSI.
     ///
     /// Its final byte, parameters, intermediates and `sep`.

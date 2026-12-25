@@ -35,6 +35,10 @@ pub(crate) const MAX_OSC_PARAMS: usize = 16;
 /// Maximum number of CSI/DCS parameters; extras are dropped.
 pub(crate) const MAX_PARAM_COUNT: usize = 32;
 
+/// Maximum number of consecutive SGR sequences folded into one `print_sgrs`
+/// callback; longer runs fall back to `csi_dispatch`.
+pub(crate) const MAX_SGR_GROUPS: usize = 8;
+
 /// Maximum CSI/DCS parameter value.
 ///
 /// DEC's 16-bit range plus the `-1` sentinel.
