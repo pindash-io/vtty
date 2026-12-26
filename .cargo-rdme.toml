@@ -2,6 +2,6 @@
 # crate documentation's `##` sections under it.
 heading-base-level = 0
 
-# The pinned nightly is below this workspace's MSRV (1.100).
+# The pinned nightly predates the MSRV.
 [intralinks]
-rustdoc-toolchain = "default"
+rustdoc-toolchain = "nightly"

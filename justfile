@@ -24,6 +24,7 @@ no-std:
     cargo check -p vtty --no-default-features --target thumbv7em-none-eabihf
 
 rdme *args:
+    rustup toolchain install nightly --profile minimal
     for crate in vtty*; do cargo rdme --manifest-path "$crate/Cargo.toml" {{args}}; done
 
 typos:
