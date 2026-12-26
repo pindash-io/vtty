@@ -1,40 +1,73 @@
 name: CI
 
-on:
-  push:
-  pull_request:
-
 env:
   CARGO_TERM_COLOR: always
 
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  msrv:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install taplo
+        uses: uncenter/setup-taplo@v2
+        with:
+          version: "0.10.0"
+
+      - name: read MSRV from Cargo.toml
+        id: read
+        run: |
+          VER="$(taplo get -f Cargo.toml workspace.package.rust-version)"
+          test -n "${VER}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
   lint:
     # Platform-independent checks; run once.
+    needs: msrv
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ needs.msrv.outputs.version }}
           components: rustfmt, clippy
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
-          tool: typos-cli,taplo,cargo-hack,just
+          tool: cargo-rdme,cargo-hack,just
+
+      - name: install taplo
+        uses: uncenter/setup-taplo@v2
+        with:
+          version: "0.10.0"
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: lint
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-
-      - name: Install cargo-rdme intralink toolchain
-        run: cargo +nightly install cargo-rdme --force
 
       - name: Format
         run: just fmt
 
       - name: Spell-check
-        run: just typos
+        uses: crate-ci/typos@v1.53.0
 
       - name: README sync check
         run: just rdme --check
@@ -45,6 +78,7 @@ jobs:
   lean:
     # The SIMD and width-model Lean proofs (proofs/) must build, and each
     # golden must match its Rust example byte-for-byte.
+    needs: msrv
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,11 +89,21 @@ jobs:
             | sh -s -- -y --default-toolchain "$(cat proofs/lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ needs.msrv.outputs.version }}
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: just
+
+      - name: restore cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: lean
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Build proofs
         run: just lean-build
@@ -75,6 +119,7 @@ jobs:
     # x86_64 Windows, so the x86 SSE/AVX and ARM NEON SIMD backends are both
     # exercised. Native runners avoid cross-compiling the rio-vt/simdutf C++
     # build script (which needs a matching cross toolchain).
+    needs: msrv
     strategy:
       fail-fast: false
       matrix:
@@ -90,17 +135,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ needs.msrv.outputs.version }}
           components: clippy
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: just
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: test
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Clippy
@@ -120,21 +169,26 @@ jobs:
 
   no-std:
     # True no_std check against a bare-metal target (no allocator, no std).
+    needs: msrv
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ needs.msrv.outputs.version }}
           targets: thumbv7em-none-eabihf
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: just
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: no-std
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: no_std check (bare-metal target)
@@ -159,7 +213,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@nightly
 
       - name: Resolve target triple
         run: |
@@ -175,9 +230,11 @@ jobs:
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: fuzz
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz,just
 
@@ -188,6 +245,7 @@ jobs:
     # Cross-check the library crates for Linux targets the native matrix
     # doesn't cover. The library is pure Rust and this is a compile-check, so
     # `cargo check` with a rustup target is enough — no Docker image.
+    needs: msrv
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -199,7 +257,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ needs.msrv.outputs.version }}
 
       - name: Resolve target triple
         run: |
@@ -211,13 +272,15 @@ jobs:
           echo "TRIPLE=$triple" >> "$GITHUB_ENV"
           rustup target add "$triple"
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: just
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: cross
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Check library crates (cross)
@@ -228,6 +291,7 @@ jobs:
     # reach. FreeBSD and NetBSD use cross-rs images; OpenBSD has no cross-rs
     # image and no rustup std (tier 3), so it is checked from source with
     # nightly build-std. All three are compile checks, not VM test runs.
+    needs: msrv
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -236,15 +300,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
         if: matrix.os != 'openbsd'
+        with:
+          toolchain: ${{ needs.msrv.outputs.version }}
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - name: install Rust (nightly)
+        uses: dtolnay/rust-toolchain@nightly
         if: matrix.os == 'openbsd'
         with:
           components: rust-src
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: cargo-binstall,just
 
@@ -255,6 +324,7 @@ jobs:
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: bsd
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Check library crates (cross)
@@ -277,17 +347,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - name: install Rust (nightly)
+        uses: dtolnay/rust-toolchain@nightly
         with:
           components: rust-src
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: just
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: bsd-aarch64
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Check library crates (build-std)
@@ -297,42 +370,54 @@ jobs:
     # aarch64-pc-windows-msvc is tier 2 with rustup std but no native runner,
     # so compile-check it from Linux. Check only: no linker or Windows SDK
     # needed.
+    needs: msrv
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ needs.msrv.outputs.version }}
           targets: aarch64-pc-windows-msvc
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: just
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: windows-aarch64
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Check library crates (aarch64 Windows)
         run: just check-lib aarch64-pc-windows-msvc
 
-  msrv:
+  msrv-check:
+    # Verify the declared rust-version still compiles every crate.
+    needs: msrv
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ needs.msrv.outputs.version }}
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: msrv-check
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-msrv
-        run: cargo install cargo-msrv
+        run: cargo install cargo-msrv --locked
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: just
 
@@ -344,7 +429,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: cargo-audit,cargo-deny,just
 
@@ -352,19 +438,25 @@ jobs:
         run: just audit
 
   bench:
+    needs: msrv
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ needs.msrv.outputs.version }}
 
-      - uses: taiki-e/install-action@v2
+      - name: install tools
+        uses: taiki-e/install-action@v2
         with:
           tool: just
 
       - name: restore cache
         uses: Swatinem/rust-cache@v2
         with:
+          key: bench
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Compile benchmarks
