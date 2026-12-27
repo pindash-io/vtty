@@ -3,13 +3,16 @@
 
 //! SIMD-accelerated byte scans for the hot paths.
 
+use fearless_simd::Simd;
 use fearless_simd::prelude::*;
-use fearless_simd::{Simd, u8x16, u32x4};
+#[cfg(feature = "transcode")]
+use fearless_simd::{u8x16, u32x4};
 
 use crate::byte::{
     is_dcs_boundary, is_esc, is_non_ascii, is_non_plain_ascii, is_non_printable, is_osc_boundary,
 };
-use crate::constants::simd::{LEAD_IDX_16, SHUF_3BYTE, TAIL_IDX_16};
+#[cfg(feature = "transcode")]
+use crate::constants::simd::SHUF_3BYTE;
 use crate::constants::{
     C0_C1_MASK, CAN, CONT_PAYLOAD, DEL, ESC, LEAD2_PAYLOAD, PAYLOAD_MASK, SEMICOLON, SPACE, SUB,
 };
@@ -294,38 +297,39 @@ pub fn decode_2byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
 
     // Hoist the splats and shuffles so LLVM keeps them in vector registers;
     // 2-byte runs are long enough that per-iteration re-splatting matters.
-    let lead_sh = u8x16::load_array(simd, LEAD_IDX_16);
-    let tail_sh = u8x16::load_array(simd, TAIL_IDX_16);
-    let lead_lo = simd.splat_u8x16(0xc2);
-    let lead_span = simd.splat_u8x16(0xdf - 0xc2);
-    let lead_mask = simd.splat_u8x16(LEAD2_PAYLOAD as u8);
-    let tail_mask = simd.splat_u8x16(CONT_PAYLOAD as u8);
-    let c1_end = simd.splat_u16x8(0x9f);
+    let lane = S::u8s::LEN;
+    let half = lane / 2;
+    let lead_sh = S::u8s::from_fn(simd, |i| (i % half * 2) as u8);
+    let tail_sh = S::u8s::from_fn(simd, |i| (i % half * 2 + 1) as u8);
+    let lead_lo = S::u8s::splat(simd, 0xc2);
+    let lead_span = S::u8s::splat(simd, 0xdf - 0xc2);
+    let lead_mask = S::u8s::splat(simd, LEAD2_PAYLOAD as u8);
+    let tail_mask = S::u8s::splat(simd, CONT_PAYLOAD as u8);
+    let c1_end = S::u16s::splat(simd, 0x9f);
 
-    while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<8>())
-        && let Some(&chunk) = bytes.get(pos..).and_then(|rem| rem.first_chunk::<16>())
-    {
-        let v = u8x16::load_array(simd, chunk);
-        let leads = simd.swizzle_dyn_u8x16(v, lead_sh);
+    while pos + lane <= bytes.len() && written + half <= out.len() {
+        let chunk = &bytes[pos..pos + lane];
+        let v = S::u8s::from_slice(simd, chunk);
+        let leads = v.swizzle_dyn(lead_sh);
         // Every lead must be `0xc2..=0xdf`: one wrapping subtract + compare.
-        if simd.any_true_mask8x16(simd.simd_gt_u8x16(simd.sub_u8x16(leads, lead_lo), lead_span)) {
+        if (leads - lead_lo).simd_gt(lead_span).any_true() {
             break;
         }
-        let tails = simd.swizzle_dyn_u8x16(v, tail_sh);
+        let tails = v.swizzle_dyn(tail_sh);
         let (lead, _) = (leads & lead_mask).widen();
         let (tail, _) = (tails & tail_mask).widen();
-        let cps = simd.shl_u16x8(lead, 6) | tail;
+        let cps = (lead << 6) | tail;
         // C1 controls dispatch through `execute`, not `print_codepoints`; leave
         // them for the scalar fallback.
-        if simd.any_true_mask16x8(simd.simd_le_u16x8(cps, c1_end)) {
+        if cps.simd_le(c1_end).any_true() {
             break;
         }
         let (lo, hi) = cps.widen();
-        let dchunks = dst.as_chunks_mut::<4>().0;
-        dchunks[0] = lo.into();
-        dchunks[1] = hi.into();
-        written += 8;
-        pos += 16;
+        let dst = &mut out[written..written + half];
+        dst[..half / 2].copy_from_slice(lo.as_slice());
+        dst[half / 2..].copy_from_slice(hi.as_slice());
+        written += half;
+        pos += lane;
     }
 
     (written, pos)
@@ -345,25 +349,37 @@ pub fn decode_3byte_run<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usi
 
     // Hoist the splats so LLVM keeps them in vector registers; the parser's
     // CJK runs are long enough that per-iteration re-splatting matters here.
-    let sh = u8x16::load_array(simd, SHUF_3BYTE);
-    let lead_hi = simd.splat_u32x4(0x00f0_0000);
-    let lead_e = simd.splat_u32x4(0x00e0_0000);
-    let low = simd.splat_u32x4(PAYLOAD_MASK);
-    let mid = simd.splat_u32x4(0x3f00);
-    let high = simd.splat_u32x4(0x0f0000);
+    let lane = S::u8s::LEN;
+    let quarter = lane / 4;
+    let sh = S::u8s::from_fn(simd, |i| {
+        (match i % 4 {
+            0 => (i / 4) * 3 + 2,
+            1 => (i / 4) * 3 + 1,
+            2 => (i / 4) * 3,
+            _ => 0,
+        }) as u8
+    });
+    let lead_hi = S::u32s::splat(simd, 0x00f0_0000);
+    let lead_e = S::u32s::splat(simd, 0x00e0_0000);
+    let low = S::u32s::splat(simd, PAYLOAD_MASK);
+    let mid = S::u32s::splat(simd, 0x3f00);
+    let high = S::u32s::splat(simd, 0x0f0000);
 
-    while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<4>())
-        && let Some(&chunk) = bytes.get(pos..).and_then(|rem| rem.first_chunk::<16>())
-    {
-        let v = u8x16::load_array(simd, chunk);
-        let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast();
+    while pos + lane <= bytes.len() && written + quarter <= out.len() {
+        let chunk = &bytes[pos..pos + lane];
+        let v = S::u8s::from_slice(simd, chunk);
+        let perm = v.swizzle_dyn(sh).bitcast::<S::u32s>();
         // `SHUF_3BYTE` puts each lead at byte 2; its top nibble must be `0xe`.
-        if simd.any_true_mask32x4(simd.simd_ne_u32x4(perm & lead_hi, lead_e)) {
+        if (perm & lead_hi).simd_ne(lead_e).any_true() {
             break;
         }
-        *dst = finish_3byte(simd, perm, low, mid, high);
-        written += 4;
-        pos += 12;
+        let lo = perm & low;
+        let m = (perm & mid) >> 2;
+        let h = (perm & high) >> 4;
+        let cps = (lo | m) | h;
+        out[written..written + quarter].copy_from_slice(cps.as_slice());
+        written += quarter;
+        pos += 3 * quarter;
     }
 
     (written, pos)
@@ -382,6 +398,7 @@ pub(crate) fn decode_3byte<S: Simd>(simd: S, bytes: [u8; 16]) -> [u32; 4] {
 
 /// Mask + shift + or a shuffled `u32x4` into four code points, using the
 /// caller's hoisted masks.
+#[cfg(feature = "transcode")]
 #[inline(always)]
 fn finish_3byte<S: Simd>(
     simd: S,
