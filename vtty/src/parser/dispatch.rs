@@ -260,7 +260,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
             n += 1;
             k = next;
         }
-        (seq.get(k) == Some(&b'm')).then_some((n, k))
+        matches!(seq.get(k), Some(b'm')).then_some((n, k))
     }
 
     /// Parses one SGR from `seq[start..]` into `values[base..]`, returning
