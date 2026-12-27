@@ -288,7 +288,9 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
         if !d.is_ascii_digit() {
             break;
         }
-        v = v.saturating_mul(10).saturating_add((d - b'0') as i32);
+        // The per-digit clamp keeps `v <= MAX_PARAM_VALUE`, so `v * 10` never
+        // overflows `i32` (`65535 * 10 = 655350`).
+        v = v * 10 + (d - b'0') as i32;
         if v > MAX_PARAM_VALUE {
             v = MAX_PARAM_VALUE;
         }
