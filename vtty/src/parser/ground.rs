@@ -102,8 +102,10 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     }
 
     /// Consumes consecutive printable-ASCII runs, fusing `\n` and `\r\n` line
-    /// endings. Returns the position of the first non-printable byte, or
-    /// `valid` when the run is exhausted.
+    /// endings.
+    ///
+    /// Returns the position of the first non-printable byte, or `valid` when
+    /// the run is exhausted.
     #[inline(always)]
     fn print_ascii_runs<P: Perform>(
         &self,
@@ -113,46 +115,30 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
         valid: usize,
     ) -> usize {
         loop {
-            let rem = &run[pos..valid];
+            let Some(rem @ [_, ..]) = run.get(pos..valid) else {
+                return pos;
+            };
             let n = self.scanner.first_non_printable_ascii(rem);
             if n == 0 {
                 return pos;
             }
-            let (mut printable, mut rest) = rem.split_at(n);
+            let (printable, rest) = rem.split_at(n);
             match rest {
                 [b'\r', b'\n', next @ ..] => {
                     p.print_crlf_line(printable);
                     pos += n + 2;
-                    // One SWAR word per line, without re-entering the outer loop.
-                    let mut tail = next;
-                    loop {
-                        if tail.is_empty() {
-                            return valid;
-                        }
-                        let Some(m) = Scanner::first_non_printable_ascii_word(tail) else {
-                            break; // Shorter than one word; re-scan.
-                        };
-                        if m == 0 {
-                            break; // Non-printable at `pos`; re-scan.
-                        }
-                        (printable, rest) = tail.split_at(m);
-                        match rest {
-                            [b'\r', b'\n', next @ ..] => {
-                                p.print_crlf_line(printable);
-                                pos += m + 2;
-                                tail = next;
-                            }
-                            _ => {
-                                p.print_bytes(printable);
-                                pos += m;
-                                break;
-                            }
-                        }
-                    }
+                    let Some(next_pos) = scan_ascii_lines_swar(p, next, pos) else {
+                        return valid;
+                    };
+                    pos = next_pos;
                 }
-                [b'\n', ..] => {
+                [b'\n', next @ ..] => {
                     p.print_line(printable);
                     pos += n + 1;
+                    let Some(next_pos) = scan_ascii_lines_swar(p, next, pos) else {
+                        return valid;
+                    };
+                    pos = next_pos;
                 }
                 _ => {
                     p.print_bytes(printable);
@@ -161,4 +147,37 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
             }
         }
     }
+}
+
+/// Scans subsequent short lines one SWAR word at a time.
+///
+/// Returns `None` when `tail` is completely consumed (`pos == valid`).
+#[inline]
+fn scan_ascii_lines_swar<P: Perform>(p: &mut P, mut tail: &[u8], mut pos: usize) -> Option<usize> {
+    while !tail.is_empty() {
+        let Some(m) = Scanner::first_non_printable_ascii_word(tail) else {
+            return Some(pos); // Shorter than one word; let SIMD handle the tail
+        };
+        if m == 0 {
+            return Some(pos);
+        }
+        let (printable, rest) = tail.split_at(m);
+        match rest {
+            [b'\r', b'\n', next @ ..] => {
+                p.print_crlf_line(printable);
+                pos += m + 2;
+                tail = next;
+            }
+            [b'\n', next @ ..] => {
+                p.print_line(printable);
+                pos += m + 1;
+                tail = next;
+            }
+            _ => {
+                p.print_bytes(printable);
+                return Some(pos + m);
+            }
+        }
+    }
+    None
 }
