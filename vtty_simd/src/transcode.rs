@@ -138,7 +138,7 @@ fn widen_ascii<S: Simd>(v: S::u8s, out: &mut [u32]) {
 }
 
 /// Transcodes a leading run of pure 2-byte code points, deinterleaving and
-/// decoding 64 bytes to 32 code points per step, advancing `pos` and `written`.
+/// decoding one native-width vector per step, advancing `pos` and `written`.
 #[inline(always)]
 fn two_byte_streak<S: Simd>(
     simd: S,
@@ -147,33 +147,32 @@ fn two_byte_streak<S: Simd>(
     pos: &mut usize,
     written: &mut usize,
 ) {
-    let lead_sh = u8x16::load_array(simd, LEAD_IDX);
-    let tail_sh = u8x16::load_array(simd, TAIL_IDX);
-    let eighty = simd.splat_u8x16(0x80);
-    let five_f = simd.splat_u8x16(0x5f);
-    while let Some(dst) = out.get_mut(*written..).and_then(|s| s.first_chunk_mut::<32>())
-        && let Some(chunk) = bytes.get(*pos..).and_then(|s| s.first_chunk::<BLOCK_DECODE_LEN>())
-    {
-        let chunks = chunk.as_chunks::<16>().0;
-        let a = u8x16::load_array(simd, chunks[0]);
-        let b = u8x16::load_array(simd, chunks[1]);
-        let c = u8x16::load_array(simd, chunks[2]);
-        let d = u8x16::load_array(simd, chunks[3]);
-        let leads0 = simd.concat_swizzle_dyn_u8x16(a, b, lead_sh);
-        let leads1 = simd.concat_swizzle_dyn_u8x16(c, d, lead_sh);
-        // Every lead in `0xc2..=0xdf` (`lead - 0x80 <= 0x5f`); on validated
-        // UTF-8 that is exactly 32 consecutive 2-byte code points.
-        let range = simd.sub_u8x16(leads0, eighty) | simd.sub_u8x16(leads1, eighty);
-        if simd.any_true_mask8x16(simd.simd_gt_u8x16(range, five_f)) {
+    let lane = S::u8s::LEN;
+    let half = lane / 2;
+    let lead_sh = S::u8s::from_fn(simd, |i| (i % half * 2) as u8);
+    let tail_sh = S::u8s::from_fn(simd, |i| (i % half * 2 + 1) as u8);
+    let lead_lo = S::u8s::splat(simd, 0xc2);
+    let lead_span = S::u8s::splat(simd, 0xdf - 0xc2);
+    let lead_mask = S::u8s::splat(simd, LEAD2_PAYLOAD as u8);
+    let tail_mask = S::u8s::splat(simd, CONT_PAYLOAD as u8);
+    while *pos + lane <= bytes.len() && *written + half <= out.len() {
+        let v = S::u8s::from_slice(simd, &bytes[*pos..*pos + lane]);
+        let leads = v.swizzle_dyn(lead_sh);
+        // Every lead in `0xc2..=0xdf`; on validated UTF-8 that is exactly a
+        // full vector of consecutive 2-byte code points.
+        if (leads - lead_lo).simd_gt(lead_span).any_true() {
             break;
         }
-        let tails0 = simd.concat_swizzle_dyn_u8x16(a, b, tail_sh);
-        let tails1 = simd.concat_swizzle_dyn_u8x16(c, d, tail_sh);
-        let dchunks = dst.as_chunks_mut::<16>().0;
-        decode_2byte16(simd, leads0, tails0, &mut dchunks[0]);
-        decode_2byte16(simd, leads1, tails1, &mut dchunks[1]);
-        *written += 32;
-        *pos += BLOCK_DECODE_LEN;
+        let tails = v.swizzle_dyn(tail_sh);
+        let (lead, _) = (leads & lead_mask).widen();
+        let (tail, _) = (tails & tail_mask).widen();
+        let cps = (lead << 6) | tail;
+        let (lo, hi) = cps.widen();
+        let q = half / 2;
+        out[*written..*written + q].copy_from_slice(lo.as_slice());
+        out[*written + q..*written + half].copy_from_slice(hi.as_slice());
+        *written += half;
+        *pos += lane;
     }
 }
 
@@ -219,8 +218,9 @@ fn three_byte_streak<S: Simd>(
     }
 }
 
-/// Transcodes a leading run of pure 4-byte code points, sixteen per 64 bytes,
-/// via the little-endian u32 word layout, advancing `pos` and `written`.
+/// Transcodes a leading run of pure 4-byte code points, one native-width
+/// vector of bytes per step, via the little-endian u32 word layout, advancing
+/// `pos` and `written`.
 #[inline(always)]
 fn four_byte_streak<S: Simd>(
     simd: S,
@@ -229,26 +229,26 @@ fn four_byte_streak<S: Simd>(
     pos: &mut usize,
     written: &mut usize,
 ) {
-    let f0 = simd.splat_u32x4(0xf0);
-    while let Some(dst) = out.get_mut(*written..).and_then(|s| s.first_chunk_mut::<16>())
-        && let Some(chunk) = bytes.get(*pos..).and_then(|s| s.first_chunk::<BLOCK_DECODE_LEN>())
-    {
-        let chunks = chunk.as_chunks::<16>().0;
-        let a = u8x16::load_array(simd, chunks[0]).bitcast();
-        let b = u8x16::load_array(simd, chunks[1]).bitcast();
-        let c = u8x16::load_array(simd, chunks[2]).bitcast();
-        let d = u8x16::load_array(simd, chunks[3]).bitcast();
+    let lane = S::u8s::LEN;
+    let quarter = lane / 4;
+    let f0 = S::u32s::splat(simd, 0xf0);
+    let f7 = S::u32s::splat(simd, LEAD4_PAYLOAD);
+    let f3f = S::u32s::splat(simd, CONT_PAYLOAD);
+    while *pos + lane <= bytes.len() && *written + quarter <= out.len() {
+        let v = S::u8s::from_slice(simd, &bytes[*pos..*pos + lane]);
+        let w = v.bitcast::<S::u32s>();
         // Every lead (the low byte of each word) has top nibble `0xf`.
-        let bad = simd.simd_ne_u32x4(a & f0, f0)
-            | simd.simd_ne_u32x4(b & f0, f0)
-            | simd.simd_ne_u32x4(c & f0, f0)
-            | simd.simd_ne_u32x4(d & f0, f0);
-        if simd.any_true_mask32x4(bad) {
+        if (w & f0).simd_ne(f0).any_true() {
             break;
         }
-        decode_4byte16(simd, [a, b, c, d], dst);
-        *written += 16;
-        *pos += BLOCK_DECODE_LEN;
+        let a = (w & f7) << 18;
+        let b = ((w >> 8) & f3f) << 12;
+        let c = ((w >> 16) & f3f) << 6;
+        let d = (w >> 24) & f3f;
+        let cps = (a | b) | (c | d);
+        out[*written..*written + quarter].copy_from_slice(cps.as_slice());
+        *written += quarter;
+        *pos += lane;
     }
 }
 
