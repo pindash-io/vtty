@@ -129,14 +129,14 @@ impl Scanner {
             feature = "simd" => {
                 if bytes.len() >= SIMD_MIN_RUN {
                     if self.level.is_fallback() {
-                        return crate::simd::is_printable_ascii::<64, _>(
+                        return crate::simd::is_printable_ascii::<_>(
                             fearless_simd::Fallback::new(),
                             bytes,
                         );
                     }
                     return crate::dispatch!(
                         self.level,
-                        simd => crate::simd::is_printable_ascii::<64, _>(simd, bytes)
+                        simd => crate::simd::is_printable_ascii::<_>(simd, bytes)
                     );
                 }
             }
@@ -157,14 +157,11 @@ impl Scanner {
             feature = "simd" => {
                 if bytes.len() >= SIMD_MIN_RUN {
                     if self.level.is_fallback() {
-                        return crate::simd::is_ascii::<64, _>(
-                            fearless_simd::Fallback::new(),
-                            bytes,
-                        );
+                        return crate::simd::is_ascii::<_>(fearless_simd::Fallback::new(), bytes);
                     }
                     return crate::dispatch!(
                         self.level,
-                        simd => crate::simd::is_ascii::<64, _>(simd, bytes)
+                        simd => crate::simd::is_ascii::<_>(simd, bytes)
                     );
                 }
             }

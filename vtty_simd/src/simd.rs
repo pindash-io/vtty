@@ -4,7 +4,7 @@
 //! SIMD-accelerated byte scans for the hot paths.
 
 use fearless_simd::prelude::*;
-use fearless_simd::{Simd, mask8x16, u8x16, u32x4};
+use fearless_simd::{Simd, u8x16, u32x4};
 
 use crate::byte::{
     is_dcs_boundary, is_esc, is_non_ascii, is_non_plain_ascii, is_non_printable, is_osc_boundary,
@@ -66,9 +66,12 @@ macro_rules! dispatch {
                 $crate::__dispatch_with_token!(level.as_wasm_simd128(), $simd => $op)
             }
             all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2") => {
-                // Sse4_2 (pshufb) downgrades Avx2/Avx-512 to 128-bit lanes;
-                // Sse2 is the ambient baseline below it.
-                if let Some(token) = level.as_sse4_2() {
+                // Avx2 (256-bit lanes) beats Sse4_2 for the byte scans; the
+                // kernels use the native width, so Avx-512 also routes here.
+                // Sse4_2 (pshufb) is the fallback below Avx2, Sse2 the baseline.
+                if let Some(token) = level.as_avx2() {
+                    $crate::__dispatch_with_token!(Some(token), $simd => $op)
+                } else if let Some(token) = level.as_sse4_2() {
                     $crate::__dispatch_with_token!(Some(token), $simd => $op)
                 } else {
                     $crate::__dispatch_with_token!(level.as_sse2(), $simd => $op)
@@ -121,49 +124,33 @@ pub fn first_non_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> usize {
 /// Whether no byte in `bytes` matches `kind` ([`ScanKind::NonAscii`] or
 /// [`ScanKind::NonPrintable`]).
 ///
-/// ORs the [`classify_scan`] masks across `N`-byte chunks and 16-byte tail
-/// vectors, then runs a single `any_true` at the end. `N` is the unroll width
-/// (`32`, `64`, or `128`).
+/// ORs the [`classify_scan`] masks across native-width vectors, then runs a
+/// single `any_true` at the end.
 #[inline(always)]
 #[must_use]
-fn all_clear<const N: usize, S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> bool {
-    const {
-        assert!(matches!(N, 32 | 64 | 128), "chunk size must be 32, 64, or 128");
+fn all_clear<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> bool {
+    let lane = S::u8s::LEN;
+    let mut acc = S::mask8s::splat(simd, false);
+    let mut i = 0;
+    while i + lane <= bytes.len() {
+        acc |= classify_scan(simd, S::u8s::from_slice(simd, &bytes[i..i + lane]), kind);
+        i += lane;
     }
-    let fold_16 = |slice: &[u8]| {
-        slice
-            .as_chunks::<16>()
-            .0
-            .iter()
-            .map(|&sub| classify_scan(simd, u8x16::load_array(simd, sub), kind))
-            .reduce(|a, b| a | b)
-    };
-    let (chunks, remainder) = bytes.as_chunks::<N>();
-    let mut acc = simd.splat_mask8x16(false);
-    for chunk in chunks {
-        if let Some(m) = fold_16(chunk) {
-            acc |= m;
-        }
-    }
-    if let Some(m) = fold_16(remainder) {
-        acc |= m;
-    }
-    let tail = remainder.as_chunks::<16>().1;
-    !simd.any_true_mask8x16(acc) && tail.iter().all(|&b| !kind.matches_byte(b))
+    !acc.any_true() && bytes[i..].iter().all(|&b| !kind.matches_byte(b))
 }
 
 /// Whether every byte is printable ASCII (`0x20..=0x7e`).
 #[inline(always)]
 #[must_use]
-pub(crate) fn is_printable_ascii<const N: usize, S: Simd>(simd: S, bytes: &[u8]) -> bool {
-    all_clear::<N, S>(simd, bytes, ScanKind::NonPrintable)
+pub(crate) fn is_printable_ascii<S: Simd>(simd: S, bytes: &[u8]) -> bool {
+    all_clear(simd, bytes, ScanKind::NonPrintable)
 }
 
 /// Whether every byte is ASCII (`b < 0x80`).
 #[inline(always)]
 #[must_use]
-pub(crate) fn is_ascii<const N: usize, S: Simd>(simd: S, bytes: &[u8]) -> bool {
-    all_clear::<N, S>(simd, bytes, ScanKind::NonAscii)
+pub(crate) fn is_ascii<S: Simd>(simd: S, bytes: &[u8]) -> bool {
+    all_clear(simd, bytes, ScanKind::NonAscii)
 }
 
 /// Returns the index of the first `ESC` byte (`0x1b`), or `bytes.len()` if
@@ -216,133 +203,80 @@ pub(crate) fn fallback_scan<S: Simd>(
 
 /// Returns the mask of lanes where `kind`'s scan terminator appears.
 #[inline(always)]
-fn classify_scan<S: Simd>(simd: S, v: u8x16<S>, kind: ScanKind) -> mask8x16<S> {
+fn classify_scan<S: Simd>(simd: S, v: S::u8s, kind: ScanKind) -> S::mask8s {
     match kind {
         ScanKind::NonPrintable => {
             // Outside `0x20..=0x7e`: one wrapping (not saturating) subtract and
             // one compare, `(b - SPACE) > DEL - SPACE - 1`.
-            simd.simd_gt_u8x16(
-                simd.sub_u8x16(v, simd.splat_u8x16(SPACE)),
-                simd.splat_u8x16(DEL - SPACE - 1),
-            )
+            (v - S::u8s::splat(simd, SPACE)).simd_gt(S::u8s::splat(simd, DEL - SPACE - 1))
         }
         // High bit set is non-ASCII; signed `< 0` is one compare (NEON `cmlt #0`)
         // with no mask-and or 0x80 splat.
-        ScanKind::NonAscii => simd.simd_lt_i8x16(v.bitcast(), simd.splat_i8x16(0)),
+        ScanKind::NonAscii => v.bitcast::<S::i8s>().simd_lt(S::i8s::splat(simd, 0)),
         ScanKind::NonPlainAscii => {
             // Inlined (not a `classify_scan` call): self-recursion would stop the
             // inliner and regress every scan kind.
-            let non_printable = simd.simd_gt_u8x16(
-                simd.sub_u8x16(v, simd.splat_u8x16(SPACE)),
-                simd.splat_u8x16(DEL - SPACE - 1),
-            );
+            let non_printable =
+                (v - S::u8s::splat(simd, SPACE)).simd_gt(S::u8s::splat(simd, DEL - SPACE - 1));
             // A digit is `b - b'0' < 10`.
-            let digits =
-                simd.simd_lt_u8x16(simd.sub_u8x16(v, simd.splat_u8x16(b'0')), simd.splat_u8x16(10));
-            let punct = simd.simd_eq_u8x16(v, simd.splat_u8x16(b'#'))
-                | simd.simd_eq_u8x16(v, simd.splat_u8x16(b'*'));
+            let digits = (v - S::u8s::splat(simd, b'0')).simd_lt(S::u8s::splat(simd, 10));
+            let punct = v.simd_eq(S::u8s::splat(simd, b'#')) | v.simd_eq(S::u8s::splat(simd, b'*'));
             (non_printable | digits) | punct
         }
-        ScanKind::Esc => simd.simd_eq_u8x16(v, simd.splat_u8x16(ESC)),
+        ScanKind::Esc => v.simd_eq(S::u8s::splat(simd, ESC)),
         ScanKind::OscBoundary => {
             // (b & C0_C1_MASK) == 0 means C0 or C1; or b == ';'.
-            simd.simd_eq_u8x16(v & simd.splat_u8x16(C0_C1_MASK), simd.splat_u8x16(0))
-                | simd.simd_eq_u8x16(v, simd.splat_u8x16(SEMICOLON))
+            (v & S::u8s::splat(simd, C0_C1_MASK)).simd_eq(S::u8s::splat(simd, 0))
+                | v.simd_eq(S::u8s::splat(simd, SEMICOLON))
         }
         ScanKind::DcsBoundary => {
             // b >= DEL (0x7f..=0xff), CAN (0x18), or SUB/ESC (0x1a..=0x1b,
             // `(b & 0xfe) == 0x1a`).
-            simd.simd_ge_u8x16(v, simd.splat_u8x16(DEL))
-                | simd.simd_eq_u8x16(v, simd.splat_u8x16(CAN))
-                | simd.simd_eq_u8x16(v & simd.splat_u8x16(0xfe), simd.splat_u8x16(SUB))
+            v.simd_ge(S::u8s::splat(simd, DEL))
+                | v.simd_eq(S::u8s::splat(simd, CAN))
+                | (v & S::u8s::splat(simd, 0xfe)).simd_eq(S::u8s::splat(simd, SUB))
         }
     }
 }
 
 /// Returns the index of the first byte matching `kind`, or `bytes.len()` if
-/// none. Scans 64-byte chunks for the DCS passthrough (Sixel raster is long),
-/// 32-byte for the printable and OSC runs, and 16-byte for the short
-/// non-ASCII/ESC runs.
+/// none. `UNROLL` native-width vectors are scanned per iteration; the wider
+/// runs (printable, OSC, DCS) pay for the higher unroll.
 #[inline(always)]
 fn first_matching<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
     match kind {
-        ScanKind::NonAscii | ScanKind::Esc => first_matching_16(simd, bytes, kind),
+        ScanKind::NonAscii | ScanKind::Esc => first_matching_n::<1, S>(simd, bytes, kind),
         ScanKind::NonPrintable | ScanKind::NonPlainAscii | ScanKind::OscBoundary => {
-            first_matching_32(simd, bytes, kind)
+            first_matching_n::<2, S>(simd, bytes, kind)
         }
-        ScanKind::DcsBoundary => first_matching_64(simd, bytes, kind),
+        ScanKind::DcsBoundary => first_matching_n::<4, S>(simd, bytes, kind),
     }
 }
 
-/// 16-byte chunks, one vector per iteration. Also the tail for the wider scans.
+/// Scans `UNROLL` native-width vectors (one `S::u8s` each) per iteration.
 #[inline(always)]
-fn first_matching_16<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
-    let (chunks, remainder) = bytes.as_chunks::<16>();
-    for (i, &chunk) in chunks.iter().enumerate() {
-        let m = classify_scan(simd, u8x16::load_array(simd, chunk), kind);
-        if simd.any_true_mask8x16(m) {
-            return i * 16 + first_set(m);
-        }
-    }
-    remainder
-        .iter()
-        .position(|&b| kind.matches_byte(b))
-        .map_or(bytes.len(), |j| chunks.len() * 16 + j)
-}
-
-/// 32-byte chunks, two vectors per iteration.
-#[inline(always)]
-fn first_matching_32<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
-    let (chunks, remainder) = bytes.as_chunks::<32>();
-    for (i, chunk) in chunks.iter().enumerate() {
-        let subs = chunk.as_chunks::<16>().0;
-        let m0 = classify_scan(simd, u8x16::load_array(simd, subs[0]), kind);
-        let m1 = classify_scan(simd, u8x16::load_array(simd, subs[1]), kind);
-        if simd.any_true_mask8x16(m0 | m1) {
-            if simd.any_true_mask8x16(m0) {
-                return i * 32 + first_set(m0);
+fn first_matching_n<const UNROLL: usize, S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
+    let lane = S::u8s::LEN;
+    let stride = lane * UNROLL;
+    let mut i = 0;
+    while i + stride <= bytes.len() {
+        for j in 0..UNROLL {
+            let base = i + j * lane;
+            let v = S::u8s::from_slice(simd, &bytes[base..base + lane]);
+            let m = classify_scan(simd, v, kind);
+            if m.any_true() {
+                return base + first_set::<S>(m);
             }
-            return i * 32 + 16 + first_set(m1);
         }
+        i += stride;
     }
-    chunks.len() * 32 + first_matching_16(simd, remainder, kind)
+    bytes[i..].iter().position(|&b| kind.matches_byte(b)).map_or(bytes.len(), |j| i + j)
 }
 
-/// 64-byte chunks, four vectors per iteration. The DCS passthrough (Sixel
-/// raster) is long enough to pay for the wide scan.
+/// Returns the index of the first set lane in a native-width mask.
 #[inline(always)]
-fn first_matching_64<S: Simd>(simd: S, bytes: &[u8], kind: ScanKind) -> usize {
-    let (chunks, remainder) = bytes.as_chunks::<64>();
-    for (i, chunk) in chunks.iter().enumerate() {
-        let subs = chunk.as_chunks::<16>().0;
-        let m0 = classify_scan(simd, u8x16::load_array(simd, subs[0]), kind);
-        let m1 = classify_scan(simd, u8x16::load_array(simd, subs[1]), kind);
-        let m2 = classify_scan(simd, u8x16::load_array(simd, subs[2]), kind);
-        let m3 = classify_scan(simd, u8x16::load_array(simd, subs[3]), kind);
-        let any01 = m0 | m1;
-        let any23 = m2 | m3;
-        if simd.any_true_mask8x16(any01 | any23) {
-            if simd.any_true_mask8x16(any01) {
-                if simd.any_true_mask8x16(m0) {
-                    return i * 64 + first_set(m0);
-                }
-                return i * 64 + 16 + first_set(m1);
-            }
-            if simd.any_true_mask8x16(m2) {
-                return i * 64 + 32 + first_set(m2);
-            }
-            return i * 64 + 48 + first_set(m3);
-        }
-    }
-    chunks.len() * 64 + first_matching_32(simd, remainder, kind)
-}
-
-/// Returns the index of the first non-zero lane in a 16-lane mask (`0`/`-1`).
-/// Scalar early-return; `to_bitmask`/`from_le_bytes` + `trailing_zeros`
-/// measured slower here.
-#[inline(always)]
-fn first_set<S: Simd>(mask: mask8x16<S>) -> usize {
-    <[i8; 16]>::from(mask).iter().position(|&m| m != 0).unwrap_or(16)
+fn first_set<S: Simd>(mask: S::mask8s) -> usize {
+    (0..S::mask8s::LEN).find(|&i| mask.test(i)).unwrap_or(S::mask8s::LEN)
 }
 
 /// Batch-decodes consecutive runs of eight 2-byte UTF-8 code points (16 bytes
