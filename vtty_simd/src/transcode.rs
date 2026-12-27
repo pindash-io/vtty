@@ -16,7 +16,7 @@ use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
 use crate::constants::transcode::{
     BLOCK_DECODE_LEN, BLOCK_MAX_CONSUMED, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, END_MASK_2BYTE,
-    END_MASK_4BYTE, LEAD_IDX, TAIL_IDX, WINDOW_LEN,
+    END_MASK_4BYTE,
 };
 use crate::constants::{CONT_PAYLOAD, DEL, LEAD2_PAYLOAD, LEAD4_PAYLOAD, PAYLOAD_MASK, SPACE};
 use crate::simd::{decode_3byte, finish_u32x4_3byte};
@@ -294,53 +294,71 @@ fn transcode_block<S: Simd>(
     // `block[BLOCK_DECODE_LEN]` resolves the last end bit. `end_mask` bit `i`
     // marks `block[i]` as a code point end (its lookahead byte is not
     // `10xxxxxx`).
-    let chunks = block[1..WINDOW_LEN].as_chunks::<16>().0;
 
     // A byte ends a code point unless it is a continuation (`10xxxxxx`).
     // Signed, continuations are `-128..=-65`, so `>= -64` is the whole
     // non-continuation test in one compare — no mask-and.
-    let not_cont_tag = simd.splat_i8x16(-64);
+    let not_cont = S::i8s::splat(simd, -64);
     let mut end_mask = 0_u64;
-    for (i, &chunk) in chunks.iter().enumerate() {
-        let v = u8x16::load_array(simd, chunk);
-        let m = simd.to_bitmask_mask8x16(simd.simd_ge_i8x16(v.bitcast(), not_cont_tag));
-        end_mask |= m << (i * 16);
+    let mut i = 0;
+    while i < BLOCK_DECODE_LEN {
+        let v = S::u8s::from_slice(simd, &block[1 + i..1 + i + S::u8s::LEN]);
+        let m = v.bitcast::<S::i8s>().simd_ge(not_cont).to_bitmask();
+        end_mask |= m << i;
+        i += S::u8s::LEN;
     }
 
     // Sixteen consecutive 4-byte code points (64 bytes) decode via word-based
     // masks/shifts: a 4-byte code point is a little-endian u32 word, the same
     // arithmetic as `decode_utf8_n`.
     if end_mask == END_MASK_4BYTE {
-        let chunks = block[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
-        let ws = [
-            u8x16::load_array(simd, chunks[0]).bitcast(),
-            u8x16::load_array(simd, chunks[1]).bitcast(),
-            u8x16::load_array(simd, chunks[2]).bitcast(),
-            u8x16::load_array(simd, chunks[3]).bitcast(),
-        ];
-        let dchunks = out.as_chunks_mut::<16>().0;
-        decode_4byte16(simd, ws, &mut dchunks[0]);
-        return (16, 64);
+        let lane = S::u8s::LEN;
+        let quarter = lane / 4;
+        let f7 = S::u32s::splat(simd, LEAD4_PAYLOAD);
+        let f3f = S::u32s::splat(simd, CONT_PAYLOAD);
+        let mut written = 0;
+        let mut i = 0;
+        while i < BLOCK_DECODE_LEN {
+            let v = S::u8s::from_slice(simd, &block[i..i + lane]);
+            let w = v.bitcast::<S::u32s>();
+            let a = (w & f7) << 18;
+            let b = ((w >> 8) & f3f) << 12;
+            let c = ((w >> 16) & f3f) << 6;
+            let d = (w >> 24) & f3f;
+            let cps = (a | b) | (c | d);
+            out[written..written + quarter].copy_from_slice(cps.as_slice());
+            written += quarter;
+            i += lane;
+        }
+        return (written, BLOCK_DECODE_LEN);
     }
 
     // Thirty-two consecutive 2-byte code points (64 bytes) decode via lead/
     // tail deinterleave, the same masks/shifts as `decode_utf8_n`.
     if end_mask == END_MASK_2BYTE {
-        let chunks = block[..BLOCK_DECODE_LEN].as_chunks::<16>().0;
-        let a = u8x16::load_array(simd, chunks[0]);
-        let b = u8x16::load_array(simd, chunks[1]);
-        let c = u8x16::load_array(simd, chunks[2]);
-        let d = u8x16::load_array(simd, chunks[3]);
-        let lead_sh = u8x16::load_array(simd, LEAD_IDX);
-        let tail_sh = u8x16::load_array(simd, TAIL_IDX);
-        let leads0 = simd.concat_swizzle_dyn_u8x16(a, b, lead_sh);
-        let tails0 = simd.concat_swizzle_dyn_u8x16(a, b, tail_sh);
-        let leads1 = simd.concat_swizzle_dyn_u8x16(c, d, lead_sh);
-        let tails1 = simd.concat_swizzle_dyn_u8x16(c, d, tail_sh);
-        let dchunks = out.as_chunks_mut::<16>().0;
-        decode_2byte16(simd, leads0, tails0, &mut dchunks[0]);
-        decode_2byte16(simd, leads1, tails1, &mut dchunks[1]);
-        return (32, 64);
+        let lane = S::u8s::LEN;
+        let half = lane / 2;
+        let lead_sh = S::u8s::from_fn(simd, |i| (i % half * 2) as u8);
+        let tail_sh = S::u8s::from_fn(simd, |i| (i % half * 2 + 1) as u8);
+        let lead_mask = S::u8s::splat(simd, LEAD2_PAYLOAD as u8);
+        let tail_mask = S::u8s::splat(simd, CONT_PAYLOAD as u8);
+        let mut written = 0;
+        let mut i = 0;
+        while i < BLOCK_DECODE_LEN {
+            let v = S::u8s::from_slice(simd, &block[i..i + lane]);
+            let leads = v.swizzle_dyn(lead_sh);
+            let tails = v.swizzle_dyn(tail_sh);
+            let (lead, _) = (leads & lead_mask).widen();
+            let (tail, _) = (tails & tail_mask).widen();
+            let cps = (lead << 6) | tail;
+            let (lo, hi) = cps.widen();
+            let q = half / 2;
+            out[written..written + q].copy_from_slice(lo.as_slice());
+            out[written + q..written + half].copy_from_slice(hi.as_slice());
+            written += half;
+            i += lane;
+        }
+        return (written, BLOCK_DECODE_LEN);
     }
 
     let mut written = 0;
@@ -467,41 +485,6 @@ fn decode_utf8_12<S: Simd>(
             (3, consumed)
         }
         _ => (0, 0),
-    }
-}
-
-/// Decodes 16 consecutive two-byte code points from deinterleaved lead and
-/// tail bytes; each code point fits in `u16`.
-#[inline(always)]
-fn decode_2byte16<S: Simd>(simd: S, leads: u8x16<S>, tails: u8x16<S>, out: &mut [u32; 16]) {
-    let lead = leads & simd.splat_u8x16(LEAD2_PAYLOAD as u8);
-    let tail = tails & simd.splat_u8x16(CONT_PAYLOAD as u8);
-    let (l0, l1) = lead.widen();
-    let (t0, t1) = tail.widen();
-    let c0 = simd.shl_u16x8(l0, 6) | t0;
-    let c1 = simd.shl_u16x8(l1, 6) | t1;
-    let (w0, w1) = c0.widen();
-    let (w2, w3) = c1.widen();
-    let chunks = out.as_chunks_mut::<4>().0;
-    chunks[0] = w0.into();
-    chunks[1] = w1.into();
-    chunks[2] = w2.into();
-    chunks[3] = w3.into();
-}
-
-/// Decodes 16 consecutive four-byte code points from four little-endian u32
-/// word vectors, the same masks/shifts as `decode_utf8_n`.
-#[inline(always)]
-fn decode_4byte16<S: Simd>(simd: S, ws: [u32x4<S>; 4], out: &mut [u32; 16]) {
-    let f7 = simd.splat_u32x4(LEAD4_PAYLOAD);
-    let f3f = simd.splat_u32x4(CONT_PAYLOAD);
-    let chunks = out.as_chunks_mut::<4>().0;
-    for (i, &w) in ws.iter().enumerate() {
-        let a = simd.shl_u32x4(w & f7, 18);
-        let b = simd.shl_u32x4(simd.shr_u32x4(w, 8) & f3f, 12);
-        let c = simd.shl_u32x4(simd.shr_u32x4(w, 16) & f3f, 6);
-        let d = simd.shr_u32x4(w, 24) & f3f;
-        chunks[i] = ((a | b) | (c | d)).into();
     }
 }
 

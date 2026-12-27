@@ -69,14 +69,6 @@ pub(crate) mod simd {
 
 #[cfg(feature = "transcode")]
 pub(crate) mod transcode {
-    /// Even byte indices of a 32-byte span: the two-byte lead bytes.
-    pub(crate) const LEAD_IDX: [u8; 16] =
-        [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
-
-    /// Odd byte indices of a 32-byte span: the two-byte tail bytes.
-    pub(crate) const TAIL_IDX: [u8; 16] =
-        [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31];
-
     /// Bytes decoded per block: the 64-byte bitmask window.
     pub(crate) const BLOCK_DECODE_LEN: usize = 64;
 
@@ -84,10 +76,6 @@ pub(crate) mod transcode {
     /// bitmask window plus 12 bytes of tail overlap for the final 16-byte
     /// load.
     pub(crate) const BLOCK_WINDOW_LEN: usize = 76;
-
-    /// [`BLOCK_DECODE_LEN`] plus one lookahead byte to resolve the last end
-    /// bit: `block[0..65]`.
-    pub(crate) const WINDOW_LEN: usize = BLOCK_DECODE_LEN + 1;
 
     /// Maximum code points emitted by one `transcode_block` pass: the 64-byte
     /// decode window (four 16-byte ASCII `widen` steps).
