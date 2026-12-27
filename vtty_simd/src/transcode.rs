@@ -541,23 +541,23 @@ fn widen_ascii16<S: Simd>(v: u8x16<S>, out: &mut [u32; 16]) {
 }
 
 /// Widens the leading run of ASCII bytes in the final tail with SIMD
-/// (16-byte chunks). Returns `(code_points_written, bytes_consumed)`.
+/// (native-width chunks). Returns `(code_points_written, bytes_consumed)`.
 #[inline(always)]
 fn ascii_tail<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize, usize) {
     let mut written = 0;
     let mut pos = 0;
+    let lane = S::u8s::LEN;
+    let zero = S::i8s::splat(simd, 0);
 
-    while let Some(dst) = out.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>())
-        && let Some(&chunk) = bytes.get(pos..).and_then(|s| s.first_chunk::<16>())
-    {
-        let v = u8x16::load_array(simd, chunk);
+    while pos + lane <= bytes.len() && written + lane <= out.len() {
+        let v = S::u8s::from_slice(simd, &bytes[pos..pos + lane]);
         // Non-ASCII is bit 7 set: signed `< 0` tests it in one compare.
-        if simd.any_true_mask8x16(simd.simd_lt_i8x16(v.bitcast(), simd.splat_i8x16(0))) {
+        if v.bitcast::<S::i8s>().simd_lt(zero).any_true() {
             break;
         }
-        widen_ascii16(v, dst);
-        written += 16;
-        pos += 16;
+        widen_ascii::<S>(v, &mut out[written..written + lane]);
+        written += lane;
+        pos += lane;
     }
 
     (written, pos)
