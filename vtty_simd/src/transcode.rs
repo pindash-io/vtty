@@ -14,7 +14,6 @@
 use fearless_simd::prelude::*;
 use fearless_simd::{Simd, u8x16, u16x8, u32x4};
 
-use crate::constants::simd::SHUF_3BYTE;
 use crate::constants::transcode::{
     BLOCK_DECODE_LEN, BLOCK_MAX_CONSUMED, BLOCK_MAX_OUTPUT, BLOCK_WINDOW_LEN, END_MASK_2BYTE,
     END_MASK_4BYTE, LEAD_IDX, TAIL_IDX, WINDOW_LEN,
@@ -102,8 +101,8 @@ pub fn transcode_utf8<S: Simd>(simd: S, bytes: &[u8], out: &mut [u32]) -> (usize
     (written, pos)
 }
 
-/// Transcodes a leading run of pure ASCII, widening 64 bytes to 64 code
-/// points per step, advancing `pos` and `written`.
+/// Transcodes a leading run of pure ASCII, widening one native-width vector
+/// of bytes to one of `u32` code points per step, advancing `pos` and `written`.
 #[inline(always)]
 fn ascii_streak<S: Simd>(
     simd: S,
@@ -112,28 +111,30 @@ fn ascii_streak<S: Simd>(
     pos: &mut usize,
     written: &mut usize,
 ) {
-    let zero = simd.splat_i8x16(0);
-    while let Some(dst) =
-        out.get_mut(*written..).and_then(|s| s.first_chunk_mut::<BLOCK_DECODE_LEN>())
-        && let Some(chunk) = bytes.get(*pos..).and_then(|s| s.first_chunk::<BLOCK_DECODE_LEN>())
-    {
-        let chunks = chunk.as_chunks::<16>().0;
-        let a = u8x16::load_array(simd, chunks[0]);
-        let b = u8x16::load_array(simd, chunks[1]);
-        let c = u8x16::load_array(simd, chunks[2]);
-        let d = u8x16::load_array(simd, chunks[3]);
-        if simd.any_true_mask8x16(simd.simd_lt_i8x16(((a | b) | (c | d)).bitcast(), zero)) {
+    let lane = S::u8s::LEN;
+    let zero = S::i8s::splat(simd, 0);
+    while *pos + lane <= bytes.len() && *written + lane <= out.len() {
+        let v = S::u8s::from_slice(simd, &bytes[*pos..*pos + lane]);
+        if v.bitcast::<S::i8s>().simd_lt(zero).any_true() {
             break;
         }
-
-        let dchunks = dst.as_chunks_mut::<16>().0;
-        widen_ascii16(a, &mut dchunks[0]);
-        widen_ascii16(b, &mut dchunks[1]);
-        widen_ascii16(c, &mut dchunks[2]);
-        widen_ascii16(d, &mut dchunks[3]);
-        *written += BLOCK_DECODE_LEN;
-        *pos += BLOCK_DECODE_LEN;
+        widen_ascii::<S>(v, &mut out[*written..*written + lane]);
+        *written += lane;
+        *pos += lane;
     }
+}
+
+/// Widens a native-width `u8` vector to native-width `u32` code points.
+#[inline(always)]
+fn widen_ascii<S: Simd>(v: S::u8s, out: &mut [u32]) {
+    let q = S::u8s::LEN / 4;
+    let (lo, hi) = v.widen();
+    let (q0, q1) = lo.widen();
+    let (q2, q3) = hi.widen();
+    out[0..q].copy_from_slice(q0.as_slice());
+    out[q..2 * q].copy_from_slice(q1.as_slice());
+    out[2 * q..3 * q].copy_from_slice(q2.as_slice());
+    out[3 * q..4 * q].copy_from_slice(q3.as_slice());
 }
 
 /// Transcodes a leading run of pure 2-byte code points, deinterleaving and
@@ -176,8 +177,8 @@ fn two_byte_streak<S: Simd>(
     }
 }
 
-/// Transcodes a leading run of pure 3-byte code points, four per 12 bytes,
-/// advancing `pos` and `written`.
+/// Transcodes a leading run of pure 3-byte code points, one native-width
+/// vector of bytes per step, advancing `pos` and `written`.
 #[inline(always)]
 fn three_byte_streak<S: Simd>(
     simd: S,
@@ -186,21 +187,35 @@ fn three_byte_streak<S: Simd>(
     pos: &mut usize,
     written: &mut usize,
 ) {
-    let sh = u8x16::load_array(simd, SHUF_3BYTE);
-    let lead_hi = simd.splat_u32x4(0x00f0_0000);
-    let lead_e = simd.splat_u32x4(0x00e0_0000);
-    while let Some(dst) = out.get_mut(*written..).and_then(|s| s.first_chunk_mut::<4>())
-        && let Some(&chunk) = bytes.get(*pos..).and_then(|s| s.first_chunk::<16>())
-    {
-        let v = u8x16::load_array(simd, chunk);
-        let perm = simd.swizzle_dyn_u8x16(v, sh).bitcast();
+    let lane = S::u8s::LEN;
+    let quarter = lane / 4;
+    let sh = S::u8s::from_fn(simd, |i| {
+        (match i % 4 {
+            0 => (i / 4) * 3 + 2,
+            1 => (i / 4) * 3 + 1,
+            2 => (i / 4) * 3,
+            _ => 0,
+        }) as u8
+    });
+    let lead_hi = S::u32s::splat(simd, 0x00f0_0000);
+    let lead_e = S::u32s::splat(simd, 0x00e0_0000);
+    let low = S::u32s::splat(simd, PAYLOAD_MASK);
+    let mid = S::u32s::splat(simd, 0x3f00);
+    let high = S::u32s::splat(simd, 0x0f0000);
+    while *pos + lane <= bytes.len() && *written + quarter <= out.len() {
+        let v = S::u8s::from_slice(simd, &bytes[*pos..*pos + lane]);
+        let perm = v.swizzle_dyn(sh).bitcast::<S::u32s>();
         // `SHUF_3BYTE` puts each lead at byte 2; its top nibble must be `0xe`.
-        if simd.any_true_mask32x4(simd.simd_ne_u32x4(perm & lead_hi, lead_e)) {
+        if (perm & lead_hi).simd_ne(lead_e).any_true() {
             break;
         }
-        *dst = finish_u32x4_3byte(simd, perm);
-        *written += 4;
-        *pos += 12;
+        let lo = perm & low;
+        let m = (perm & mid) >> 2;
+        let h = (perm & high) >> 4;
+        let cps = (lo | m) | h;
+        out[*written..*written + quarter].copy_from_slice(cps.as_slice());
+        *written += quarter;
+        *pos += 3 * quarter;
     }
 }
 
@@ -242,34 +257,28 @@ fn four_byte_streak<S: Simd>(
 #[inline(always)]
 #[must_use]
 pub fn first_control<S: Simd>(simd: S, cps: &[u32]) -> Option<usize> {
-    let (chunks, remainder) = cps.as_chunks::<4>();
+    let lane = S::u32s::LEN;
     // A control is below SPACE, or DEL and the C1 range above it.
-    let space_cp = SPACE as u32;
-    let del_cp = DEL as u32;
-    let c1_end = 0x9f;
+    let space = S::u32s::splat(simd, SPACE as u32);
+    let del = S::u32s::splat(simd, DEL as u32);
+    let c1_span = S::u32s::splat(simd, 0x9f - DEL as u32);
 
-    let space = simd.splat_u32x4(space_cp);
-    let del = simd.splat_u32x4(del_cp);
-    let c1_span = simd.splat_u32x4(c1_end - del_cp);
-
-    // Return at the first chunk holding a control. Accumulating the masks and
-    // branching once is slower; printable text scans every chunk either way,
-    // and the accumulator adds a loop-carried dependency (2.2% on `utf8_mixed`).
-    for (i, &chunk) in chunks.iter().enumerate() {
-        let v = u32x4::load_array(simd, chunk);
-        let c0 = simd.simd_lt_u32x4(v, space);
-        let c1 = simd.simd_le_u32x4(v - del, c1_span);
+    let mut i = 0;
+    while i + lane <= cps.len() {
+        let v = S::u32s::from_slice(simd, &cps[i..i + lane]);
+        let c0 = v.simd_lt(space);
+        let c1 = (v - del).simd_le(c1_span);
         let m = c0 | c1;
-        if simd.any_true_mask32x4(m) {
-            let lane = m.to_bitmask().trailing_zeros() as usize;
-            return Some(i * 4 + lane);
+        if m.any_true() {
+            return Some(i + m.to_bitmask().trailing_zeros() as usize);
         }
+        i += lane;
     }
 
-    remainder
+    cps[i..]
         .iter()
-        .position(|cp| *cp < space_cp || (del_cp..=c1_end).contains(cp))
-        .map(|j| chunks.len() * 4 + j)
+        .position(|&cp| cp < SPACE as u32 || ((DEL as u32)..=0x9f).contains(&cp))
+        .map(|j| i + j)
 }
 
 /// Decodes the 64-byte decode window of a 76-byte lookahead block, emitting
