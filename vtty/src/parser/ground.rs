@@ -45,7 +45,7 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
                 // Dispatch consecutive `ESC [ …` without a rescan per
                 // sequence; the match below takes the rest.
                 let mut dispatched = false;
-                while let Some(&[0x1b, b'[', ref seq @ ..]) = run.get(pos..valid)
+                while let Some([0x1b, b'[', seq @ ..]) = run.get(pos..valid)
                     && let Some(consumed) = self.try_dispatch_csi(p, seq)
                 {
                     pos += 2 + consumed;

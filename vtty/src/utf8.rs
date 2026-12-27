@@ -214,9 +214,7 @@ fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mu
     let mut i = 0;
     let mut n = 0;
 
-    while let Some(rem) = s.get(i..)
-        && let Some(&b) = rem.first()
-    {
+    while let Some(rem @ [b, ..]) = s.get(i..) {
         match b {
             // Flush pending code points and leave ESC for the state machine.
             0x1b => {
@@ -226,7 +224,7 @@ fn scalar_mixed_loop<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &mu
             // C0 control and DEL.
             0x00..=0x1f | 0x7f => {
                 flush_cps(p, buf, &mut n);
-                p.execute(b);
+                p.execute(*b);
                 i += 1;
             }
             // Printable ASCII run (0x20..=0x7e), SIMD-scanned, with print+LF fusion.
@@ -312,10 +310,8 @@ fn transcode_dispatch<S: Simd, P: Perform>(simd: S, p: &mut P, s: &[u8], buf: &m
     // A 64-byte block emits at most 54 code points; below that, `transcode_utf8`
     // stays on the scalar tail.
     let mut i = 0;
-    while let Some(remainder) = s.get(i..)
-        && !remainder.is_empty()
-    {
-        let (count, consumed) = vtty_simd::transcode_utf8(simd, remainder, buf);
+    while let Some(rem @ [_, ..]) = s.get(i..) {
+        let (count, consumed) = vtty_simd::transcode_utf8(simd, rem, buf);
         if consumed == 0 {
             break;
         }
