@@ -279,7 +279,7 @@ fn first_matching_n<const UNROLL: usize, S: Simd>(simd: S, bytes: &[u8], kind: S
 /// Returns the index of the first set lane in a native-width mask.
 #[inline(always)]
 fn first_set<S: Simd>(mask: S::mask8s) -> usize {
-    (0..S::mask8s::LEN).find(|&i| mask.test(i)).unwrap_or(S::mask8s::LEN)
+    mask.to_bitmask().trailing_zeros() as usize
 }
 
 /// Batch-decodes consecutive runs of eight 2-byte UTF-8 code points (16 bytes
