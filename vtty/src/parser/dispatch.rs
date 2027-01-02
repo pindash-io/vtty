@@ -4,6 +4,7 @@
 //! CSI, DCS, and ESC dispatch into the `Perform` sink.
 
 use vtty_core::Perform;
+use vtty_simd::Scanner;
 
 use super::Parser;
 use crate::limits::{MAX_PARAM_COUNT, MAX_PARAM_VALUE, MAX_SGR_GROUPS};
@@ -305,24 +306,17 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
 /// Exclusive end of the printable-ASCII run at `i`, or `None` when `i` is
 /// past the end or the byte there is not printable (`0x20..=0x7e`).
 #[inline(always)]
-const fn printable_ascii_run(seq: &[u8], mut i: usize) -> Option<usize> {
-    let start = i;
-    while i < seq.len() && matches!(seq[i], 0x20..=0x7e) {
-        i += 1;
-    }
-    if i > start {
-        return Some(i);
-    }
-    None
+fn printable_ascii_run(seq: &[u8], i: usize) -> Option<usize> {
+    let n = Scanner::first_non_printable_ascii_swar(seq.get(i..)?);
+    (n != 0).then_some(i + n)
 }
 
 /// Exclusive end of the printable run a CUP/HVP (`H`/`f`) or SGR (`m`) final
 /// byte fuses, or `None` when the final byte does not fuse a following run.
 #[inline(always)]
-const fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
-    if matches!(seq[final_pos], b'H' | b'f' | b'm') {
-        printable_ascii_run(seq, final_pos + 1)
-    } else {
-        None
+fn fusion_end(seq: &[u8], final_pos: usize) -> Option<usize> {
+    match seq.get(final_pos)? {
+        b'H' | b'f' | b'm' => printable_ascii_run(seq, final_pos + 1),
+        _ => None,
     }
 }

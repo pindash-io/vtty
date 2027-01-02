@@ -39,21 +39,21 @@ pub(crate) fn first_where(
 }
 
 /// SWAR mask for non-printable bytes (`b < 0x20 || b >= DEL`).
+///
+/// Exact: a lane's high bit is set iff that byte is non-printable.
 #[inline(always)]
 pub(crate) const fn non_printable_mask(w: u64) -> u64 {
-    // Clear the high bits so the arithmetic can't cross bytes.
     let low = w & !SPLAT_80;
-    // `b - 0x20` underflows exactly for `b < 0x20`.
-    let lt_20 = low.wrapping_sub(SPLAT_SPACE);
-    // `b + 1` sets the high bit exactly for `b == 0x7f`.
+    // Forcing the high bit prevents `- 0x20` from borrowing; `!` marks `low < 0x20`.
+    let lt_20 = !(low | SPLAT_80).wrapping_sub(SPLAT_SPACE);
+    // `low <= 0x7f`, so `+ 1` never carries and sets bit 7 only at `0x7f`.
     let eq_7f = low.wrapping_add(SPLAT_01);
     (w | lt_20 | eq_7f) & SPLAT_80
 }
 
 /// Whether every byte is printable ASCII (`0x20..=0x7e`).
 ///
-/// ORs [`non_printable_mask`] across words and tests once. Adjacent borrow
-/// false positives are harmless, as they only occur next to an actual hit.
+/// ORs [`non_printable_mask`] across words and tests once.
 #[inline(always)]
 pub(crate) const fn is_printable_ascii(bytes: &[u8]) -> bool {
     let (chunks, remainder) = bytes.as_chunks::<8>();
