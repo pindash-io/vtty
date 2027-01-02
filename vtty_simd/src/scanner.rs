@@ -228,6 +228,21 @@ impl Scanner {
         )
     }
 
+    /// Returns the index of the first byte outside printable ASCII
+    /// (`0x20..=0x7e`), or `bytes.len()` if every byte is printable.
+    ///
+    /// SWAR only, no SIMD dispatch. Prefer
+    /// [`first_non_printable_ascii`](Self::first_non_printable_ascii) for
+    /// long runs.
+    #[inline]
+    #[must_use]
+    pub fn first_non_printable_ascii_swar(bytes: &[u8]) -> usize {
+        if let Some(n) = first_stop_01(bytes, is_non_printable) {
+            return n;
+        }
+        first_where(bytes, non_printable_mask, is_non_printable)
+    }
+
     /// Returns the index of the first non-printable byte within the first
     /// 8-byte word, or `None` when fewer than 8 bytes remain or the word is
     /// printable.

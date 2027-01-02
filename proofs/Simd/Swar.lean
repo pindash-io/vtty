@@ -16,7 +16,8 @@ The shared byte predicates and the SIMD per-lane formulas live in `Simd.lean`
 ## Summary of the properties
 
 - **Exactness** (`maskCorrect`): every byte lane is `0x80` iff the predicate
-  holds there. Holds for `ge_mask` (for `K < 0x80`) and `non_ascii_mask`.
+  holds there. Holds for `ge_mask` (for `K < 0x80`), `non_ascii_mask`, and
+  `non_printable_mask`.
 - **Completeness** (`maskComplete`): every byte that satisfies the predicate
   is flagged. Holds for all masks.
 - **First-hit soundness** (`firstHitSound`): the *lowest-index* flagged byte is
@@ -24,8 +25,8 @@ The shared byte predicates and the SIMD per-lane formulas live in `Simd.lean`
 - **High-bits-only** (`maskHighBitsOnly`): the `first_stop_word` invariant
   (`stop & !0x80 = 0`), so `trailing_zeros >> 3` recovers the byte index.
 
-The SWAR masks other than `ge_mask`/`non_ascii_mask` are *complete and
-first-hit-sound but not exact*: their `wrapping_sub`/`wrapping_add` borrows
+The SWAR masks other than `ge_mask`/`non_ascii_mask`/`non_printable_mask` are
+*complete and first-hit-sound but not exact*: their `wrapping_sub` borrows
 across byte boundaries, so a control/zero byte can set a false-positive high
 bit on the *following* byte. This is harmless for the scanners because
 `first_stop_word` recovers the first hit as `trailing_zeros >> 3`, and a false
@@ -68,7 +69,7 @@ def geMask (w : BitVec 64) (k : BitVec 8) : BitVec 64 :=
 
 def nonPrintableMask (w : BitVec 64) : BitVec 64 :=
   let low := w &&& ~~~splat80
-  let lt20 := low - splatSpace
+  let lt20 := ~~~((low ||| splat80) - splatSpace)
   let eq7f := low + splat01
   (w ||| lt20 ||| eq7f) &&& splat80
 
@@ -152,6 +153,11 @@ theorem geMask_correct (w : BitVec 64) (k : BitVec 8) :
 theorem nonAsciiMask_correct (w : BitVec 64) :
     maskCorrect nonAsciiMask isNonAscii w := by
   unfold maskCorrect nonAsciiMask isNonAscii byte
+  bv_decide
+
+theorem nonPrintableMask_correct (w : BitVec 64) :
+    maskCorrect nonPrintableMask isNonPrintable w := by
+  unfold maskCorrect nonPrintableMask isNonPrintable byte
   bv_decide
 
 -- Completeness: every matching byte is flagged (all masks).
