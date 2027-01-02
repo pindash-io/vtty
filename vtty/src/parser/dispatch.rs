@@ -277,6 +277,11 @@ impl<const BATCH: usize, const OSC_CAP: usize> Parser<BATCH, OSC_CAP> {
     }
 }
 
+const _: () = assert!(
+    MAX_PARAM_VALUE >= 0 && MAX_PARAM_VALUE <= (i32::MAX - 9) / 10,
+    "MAX_PARAM_VALUE must allow `v * 10 + digit` without i32 overflow in param_at"
+);
+
 /// Parses one decimal CSI parameter at `*i`, clamped to [`MAX_PARAM_VALUE`].
 /// Absent digits read as `0`.
 #[inline(always)]
@@ -284,14 +289,13 @@ const fn param_at(seq: &[u8], i: &mut usize) -> i32 {
     let mut v = 0_i32;
     let mut idx = *i;
     while idx < seq.len() {
-        let d = seq[idx];
-        if !d.is_ascii_digit() {
+        let mul = v.wrapping_mul(10);
+        let digit = seq[idx].wrapping_sub(b'0');
+        if digit > 9 {
             break;
         }
-        v = v.saturating_mul(10).saturating_add((d - b'0') as i32);
-        if v > MAX_PARAM_VALUE {
-            v = MAX_PARAM_VALUE;
-        }
+        let next = mul + digit as i32;
+        v = if next > MAX_PARAM_VALUE { MAX_PARAM_VALUE } else { next };
         idx += 1;
     }
     *i = idx;
