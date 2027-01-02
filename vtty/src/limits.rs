@@ -42,7 +42,7 @@ pub(crate) const MAX_SGR_GROUPS: usize = 8;
 /// Maximum CSI/DCS parameter value.
 ///
 /// DEC's 16-bit range plus the `-1` sentinel.
-pub(crate) const MAX_PARAM_VALUE: i32 = 65535;
+pub(crate) const MAX_PARAM_VALUE: i32 = u16::MAX as i32;
 
 /// Maximum CSI/DCS intermediates; DEC caps them at two, extras are dropped.
 pub(crate) const MAX_INTERMEDIATES: usize = 2;
